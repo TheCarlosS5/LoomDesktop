@@ -117,7 +117,7 @@ private:
         D2D1_RECT_F media{}, clock{}, battery{};
         std::array<D2D1_RECT_F, 2> util{};
         D2D1_RECT_F indicators{};
-        std::vector<D2D1_RECT_F> tray;  // icons shown in the bar (the first tray_items_)
+        std::vector<D2D1_RECT_F> tray;  // icons shown in the bar (the first tray_bar_)
         D2D1_RECT_F tray_more{};        // overflow button (empty: everything fits)
         float tray_dot_x = 0;           // ii's "•" separator (0: none)
         float ws_x0 = 0;
@@ -149,6 +149,14 @@ private:
     void HideTrayTip();
     void ThemePopups();
     [[nodiscard]] std::vector<sys::TrayItem> OverflowItems() const;
+    void LoadTrayPins();
+    void SaveTrayPins();
+    /// Splits tray_items_ into tray_bar_ / tray_over_ by the user's order, plus the drag preview.
+    void ArrangeTray();
+    void TrayDragStart(const std::wstring& key, bool from_overflow);
+    void TrayDragMove(POINT screen);
+    void TrayDragEnd(bool drop);
+    void SyncOverflowDrag();
 
     Services& services_;
     sys::AppBar appbar_;
@@ -184,7 +192,21 @@ private:
 
     // System tray
     sys::TrayHost* tray_host_ = nullptr;
-    std::vector<sys::TrayItem> tray_items_;
+    std::vector<sys::TrayItem> tray_items_;  // as the host reports them
+    std::vector<sys::TrayItem> tray_bar_;    // arranged: in the bar (the tail may spill)
+    std::vector<sys::TrayItem> tray_over_;   // arranged: in the overflow popup
+    std::vector<std::wstring> tray_pin_bar_, tray_pin_over_;  // saved order (TrayItem::ident)
+    bool tray_pins_loaded_ = false;
+    size_t tray_over_base_ = 0;  // overflow icons without the drag preview (keeps the layout still)
+    struct TrayDrag {
+        enum class To { None, Bar, Overflow };
+        bool pending = false, active = false, from_overflow = false;
+        float start_x = 0, start_y = 0;
+        std::wstring key;
+        To to = To::None;
+        int index = 0;
+        POINT pt{};
+    } tray_drag_;
     TrayIconCache tray_icons_;
     bool tray_mono_ = true;
     int tray_hover_ = -1;

@@ -3,6 +3,7 @@
 #include "loom/m3e/tokens/palette.h"
 
 #include <cstdint>
+#include <string>
 
 namespace loom::shell {
 
@@ -27,6 +28,7 @@ struct LoomSettings {
     bool dock_enabled = true;
     bool dock_monochrome = true;
     bool dock_pinned = false;
+    std::string dock_icon = "apps";   // start button look (start_icons.h)
 
     // System
     bool hide_taskbar = true;         // applies at the next start

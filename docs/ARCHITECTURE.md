@@ -116,6 +116,12 @@ thread through `StateMailbox<T>` + `PostMessageW(kWmStateDirty)`.
   popup with a `ceil(sqrt(n))` grid, inverse-surface tooltips). Clicks are posted to the app's callback
   message as Explorer does (`NOTIFYICON_VERSION_4`: anchor in `wParam`, event + id in `lParam`; older:
   id/event), with `AllowSetForegroundWindow` so menus take focus; `Shell_NotifyIconGetRect` answers with
-  the icon's place in the bar. Loom's own `FindWindow("Shell_TrayWnd")` calls go through
+  the icon's place in the bar. Drag and drop (Windows 11 style) reorders icons and moves them between
+  the bar and the popup: the bar owns the drag (the popup reports its own drags in screen
+  coordinates), previews the drop by re-arranging the lists, and saves the order per app
+  (`TrayItem::ident`, executable + icon id) in `tray-pins.tsv`. Loom's own `FindWindow("Shell_TrayWnd")` calls go through
   `FindExplorerTrayWindow()`, which skips its own window.
+- The dock's start button can show a Material Symbols glyph or a brand logo (`apps/shell/src/start_icons.*`,
+  Simple Icons paths, CC0) drawn with `m3e::BuildSvgPath` (SVG path data to a cached `ID2D1PathGeometry`,
+  `Painter::SvgPath`).
 - **Phase 5:** Desktop widgets, `loom-settings.exe`, long-run RAM/VRAM stress suite.

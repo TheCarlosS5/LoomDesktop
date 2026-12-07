@@ -68,6 +68,15 @@ public:
     void Dismiss();
     [[nodiscard]] bool IsOpen() const noexcept { return open_; }
 
+    /// Drag in progress (from the bar or from here): `hidden_key`'s cell is left empty and,
+    /// while the pointer is over this popup, `ghost` follows it. Empty key: no drag.
+    void SetDrag(const std::wstring& hidden_key, const sys::TrayItem* ghost, POINT screen);
+    /// The cell an icon dropped at `screen` would take (0..item count).
+    [[nodiscard]] int CellAt(POINT screen) const;
+
+    enum class DragPhase { Start, Move, Drop, Cancel };
+    /// An icon of this popup is being dragged (screen coordinates): the bar decides where it goes.
+    std::function<void(const std::wstring& key, POINT screen, DragPhase phase)> on_drag;
     std::function<void(const std::wstring& key, sys::TrayHost::Click click)> on_click;
     /// Hovered item (empty key: none) with the screen point a tooltip should center on.
     std::function<void(const std::wstring& key, const std::wstring& tip, int x, int top)> on_hover;
@@ -95,6 +104,13 @@ private:
     int columns_ = 1;
     int hover_ = -1, pressed_ = -1;
     std::wstring last_click_key_;
+    // Dragging
+    bool drag_pending_ = false, dragging_ = false;
+    float drag_x_ = 0, drag_y_ = 0;
+    std::wstring drag_key_;
+    std::wstring hidden_key_;
+    std::shared_ptr<sys::TrayItem> ghost_;
+    POINT ghost_pt_{};
     ULONGLONG last_click_at_ = 0;
     bool open_ = false;
     m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};

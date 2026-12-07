@@ -43,6 +43,10 @@ public:
     void Icon(std::wstring_view name, float cx, float cy, float size, const ColorRgba& c,
               float fill = 0.0f, float weight = 400.0f);
 
+    /// Filled SVG path data (`d`, a static string: its geometry is cached) drawn from a
+    /// `view` x `view` viewBox into the square `box`.
+    void SvgPath(std::string_view data, D2D1_RECT_F box, const ColorRgba& c, float view = 24.0f);
+
     /// Bitmap scaled into `dest` with high-quality filtering.
     void DrawBitmap(ID2D1Bitmap* bitmap, D2D1_RECT_F dest, float opacity = 1.0f);
     /// Paints `c` through the bitmap's alpha (ii's ColorOverlay on icons).

@@ -1,4 +1,5 @@
 #include "dock.h"
+#include "start_icons.h"
 
 #include "loom/core/log.h"
 #include "loom/m3e/render/gpu.h"
@@ -450,6 +451,12 @@ void Dock::SetEnabled(bool enabled) {
     if (enabled == enabled_) return;
     enabled_ = enabled;
     ApplySuppression();
+}
+
+void Dock::SetStartIcon(const std::string& id) {
+    if (id == start_icon_) return;
+    start_icon_ = id;
+    RequestFrame();
 }
 
 void Dock::SetMonochrome(bool monochrome) {
@@ -947,7 +954,7 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
         const D2D1_RECT_F r = D2D1::RectF(x, cy - kButton * 0.5f, x + kButton, cy + kButton * 0.5f);
         apps_rect_ = r;
         p.FillRoundRect(r, iis::rounding::kNormal, pressed_hit_ == Hit::Apps ? colors_.layer1_active : Over(colors_.layer1_hover, apps_hover_.value));
-        p.Icon(L"apps", (r.left + r.right) * 0.5f, cy, kButton * 0.5f, colors_.on_layer0);
+        DrawStartIcon(p, start_icon_, (r.left + r.right) * 0.5f, cy, kButton * 0.5f, colors_.on_layer0);
     }
 }
 

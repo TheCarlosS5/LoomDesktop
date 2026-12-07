@@ -99,6 +99,7 @@ add_library(loom_m3e STATIC
     libs/m3e/src/render/gpu.cpp
     libs/m3e/src/render/dcomp_window.cpp
     libs/m3e/src/render/painter.cpp
+    libs/m3e/src/render/svg_path.cpp
     libs/m3e/src/text/type_engine.cpp
     libs/m3e/src/text/rich_text.cpp
     libs/m3e/src/widgets/text_field.cpp
@@ -132,6 +133,7 @@ add_executable(loom-shell WIN32
     apps/shell/src/hotkeys.cpp
     apps/shell/src/start_menu.cpp
     apps/shell/src/tray_popup.cpp
+    apps/shell/src/start_icons.cpp
     apps/shell/src/settings.cpp
     apps/shell/src/settings_window.cpp
     apps/shell/src/osd.cpp

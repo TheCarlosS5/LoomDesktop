@@ -49,7 +49,7 @@ protected:
     bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
 
 private:
-    enum class HotId { None, Close, Page, Switch, Choice, Swatch, Link };
+    enum class HotId { None, Close, Page, Switch, Choice, Swatch, Link, StartIcon };
     struct Hot {
         D2D1_RECT_F rect{};
         HotId id = HotId::None;
@@ -74,6 +74,7 @@ private:
                     bool enabled = true);
     float Choices(m3e::Painter& p, float y, int key, const std::vector<Option>& options, int selected);
     float Swatches(m3e::Painter& p, float y);
+    float StartIconTiles(m3e::Painter& p, float y);
     float Links(m3e::Painter& p, float y, const std::vector<Option>& links, int key_base);
     float Paragraph(m3e::Painter& p, float y, const std::wstring& text, const m3e::ColorRgba& color, float size);
     float Preview(m3e::Painter& p, float y);

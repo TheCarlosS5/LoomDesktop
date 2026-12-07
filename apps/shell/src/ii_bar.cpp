@@ -2,14 +2,17 @@
 #include "strings.h"
 
 #include "loom/core/log.h"
+#include "loom/sys/secrets.h"
 #include "loom/sys/wallpaper.h"
 
 #include <shellapi.h>
 #include <shellscalingapi.h>
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstdio>
+#include <sstream>
 
 namespace loom::shell {
 
@@ -175,6 +178,24 @@ void IiBar::OnCreated() {
             }
         };
         tray_overflow_->on_closed = [this] { RequestFrame(); };
+        tray_overflow_->on_drag = [this](const std::wstring& key, POINT pt, TrayOverflow::DragPhase phase) {
+            switch (phase) {
+                case TrayOverflow::DragPhase::Start:
+                    TrayDragStart(key, true);
+                    TrayDragMove(pt);
+                    break;
+                case TrayOverflow::DragPhase::Move:
+                    TrayDragMove(pt);
+                    break;
+                case TrayOverflow::DragPhase::Drop:
+                    TrayDragMove(pt);
+                    TrayDragEnd(true);
+                    break;
+                case TrayOverflow::DragPhase::Cancel:
+                    TrayDragEnd(false);
+                    break;
+            }
+        };
     } else {
         tray_overflow_.reset();
     }
@@ -325,6 +346,14 @@ bool IiBar::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
 
         case WM_WINDOWPOSCHANGED:
             appbar_.OnWindowPosChanged();
+            return false;
+
+        case WM_CAPTURECHANGED:
+            // Another window took the mouse mid-drag: give up (a plain release ends in OnPointerUp).
+            if (tray_drag_.active && !tray_drag_.from_overflow && reinterpret_cast<HWND>(lp) != nullptr &&
+                reinterpret_cast<HWND>(lp) != Hwnd()) {
+                TrayDragEnd(false);
+            }
             return false;
 
         case WM_DISPLAYCHANGE:
@@ -509,20 +538,26 @@ IiBar::Layout IiBar::ComputeLayout(float width, float height) const {
 
     // System tray (ii's SysTray, only in the full form): [overflow][icons][•] left of the
     // indicators. What does not fit goes to the overflow popup.
-    const int count = static_cast<int>(tray_items_.size());
-    if (count > 0 && l.form == 0) {
+    const int count = static_cast<int>(tray_bar_.size());
+    // While dragging, the overflow button is always there as a drop target (as in Windows 11),
+    // squeezed into the margin so the icons do not move under the pointer.
+    const bool need_more = tray_over_base_ > 0;
+    if ((count > 0 || need_more || tray_drag_.active) && l.form == 0) {
         const float dot_w = Painter::TextWidth(L"•", Font(iis::font_size::kLarger));
         l.tray_dot_x = l.indicators.left - kTrayToIndicators - dot_w;
         const float right = l.tray_dot_x - kTraySpacing;
         const float avail = right - (l.middle.right + rs);
         const float step = kTrayIcon + kTraySpacing;
         int fit = static_cast<int>(std::floor((avail + kTraySpacing) / step));
-        if (fit < count) fit = static_cast<int>(std::floor((avail - kTrayMore) / step));
+        if (fit < count || need_more) fit = static_cast<int>(std::floor((avail - kTrayMore) / step));
         fit = std::clamp(fit, 0, count);
         float x = right - (fit > 0 ? fit * step - kTraySpacing : 0.0f);
         const float cy = height * 0.5f;
-        if (fit < count) {
+        if (fit < count || need_more) {
             const float mx = x - (fit > 0 ? kTraySpacing : 0.0f) - kTrayMore;
+            l.tray_more = D2D1::RectF(mx, cy - kTrayMore * 0.5f, mx + kTrayMore, cy + kTrayMore * 0.5f);
+        } else if (tray_drag_.active) {
+            const float mx = std::max(l.middle.right + 4.0f, x - (fit > 0 ? 6.0f : 0.0f) - kTrayMore);
             l.tray_more = D2D1::RectF(mx, cy - kTrayMore * 0.5f, mx + kTrayMore, cy + kTrayMore * 0.5f);
         }
         for (int i = 0; i < fit; ++i) {
@@ -562,6 +597,20 @@ IiBar::Target IiBar::HitTest(float x, float y, int* slot) const {
 // Input
 
 void IiBar::OnPointerMove(float x, float y) {
+    if (tray_drag_.pending && !tray_drag_.active && (GetKeyState(VK_LBUTTON) & 0x8000) &&
+        std::hypot(x - tray_drag_.start_x, y - tray_drag_.start_y) > 4.0f) {
+        TrayDragStart(tray_drag_.key, false);
+    }
+    if (tray_drag_.active && !tray_drag_.from_overflow) {
+        if (!(GetKeyState(VK_LBUTTON) & 0x8000)) {
+            TrayDragEnd(false);
+        } else {
+            POINT pt{};
+            GetCursorPos(&pt);
+            TrayDragMove(pt);
+        }
+        return;
+    }
     int slot = -1;
     const Target t = HitTest(x, y, &slot);
     hover_ = t;
@@ -595,6 +644,7 @@ void IiBar::OnPointerMove(float x, float y) {
 }
 
 void IiBar::OnPointerLeave() {
+    if (tray_drag_.active) return;
     hover_ = Target::None;
     hover_slot_ = -1;
     HideTrayTip();
@@ -605,13 +655,29 @@ void IiBar::OnPointerLeave() {
     RequestFrame();
 }
 
-void IiBar::OnPointerDown(PointerButton, float x, float y) {
+void IiBar::OnPointerDown(PointerButton button, float x, float y) {
     pressed_ = HitTest(x, y, &pressed_slot_);
+    tray_drag_.pending = button == PointerButton::Left && pressed_ == Target::Tray && pressed_slot_ >= 0 &&
+                         pressed_slot_ < static_cast<int>(tray_bar_.size());
+    if (tray_drag_.pending) {
+        tray_drag_.start_x = x;
+        tray_drag_.start_y = y;
+        tray_drag_.key = tray_bar_[static_cast<size_t>(pressed_slot_)].key;
+    }
     if (pressed_ != Target::TrayMore && tray_overflow_ && tray_overflow_->IsOpen()) tray_overflow_->Dismiss();
     RequestFrame();
 }
 
 void IiBar::OnPointerUp(PointerButton button, float x, float y) {
+    tray_drag_.pending = false;
+    if (tray_drag_.active && !tray_drag_.from_overflow) {
+        pressed_ = Target::None;
+        POINT pt{};
+        GetCursorPos(&pt);
+        TrayDragMove(pt);
+        TrayDragEnd(true);
+        return;
+    }
     int slot = -1;
     const Target t = HitTest(x, y, &slot);
     const Target pressed = pressed_;
@@ -621,8 +687,8 @@ void IiBar::OnPointerUp(PointerButton button, float x, float y) {
 
     switch (t) {
         case Target::Tray:
-            if (slot >= 0 && slot == pressed_slot_ && slot < static_cast<int>(tray_items_.size())) {
-                const std::wstring key = tray_items_[static_cast<size_t>(slot)].key;
+            if (slot >= 0 && slot == pressed_slot_ && slot < static_cast<int>(tray_bar_.size())) {
+                const std::wstring key = tray_bar_[static_cast<size_t>(slot)].key;
                 HideTrayTip();
                 if (button == PointerButton::Left) {
                     const ULONGLONG now = GetTickCount64();
@@ -914,14 +980,22 @@ void IiBar::SetTrayHost(sys::TrayHost* host) {
 void IiBar::OnTrayChanged() {
     tray_items_ = tray_host_ && tray_host_->running() ? tray_host_->Items() : std::vector<sys::TrayItem>{};
     tray_icons_.Retain(tray_items_);
-    if (tray_hover_ >= static_cast<int>(tray_items_.size())) HideTrayTip();
+    if (tray_drag_.active && std::none_of(tray_items_.begin(), tray_items_.end(),
+                                          [&](const sys::TrayItem& i) { return i.key == tray_drag_.key; })) {
+        TrayDragEnd(false);  // the app removed the icon being dragged
+    }
+    ArrangeTray();
+    if (tray_hover_ >= static_cast<int>(tray_bar_.size())) HideTrayTip();
     if (tray_items_.empty() && tray_overflow_) tray_overflow_->Dismiss();
     RequestFrame();
 }
 
 std::vector<sys::TrayItem> IiBar::OverflowItems() const {
-    const size_t in_bar = std::min(layout_.tray.size(), tray_items_.size());
-    return std::vector<sys::TrayItem>(tray_items_.begin() + static_cast<std::ptrdiff_t>(in_bar), tray_items_.end());
+    // Bar icons that do not fit come first, then the ones the user put here.
+    const size_t in_bar = std::min(layout_.tray.size(), tray_bar_.size());
+    std::vector<sys::TrayItem> out(tray_bar_.begin() + static_cast<std::ptrdiff_t>(in_bar), tray_bar_.end());
+    out.insert(out.end(), tray_over_.begin(), tray_over_.end());
+    return out;
 }
 
 void IiBar::ThemePopups() {
@@ -938,8 +1012,8 @@ void IiBar::SendTrayClick(const std::wstring& key, sys::TrayHost::Click click) {
 
 void IiBar::ShowTrayTip(int slot) {
     tray_hover_ = slot;
-    if (slot < 0 || slot >= static_cast<int>(layout_.tray.size()) || slot >= static_cast<int>(tray_items_.size())) return;
-    const sys::TrayItem& item = tray_items_[static_cast<size_t>(slot)];
+    if (slot < 0 || slot >= static_cast<int>(layout_.tray.size()) || slot >= static_cast<int>(tray_bar_.size())) return;
+    const sys::TrayItem& item = tray_bar_[static_cast<size_t>(slot)];
     RECT wr{};
     GetWindowRect(Hwnd(), &wr);
     const float s = DpiScale();
@@ -974,8 +1048,8 @@ void IiBar::ToggleTrayOverflow() {
 }
 
 void IiBar::PublishTrayRects() {
-    if (tray_items_.empty()) return;
     if (tray_overflow_ && tray_overflow_->IsOpen()) tray_overflow_->SetItems(OverflowItems());
+    if (tray_items_.empty() || tray_drag_.active) return;
     if (!tray_host_) return;
     RECT wr{};
     GetWindowRect(Hwnd(), &wr);
@@ -986,16 +1060,18 @@ void IiBar::PublishTrayRects() {
     };
     // Icons in the overflow answer with the overflow button's place (as Windows does).
     const RECT more = layout_.tray_more.right > layout_.tray_more.left ? to_screen(layout_.tray_more) : RECT{};
-    for (size_t i = 0; i < tray_items_.size(); ++i) {
-        tray_host_->SetIconRect(tray_items_[i].key, i < layout_.tray.size() ? to_screen(layout_.tray[i]) : more);
+    for (size_t i = 0; i < tray_bar_.size(); ++i) {
+        tray_host_->SetIconRect(tray_bar_[i].key, i < layout_.tray.size() ? to_screen(layout_.tray[i]) : more);
     }
+    for (const sys::TrayItem& item : tray_over_) tray_host_->SetIconRect(item.key, more);
 }
 
 void IiBar::DrawTray(Painter& p, const Layout& l) {
     if (l.tray_dot_x <= 0.0f) return;
     const float cy = l.height * 0.5f;
-    for (size_t i = 0; i < l.tray.size() && i < tray_items_.size(); ++i) {
-        DrawTrayIcon(p, tray_icons_.Get(p.Ctx(), tray_items_[i], tray_mono_), l.tray[i], tray_mono_, colors_);
+    for (size_t i = 0; i < l.tray.size() && i < tray_bar_.size(); ++i) {
+        if (tray_drag_.active && tray_bar_[i].key == tray_drag_.key) continue;  // its place stays empty
+        DrawTrayIcon(p, tray_icons_.Get(p.Ctx(), tray_bar_[i], tray_mono_), l.tray[i], tray_mono_, colors_);
     }
     if (l.tray_more.right > l.tray_more.left) {
         // ii: RippleButton toggled while the overflow is open (secondary container).
@@ -1012,6 +1088,185 @@ void IiBar::DrawTray(Painter& p, const Layout& l) {
     }
     const float dot_w = Painter::TextWidth(L"•", Font(iis::font_size::kLarger));
     p.Text(L"•", D2D1::RectF(l.tray_dot_x, 0, l.tray_dot_x + dot_w + 1.0f, l.height), colors_.subtext, Font(iis::font_size::kLarger));
+
+    // The icon being dragged follows the pointer while it is over the bar.
+    if (tray_drag_.active) {
+        RECT wr{};
+        GetWindowRect(Hwnd(), &wr);
+        const float s = DpiScale();
+        const float bx = static_cast<float>(tray_drag_.pt.x - wr.left) / s, by = static_cast<float>(tray_drag_.pt.y - wr.top) / s;
+        const auto it = std::find_if(tray_items_.begin(), tray_items_.end(), [&](const sys::TrayItem& i) { return i.key == tray_drag_.key; });
+        if (it != tray_items_.end() && by >= 0.0f && by < l.height && bx >= l.middle.right) {
+            const float gx = std::clamp(bx, l.middle.right + kTrayIcon * 0.5f, l.width - kTrayIcon * 0.5f);
+            const D2D1_RECT_F g = D2D1::RectF(gx - kTrayIcon * 0.5f, cy - kTrayIcon * 0.5f, gx + kTrayIcon * 0.5f, cy + kTrayIcon * 0.5f);
+            p.FillRoundRect(Inset(g, -5.0f, -5.0f), iis::rounding::kFull, colors_.layer0_hover);
+            DrawTrayIcon(p, tray_icons_.Get(p.Ctx(), *it, tray_mono_), g, tray_mono_, colors_);
+        }
+    }
+}
+
+// --------------------------------------------------------------------------------------
+// System tray: the user's order (drag and drop, as in Windows 11)
+
+void IiBar::LoadTrayPins() {
+    tray_pins_loaded_ = true;
+    std::wistringstream in(sys::ReadTextFile(sys::LoomDataPath(L"tray-pins.tsv")));
+    std::wstring line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == L'\r') line.pop_back();
+        const size_t tab = line.find(L'\t');
+        if (tab == std::wstring::npos || tab + 1 >= line.size()) continue;
+        const std::wstring where = line.substr(0, tab), ident = line.substr(tab + 1);
+        if (where == L"bar") tray_pin_bar_.push_back(ident);
+        else if (where == L"overflow") tray_pin_over_.push_back(ident);
+    }
+}
+
+void IiBar::SaveTrayPins() {
+    std::wstring out = L"# Loom's system tray, in order: bar|overflow <TAB> app (executable + icon id)\n";
+    for (const auto& id : tray_pin_bar_) out += L"bar\t" + id + L"\n";
+    for (const auto& id : tray_pin_over_) out += L"overflow\t" + id + L"\n";
+    sys::WriteTextFile(sys::LoomDataPath(L"tray-pins.tsv"), out);
+}
+
+void IiBar::ArrangeTray() {
+    if (!tray_pins_loaded_) LoadTrayPins();
+    const auto rank = [](const std::vector<std::wstring>& list, const std::wstring& id) {
+        const auto it = std::find(list.begin(), list.end(), id);
+        return it == list.end() ? INT_MAX : static_cast<int>(it - list.begin());
+    };
+    // Icons the user never placed go to the bar, after the placed ones (as in ii).
+    std::vector<sys::TrayItem> bar, over;
+    for (const sys::TrayItem& item : tray_items_) (rank(tray_pin_over_, item.ident) != INT_MAX ? over : bar).push_back(item);
+    std::stable_sort(bar.begin(), bar.end(),
+                     [&](const sys::TrayItem& a, const sys::TrayItem& b) { return rank(tray_pin_bar_, a.ident) < rank(tray_pin_bar_, b.ident); });
+    std::stable_sort(over.begin(), over.end(),
+                     [&](const sys::TrayItem& a, const sys::TrayItem& b) { return rank(tray_pin_over_, a.ident) < rank(tray_pin_over_, b.ident); });
+
+    tray_over_base_ = over.size();
+    // Drag preview: the icon takes its new place; dragged to the other list, its old place
+    // stays empty until the drop.
+    if (tray_drag_.active && tray_drag_.to != TrayDrag::To::None) {
+        const auto by_key = [&](const sys::TrayItem& i) { return i.key == tray_drag_.key; };
+        auto in_bar = std::find_if(bar.begin(), bar.end(), by_key);
+        std::vector<sys::TrayItem>& src = in_bar != bar.end() ? bar : over;
+        std::vector<sys::TrayItem>& dst = tray_drag_.to == TrayDrag::To::Overflow ? over : bar;
+        const auto it = std::find_if(src.begin(), src.end(), by_key);
+        if (it != src.end()) {
+            const sys::TrayItem moved = *it;
+            if (&src == &dst) src.erase(it);
+            const int at = std::clamp(tray_drag_.index, 0, static_cast<int>(dst.size()));
+            dst.insert(dst.begin() + at, moved);
+        }
+    }
+    tray_bar_ = std::move(bar);
+    tray_over_ = std::move(over);
+}
+
+void IiBar::TrayDragStart(const std::wstring& key, bool from_overflow) {
+    tray_drag_.pending = false;
+    tray_drag_.active = true;
+    tray_drag_.from_overflow = from_overflow;
+    tray_drag_.key = key;
+    tray_drag_.to = TrayDrag::To::None;
+    tray_drag_.index = 0;
+    HideTrayTip();
+    hover_ = Target::None;
+    tray_more_hover_.SetTarget(0.0f);
+    RequestFrame();
+}
+
+void IiBar::TrayDragMove(POINT pt) {
+    if (!tray_drag_.active) return;
+    using To = TrayDrag::To;
+    tray_drag_.pt = pt;
+    RECT wr{};
+    GetWindowRect(Hwnd(), &wr);
+    const float s = DpiScale();
+    const float bx = static_cast<float>(pt.x - wr.left) / s, by = static_cast<float>(pt.y - wr.top) / s;
+    const bool over_open = tray_overflow_ && tray_overflow_->IsOpen();
+    RECT orc{};
+    if (over_open) GetWindowRect(tray_overflow_->Hwnd(), &orc);
+    const D2D1_RECT_F more = layout_.tray_more;
+    const bool in_bar = by >= -4.0f && by < layout_.height + 4.0f;
+    const bool on_more = in_bar && more.right > more.left && bx >= more.left - 2.0f && bx < more.right + 2.0f;
+
+    To to = To::None;
+    int index = 0;
+    if (over_open && PtInRect(&orc, pt)) {
+        // Among the popup's own icons (the bar's spill comes first in it).
+        to = To::Overflow;
+        const int cell = tray_overflow_->CellAt(pt);
+        const std::vector<sys::TrayItem> shown = OverflowItems();
+        const int spill = std::max(0, static_cast<int>(shown.size()) - static_cast<int>(tray_over_.size()));
+        for (int j = spill; j < std::min(cell, static_cast<int>(shown.size())); ++j) {
+            if (shown[static_cast<size_t>(j)].key != tray_drag_.key) ++index;
+        }
+    } else if (on_more) {
+        to = To::Overflow;  // onto the button: last in the popup
+        for (const sys::TrayItem& i : tray_over_) {
+            if (i.key != tray_drag_.key) ++index;
+        }
+    } else if (in_bar && bx >= layout_.middle.right && bx < layout_.indicators.left) {
+        to = To::Bar;
+        for (size_t i = 0; i < layout_.tray.size() && i < tray_bar_.size(); ++i) {
+            if (tray_bar_[i].key == tray_drag_.key) continue;
+            if ((layout_.tray[i].left + layout_.tray[i].right) * 0.5f < bx) ++index;
+        }
+    }
+    if (to != tray_drag_.to || index != tray_drag_.index) {
+        tray_drag_.to = to;
+        tray_drag_.index = index;
+        ArrangeTray();
+    }
+    if (on_more && !over_open) ToggleTrayOverflow();  // Windows 11: the popup opens under the icon
+    SyncOverflowDrag();
+    RequestFrame();
+}
+
+void IiBar::TrayDragEnd(bool drop) {
+    if (!tray_drag_.active) {
+        tray_drag_.pending = false;
+        return;
+    }
+    if (drop && tray_drag_.to != TrayDrag::To::None) {
+        ArrangeTray();  // with the drop applied
+        auto& other = tray_drag_.to == TrayDrag::To::Overflow ? tray_bar_ : tray_over_;
+        std::erase_if(other, [&](const sys::TrayItem& i) { return i.key == tray_drag_.key; });
+        std::vector<std::wstring> bar, over;
+        const auto add = [](std::vector<std::wstring>& list, const std::wstring& id) {
+            if (std::find(list.begin(), list.end(), id) == list.end()) list.push_back(id);
+        };
+        for (const sys::TrayItem& i : tray_bar_) add(bar, i.ident);
+        for (const sys::TrayItem& i : tray_over_) add(over, i.ident);
+        // Apps not running now keep their place for next time.
+        const auto placed = [&](const std::wstring& id) {
+            return std::find(bar.begin(), bar.end(), id) != bar.end() || std::find(over.begin(), over.end(), id) != over.end();
+        };
+        for (const auto& id : tray_pin_bar_) {
+            if (!placed(id)) bar.push_back(id);
+        }
+        for (const auto& id : tray_pin_over_) {
+            if (!placed(id)) over.push_back(id);
+        }
+        tray_pin_bar_ = std::move(bar);
+        tray_pin_over_ = std::move(over);
+        SaveTrayPins();
+    }
+    tray_drag_ = TrayDrag{};
+    ArrangeTray();
+    SyncOverflowDrag();
+    RequestFrame();
+}
+
+void IiBar::SyncOverflowDrag() {
+    if (!tray_overflow_) return;
+    if (!tray_drag_.active) {
+        tray_overflow_->SetDrag(std::wstring(), nullptr, POINT{});
+        return;
+    }
+    const auto it = std::find_if(tray_items_.begin(), tray_items_.end(), [&](const sys::TrayItem& i) { return i.key == tray_drag_.key; });
+    tray_overflow_->SetDrag(tray_drag_.key, it != tray_items_.end() ? &*it : nullptr, tray_drag_.pt);
 }
 
 } // namespace loom::shell

@@ -43,6 +43,7 @@ LoomSettings LoadSettings() {
     ReadBool(j, "dockEnabled", s.dock_enabled);
     ReadBool(j, "dockMonochrome", s.dock_monochrome);
     ReadBool(j, "dockPinned", s.dock_pinned);
+    if (!j["dockIcon"].IsNull()) s.dock_icon = j["dockIcon"].str("apps");
     ReadBool(j, "hideTaskbar", s.hide_taskbar);
     ReadBool(j, "launcherHotkey", s.launcher_hotkey);
     ReadBool(j, "replaceStart", s.replace_start);
@@ -64,6 +65,7 @@ void SaveSettings(const LoomSettings& s) {
     out += "  \"dockEnabled\": " + Bool(s.dock_enabled) + ",\n";
     out += "  \"dockMonochrome\": " + Bool(s.dock_monochrome) + ",\n";
     out += "  \"dockPinned\": " + Bool(s.dock_pinned) + ",\n";
+    out += "  \"dockIcon\": " + core::JsonQuote(std::string_view(s.dock_icon)) + ",\n";
     out += "  \"hideTaskbar\": " + Bool(s.hide_taskbar) + ",\n";
     out += "  \"launcherHotkey\": " + Bool(s.launcher_hotkey) + ",\n";
     out += "  \"replaceStart\": " + Bool(s.replace_start) + "\n";

@@ -8,6 +8,32 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · Arrastrar iconos de la bandeja; icono del botón de inicio del dock
+
+**Pedido:** mover los iconos de la bandeja entre la barra y el desplegable arrastrando, como en
+Windows 11, y poder cambiar el icono del botón de inicio del dock (Windows, Mac, Linux, Chromebook...).
+
+**Arrastrar** (`ii_bar.*`, `tray_popup.*`): la barra dirige el arrastre aunque empiece en el
+desplegable (este le pasa la posición en pantalla). Mientras se arrastra, la barra recoloca las listas
+como quedarían al soltar, de modo que el hueco sigue al ratón y lo que se ve es lo que pasará. La
+flecha del desplegable aparece siempre durante el arrastre; al pasar por encima se abre el desplegable
+debajo, como en Windows 11. El orden se guarda por app (ejecutable + id del icono) en
+`tray-pins.tsv`; las apps nuevas van a la barra.
+- Primer intento: la flecha que aparecía al arrastrar ocupaba un hueco de la barra, los iconos se
+  corrían y la flecha quedaba bajo el ratón (el icono acababa en el desplegable). Ahora esa flecha se
+  coloca en el margen sin mover los iconos.
+- Comprobado con un guion que arrastra con el ratón: reordenar en la barra, de la barra al desplegable
+  por la flecha y del desplegable a la barra; el archivo queda bien. Se borró el orden de prueba.
+
+**Botón de inicio** (`start_icons.*`): 18 opciones en **Configuración → Dock → Botón de inicio**: el
+de ii, logos de Windows, macOS, Linux, ChromeOS, Android, Ubuntu, Arch, Fedora, Debian y Mint, y siete
+símbolos de Material. Los logos son de Simple Icons (dominio público, CC0); los de ii no se usaron
+porque dots-hyprland es GPL y Loom es MIT. Para dibujarlos, el motor ganó un intérprete de trazos SVG
+(`svg_path.*`: M, L, H, V, C, S, Q, T, A y Z, absolutos y relativos) que crea geometrías de Direct2D,
+guardadas en caché. Comprobado en vivo: el dock cambia al elegir; se dejó el ajuste original.
+
+---
+
 ## 2026-12-07 · Bandeja del sistema propia y los iconos dentados, otra vez
 
 **Pedido:** la bandeja del sistema de Loom (los iconos de las apps en segundo plano) y arreglar los

@@ -1,4 +1,5 @@
 #include "settings_window.h"
+#include "start_icons.h"
 
 #include "loom/core/log.h"
 #include "loom/sys/secrets.h"
@@ -269,6 +270,13 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
             });
             break;
         }
+        case HotId::StartIcon: {
+            const int index = hot->b;
+            Change([index](LoomSettings& s) {
+                if (index >= 0 && index < static_cast<int>(StartIcons().size())) s.dock_icon = StartIcons()[static_cast<size_t>(index)].id;
+            });
+            break;
+        }
         case HotId::Swatch: {
             const int index = hot->b;
             Change([index](LoomSettings& s) {
@@ -425,6 +433,31 @@ float SettingsWindow::Swatches(Painter& p, float y) {
     return y + kSwatch + 8.0f;
 }
 
+float SettingsWindow::StartIconTiles(Painter& p, float y) {
+    constexpr float kTileW = 76.0f, kTileH = 68.0f, kGapX = 8.0f;
+    const FontSpec f = Font(iis::font_size::kSmaller, 500.0f);
+    const auto& icons = StartIcons();
+    float x = body_.left;
+    for (size_t i = 0; i < icons.size(); ++i) {
+        if (x > body_.left && x + kTileW > body_.right) {
+            x = body_.left;
+            y += kTileH + kGapX;
+        }
+        const D2D1_RECT_F r = D2D1::RectF(x, y, x + kTileW, y + kTileH);
+        const bool sel = settings_.dock_icon == icons[i].id;
+        const bool hover = IsHover(HotId::StartIcon, 0, static_cast<int>(i));
+        const ColorRgba bg = sel ? colors_.primary : hover ? colors_.secondary_container_hover : colors_.secondary_container;
+        const ColorRgba fg = sel ? colors_.on_primary : colors_.on_secondary_container;
+        p.FillRoundRect(r, sel ? iis::rounding::kSmall : iis::rounding::kNormal, bg);
+        DrawStartIcon(p, icons[i].id, (r.left + r.right) * 0.5f, r.top + 27.0f, 26.0f, fg);
+        p.Text(T(icons[i].name_en, icons[i].name_es), D2D1::RectF(r.left + 4.0f, r.top + 46.0f, r.right - 4.0f, r.bottom - 6.0f), fg, f,
+               DWRITE_TEXT_ALIGNMENT_CENTER);
+        hots_.push_back({r, HotId::StartIcon, 0, static_cast<int>(i)});
+        x += kTileW + kGapX;
+    }
+    return y + kTileH + 10.0f;
+}
+
 float SettingsWindow::Links(Painter& p, float y, const std::vector<Option>& links, int key_base) {
     const FontSpec f = Font(iis::font_size::kSmall, 500.0f);
     float x = body_.left;
@@ -559,6 +592,8 @@ void SettingsWindow::DrawDock(Painter& p, float& y) {
     y = SwitchRow(p, y, kSwDockPin, T(L"Keep the dock pinned", L"Fijar el dock"),
                   T(L"Always visible; windows make room for it", L"Siempre visible; las ventanas le dejan su espacio"), settings_.dock_pinned,
                   settings_.dock_enabled);
+    y = Section(p, y + 12.0f, L"apps", T(L"Start button", L"Botón de inicio"));
+    y = StartIconTiles(p, y);
 }
 
 void SettingsWindow::DrawSystem(Painter& p, float& y) {
@@ -616,9 +651,11 @@ void SettingsWindow::DrawAbout(Painter& p, float& y) {
     y += 72.0f;
     y = Paragraph(p, y,
                   T(L"A native desktop for Windows 11 with the look of end-4's illogical-impulse (ii), on its own C++ engine "
-                    L"(Direct2D, DirectWrite, DirectComposition). Not affiliated with end-4 or dots-hyprland. MIT license.",
+                    L"(Direct2D, DirectWrite, DirectComposition). Not affiliated with end-4 or dots-hyprland. MIT license. "
+                    L"Dock logos: Simple Icons (CC0); the trademarks belong to their owners.",
                     L"Escritorio nativo para Windows 11 con el aspecto de illogical-impulse (ii) de end-4, sobre un motor propio "
-                    L"en C++ (Direct2D, DirectWrite y DirectComposition). No está afiliado a end-4 ni a dots-hyprland. Licencia MIT."),
+                    L"en C++ (Direct2D, DirectWrite y DirectComposition). No está afiliado a end-4 ni a dots-hyprland. Licencia MIT. "
+                    L"Logos del dock: Simple Icons (CC0); las marcas son de sus dueños."),
                   colors_.on_layer1, iis::font_size::kSmall);
     y += 6.0f;
     std::vector<Option> links;

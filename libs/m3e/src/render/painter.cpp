@@ -1,8 +1,11 @@
 #include "loom/m3e/render/painter.h"
 
+#include "loom/m3e/render/svg_path.h"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <unordered_map>
 
 namespace loom::m3e {
 namespace {
@@ -16,6 +19,27 @@ D2D1_POINT_2F PointOnCircle(float cx, float cy, float radius, float fraction) {
 
 Painter::Painter(ID2D1DeviceContext5* ctx) : ctx_(ctx) {
     ctx_->GetFactory(&factory_);
+}
+
+void Painter::SvgPath(std::string_view data, D2D1_RECT_F box, const ColorRgba& c, float view) {
+    if (!factory_ || data.empty() || view <= 0.0f) return;
+    // Geometries are device independent: keep one per path (UI thread only).
+    static ID2D1Factory* cache_factory = nullptr;
+    static std::unordered_map<const char*, Microsoft::WRL::ComPtr<ID2D1PathGeometry>> cache;
+    if (cache_factory != factory_.Get()) {
+        cache.clear();
+        cache_factory = factory_.Get();
+    }
+    auto it = cache.find(data.data());
+    if (it == cache.end()) it = cache.emplace(data.data(), BuildSvgPath(factory_.Get(), data)).first;
+    if (!it->second) return;
+    D2D1_MATRIX_3X2_F old{};
+    ctx_->GetTransform(&old);
+    const float scale = std::min(box.right - box.left, box.bottom - box.top) / view;
+    const D2D1::Matrix3x2F base = *D2D1::Matrix3x2F::ReinterpretBaseType(&old);
+    ctx_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale) * D2D1::Matrix3x2F::Translation(box.left, box.top) * base);
+    ctx_->FillGeometry(it->second.Get(), Brush(c));
+    ctx_->SetTransform(old);
 }
 
 ID2D1SolidColorBrush* Painter::Brush(const ColorRgba& c) {

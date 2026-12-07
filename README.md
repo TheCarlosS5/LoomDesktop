@@ -53,7 +53,8 @@ LoomDesktop/
    powershell -ExecutionPolicy Bypass -File tools\dev\setup-toolchain.ps1
    ```
 2. **Fetch pinned third-party dependencies** (`material-color-utilities`, `yoga`, and the fonts
-   Google Sans Flex (OFL) and Material Symbols Rounded (Apache-2.0)):
+   Google Sans Flex (OFL) and Material Symbols Rounded (Apache-2.0); the dock's optional brand logos
+   come from Simple Icons (CC0) and are vendored in `apps/shell/src/start_icon_paths.inc`):
    ```powershell
    powershell -ExecutionPolicy Bypass -File tools\dev\fetch-deps.ps1
    ```

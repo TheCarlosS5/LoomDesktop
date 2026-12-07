@@ -211,12 +211,32 @@ void TrayOverflow::SetItems(std::vector<sys::TrayItem> items) {
     items_ = std::move(items);
     icons_.Retain(items_);
     hover_ = pressed_ = -1;
-    if (items_.empty()) {
+    if (items_.empty() && !dragging_) {
         Dismiss();
         return;
     }
     if (resize && open_) Reposition();
     if (IsVisible()) RequestFrame();
+}
+
+void TrayOverflow::SetDrag(const std::wstring& hidden_key, const sys::TrayItem* ghost, POINT screen) {
+    hidden_key_ = hidden_key;
+    ghost_ = ghost ? std::make_shared<sys::TrayItem>(*ghost) : nullptr;
+    ghost_pt_ = screen;
+    if (IsVisible()) RequestFrame();
+}
+
+int TrayOverflow::CellAt(POINT screen) const {
+    RECT wr{};
+    GetWindowRect(Hwnd(), &wr);
+    const float s = DpiScale();
+    const float x = static_cast<float>(screen.x - wr.left) / s - (kElev + kMargin);
+    const float y = static_cast<float>(screen.y - wr.top) / s - (kElev + kMargin);
+    const int n = static_cast<int>(items_.size());
+    const int rows = std::max(1, (n + columns_ - 1) / columns_);
+    const int row = std::clamp(static_cast<int>(std::floor((y + kGap * 0.5f) / (kIcon + kGap))), 0, rows - 1);
+    const int col = std::clamp(static_cast<int>(std::floor((x + kGap * 0.5f) / (kIcon + kGap))), 0, columns_ - 1);
+    return std::clamp(row * columns_ + col, 0, n);
 }
 
 void TrayOverflow::Dismiss() {
@@ -267,13 +287,45 @@ void TrayOverflow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         D2D1_RECT_F r = CellRect(i);
         r.top += dy;
         r.bottom += dy;
-        if (i == hover_) p.FillRoundRect(Inset(r, -4.0f, -4.0f), iis::rounding::kVerySmall, colors_.layer2_hover);
-        DrawTrayIcon(p, icons_.Get(ctx, items_[static_cast<size_t>(i)], mono_), r, mono_, colors_);
+        const auto& item = items_[static_cast<size_t>(i)];
+        if (!hidden_key_.empty() && item.key == hidden_key_) continue;  // the dragged icon's place
+        if (i == hover_ && hidden_key_.empty()) p.FillRoundRect(Inset(r, -4.0f, -4.0f), iis::rounding::kVerySmall, colors_.layer2_hover);
+        DrawTrayIcon(p, icons_.Get(ctx, item, mono_), r, mono_, colors_);
+    }
+    if (ghost_) {
+        RECT wr{};
+        GetWindowRect(Hwnd(), &wr);
+        const float s = DpiScale();
+        const float gx = static_cast<float>(ghost_pt_.x - wr.left) / s, gy = static_cast<float>(ghost_pt_.y - wr.top) / s;
+        if (Contains(panel, gx, gy)) {
+            const D2D1_RECT_F g = D2D1::RectF(gx - kIcon * 0.5f, gy - kIcon * 0.5f, gx + kIcon * 0.5f, gy + kIcon * 0.5f);
+            p.FillRoundRect(Inset(g, -4.0f, -4.0f), iis::rounding::kVerySmall, colors_.layer2_hover);
+            DrawTrayIcon(p, icons_.Get(ctx, *ghost_, mono_), g, mono_, colors_);
+        }
     }
     p.PopLayer();
 }
 
 void TrayOverflow::OnPointerMove(float x, float y) {
+    if (drag_pending_ && !dragging_ && (GetKeyState(VK_LBUTTON) & 0x8000) && std::hypot(x - drag_x_, y - drag_y_) > 4.0f) {
+        dragging_ = true;
+        hover_ = -1;
+        if (on_hover) on_hover(std::wstring(), std::wstring(), 0, 0);
+        POINT pt{};
+        GetCursorPos(&pt);
+        if (on_drag) on_drag(drag_key_, pt, DragPhase::Start);
+    }
+    if (dragging_) {
+        POINT pt{};
+        GetCursorPos(&pt);
+        if (!(GetKeyState(VK_LBUTTON) & 0x8000)) {
+            dragging_ = drag_pending_ = false;
+            if (on_drag) on_drag(drag_key_, pt, DragPhase::Cancel);
+        } else if (on_drag) {
+            on_drag(drag_key_, pt, DragPhase::Move);
+        }
+        return;
+    }
     const int hit = HitTest(x, y);
     if (hit == hover_) return;
     hover_ = hit;
@@ -293,17 +345,33 @@ void TrayOverflow::OnPointerMove(float x, float y) {
 }
 
 void TrayOverflow::OnPointerLeave() {
-    if (hover_ < 0) return;
+    if (dragging_ || hover_ < 0) return;
     hover_ = -1;
     if (on_hover) on_hover(std::wstring(), std::wstring(), 0, 0);
     RequestFrame();
 }
 
-void TrayOverflow::OnPointerDown(PointerButton, float x, float y) {
+void TrayOverflow::OnPointerDown(PointerButton button, float x, float y) {
     pressed_ = HitTest(x, y);
+    drag_pending_ = button == PointerButton::Left && pressed_ >= 0;
+    if (drag_pending_) {
+        drag_x_ = x;
+        drag_y_ = y;
+        drag_key_ = items_[static_cast<size_t>(pressed_)].key;
+    }
 }
 
 void TrayOverflow::OnPointerUp(PointerButton button, float x, float y) {
+    drag_pending_ = false;
+    if (dragging_) {
+        dragging_ = false;
+        pressed_ = -1;
+        POINT pt{};
+        GetCursorPos(&pt);
+        if (on_drag) on_drag(drag_key_, pt, DragPhase::Drop);
+        if (items_.empty()) Dismiss();
+        return;
+    }
     const int hit = HitTest(x, y);
     const int pressed = pressed_;
     pressed_ = -1;
@@ -321,14 +389,23 @@ void TrayOverflow::OnPointerUp(PointerButton button, float x, float y) {
     }
 }
 
-bool TrayOverflow::OnMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {
+bool TrayOverflow::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
     switch (msg) {
         case WM_CLOSE:
             Dismiss();
             result = 0;
             return true;
         case WM_ACTIVATE:
-            if (LOWORD(wp) == WA_INACTIVE && open_) Dismiss();
+            if (LOWORD(wp) == WA_INACTIVE && open_ && !dragging_) Dismiss();
+            return false;
+        case WM_CAPTURECHANGED:
+            // Another window took the mouse mid-drag: give up (a plain release ends in OnPointerUp).
+            if (dragging_ && reinterpret_cast<HWND>(lp) != nullptr && reinterpret_cast<HWND>(lp) != Hwnd()) {
+                dragging_ = drag_pending_ = false;
+                POINT pt{};
+                GetCursorPos(&pt);
+                if (on_drag) on_drag(drag_key_, pt, DragPhase::Cancel);
+            }
             return false;
         default:
             return false;

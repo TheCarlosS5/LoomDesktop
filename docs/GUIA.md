@@ -94,6 +94,15 @@ Windows...) aparecen en la barra, a la izquierda del sonido y el Wi-Fi, separado
 defecto se ven en gris, como en ii; se pueden ver a color en **Configuración de Loom → Barra**. Los que
 no caben pasan a un desplegable que se abre con la flecha.
 
+Se ordenan arrastrando, como en Windows 11:
+
+- **Reordenar:** arrastra un icono a otra posición de la barra (o del desplegable).
+- **Esconder un icono:** arrástralo hasta la flecha `⌄`; el desplegable se abre y lo sueltas dentro.
+  Mientras arrastras, la flecha aparece aunque el desplegable esté vacío.
+- **Sacarlo a la barra:** abre el desplegable y arrastra el icono a la barra.
+- Loom recuerda el sitio de cada app aunque la cierres (`tray-pins.tsv`). Las apps nuevas van a la
+  barra; si no caben, las últimas pasan al desplegable.
+
 - La bandeja de Windows sigue completa por detrás: al cerrar Loom (o si fallara), todos los iconos
   siguen en la barra de tareas de Windows.
 - Los iconos de volumen, red y batería de Windows no se repiten: Loom ya los muestra a la derecha.
@@ -112,7 +121,10 @@ en [Configuración de Loom](#configuración-de-loom).
   deja fijo (reserva su espacio en pantalla).
 - Clic: abrir o enfocar la app. Clic central: nueva ventana. Clic derecho: fijar o quitar.
 - Al pasar sobre una app abierta se ven miniaturas en vivo de sus ventanas (con botón de cerrar).
-- El botón de apps (cuadrícula) abre el buscador de Loom.
+- El botón de apps (cuadrícula) abre el buscador de Loom. Su icono se cambia en **Configuración de
+  Loom → Dock → Botón de inicio**: el de ii, logos de Windows, macOS, Linux, ChromeOS, Android, Ubuntu,
+  Arch, Fedora, Debian o Mint, o símbolos como cuadrícula, destello, cohete, casa, huella, corazón o
+  estrella.
 - Se aparta solo cuando hay una app a pantalla completa y **mientras el Inicio, la búsqueda o el
   centro de notificaciones de Windows están abiertos** (Windows los dibuja justo donde está el dock).
 
@@ -192,7 +204,7 @@ La ventana se mueve arrastrando su cabecera.
 | --- | --- |
 | Estilo | Modo oscuro/claro; color del fondo de pantalla o uno de 12 colores fijos; esquema de colores de Material (Expresivo, Tonal, Vibrante, Neutro, Contenido, Fidelidad, Macedonia, Monocromo, Arcoíris); contraste (estándar, medio, alto); vista previa de la paleta |
 | Barra | Reloj de 24 h o de 12 h; esquinas de pantalla redondeadas; botones de utilidad junto al reloj; bandeja del sistema de Loom y sus iconos en gris o a color |
-| Dock | Mostrar el dock; iconos monocromos (como ii) o a color; dock fijado |
+| Dock | Mostrar el dock; iconos monocromos (como ii) o a color; dock fijado; icono del botón de inicio |
 | Sistema | Ocultar la barra de tareas de Windows (se aplica al volver a iniciar Loom); usar el Inicio de Loom en lugar del de Windows; abrir el buscador con Alt+Espacio; lista de atajos de teclado y si alguno lo usa otra app; accesos a la Configuración de Windows, al fondo, a los colores y a la carpeta de datos |
 | Acerca de | Versión, créditos y enlaces a esta guía y a la bitácora |
 
@@ -206,6 +218,7 @@ Todo vive en `%LOCALAPPDATA%\LoomDesktop\`:
 | `settings.json` | Configuración de Loom (tema, barra, dock, sistema) |
 | `dock-pins.tsv` | Apps fijadas en el dock |
 | `start-pins.tsv` | Apps ancladas en el Inicio de Loom |
+| `tray-pins.tsv` | Orden de los iconos de la bandeja y cuáles van en el desplegable |
 | `taskbar-restore` | Estado original de la barra de tareas (existe solo mientras está oculta) |
 | `secrets\*.bin` | Clave de Gemini, cifrada con DPAPI |
 | `ai.json` | Modelo, temperatura e instrucción de sistema de la IA |
@@ -218,7 +231,7 @@ Todo vive en `%LOCALAPPDATA%\LoomDesktop\`:
 - Un solo monitor (el principal).
 - Bandeja: los iconos se piden a cada app al arrancar Loom (igual que cuando se reinicia el Explorador).
   Si una app no responde a ese aviso, su icono aparece la próxima vez que lo actualice; mientras tanto
-  solo está en la bandeja de Windows. Los iconos no se pueden reordenar ni fijar todavía.
+  solo está en la bandeja de Windows.
 - Sin lista de notificaciones de Windows (necesita identidad de paquete).
 - El Inicio de Windows no se puede mover ni achicar desde fuera (Windows acepta mover su ventana pero
   lo sigue dibujando en el mismo sitio); por eso Loom lo sustituye por el suyo. La búsqueda de Windows

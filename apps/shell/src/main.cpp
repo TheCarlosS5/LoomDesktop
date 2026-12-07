@@ -165,6 +165,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                         dock.SetEnabled(settings.dock_enabled);
                         dock.SetMonochrome(settings.dock_monochrome);
                         dock.SetPinned(settings.dock_pinned);
+                        dock.SetStartIcon(settings.dock_icon);
                     }
                     hotkeys.SetEnabled(loom::shell::kHotkeyLauncher, settings.launcher_hotkey);
                     apply_start(settings.replace_start);
@@ -193,6 +194,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 dock.SetEnabled(settings.dock_enabled);
                 dock.SetMonochrome(settings.dock_monochrome);
                 dock.SetPinned(settings.dock_pinned);
+                dock.SetStartIcon(settings.dock_icon);
                 dock.on_pinned = [&](bool pinned) {
                     settings.dock_pinned = pinned;
                     loom::shell::SaveSettings(settings);
