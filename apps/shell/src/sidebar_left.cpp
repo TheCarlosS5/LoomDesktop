@@ -1,0 +1,1184 @@
+#include "sidebar_left.h"
+
+#include "loom/core/json.h"
+#include "loom/core/log.h"
+#include "loom/m3e/render/gpu.h"
+#include "loom/sys/secrets.h"
+#include "loom/sys/system_info.h"
+
+#include <shellscalingapi.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cwctype>
+#include <sstream>
+
+namespace loom::shell {
+
+using namespace loom::m3e;
+namespace iis = loom::m3e::ii;
+using loom::core::Json;
+using loom::core::JsonQuote;
+
+namespace {
+
+// ii: Appearance.sizes / SidebarLeft.qml / SidebarLeftContent.qml / AiChat.qml
+constexpr float kWidth = 460.0f;
+constexpr float kWidthExtended = 750.0f;
+constexpr float kGaps = 5.0f;                       // hyprlandGapsOut
+constexpr float kElev = iis::sizes::kElevationMargin;
+constexpr float kPanelRadius = iis::rounding::kScreen - kGaps + 1.0f;
+constexpr float kSidebarPad = 10.0f;
+constexpr float kToolbarH = 56.0f;
+constexpr float kToolbarPad = 8.0f;
+constexpr float kTabH = 40.0f;
+constexpr float kPagePad = 8.0f;
+constexpr float kStatusH = 38.0f;
+constexpr float kMsgSpacing = 10.0f;
+constexpr float kMsgPad = 7.0f;
+constexpr float kHeaderH = 34.0f;
+constexpr float kImageSpacing = 5.0f;
+constexpr float kMinRowHeight = 190.0f;
+constexpr float kSendSize = 40.0f;
+constexpr size_t kMaxBooruResponses = 6;
+
+constexpr wchar_t kSecretName[] = L"gemini";
+constexpr wchar_t kDefaultPrompt[] =
+    L"You are a helpful and friendly assistant in the sidebar of LoomDesktop, a desktop shell for Windows. "
+    L"Reply in the language the user writes in. Be concise, and use Markdown (lists, **bold**, code blocks) "
+    L"when it helps.";
+
+bool Spanish() {
+    static const bool es = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
+    return es;
+}
+const wchar_t* T(const wchar_t* en, const wchar_t* es) { return Spanish() ? es : en; }
+
+std::wstring Trim(std::wstring s) {
+    while (!s.empty() && std::iswspace(s.back())) s.pop_back();
+    size_t i = 0;
+    while (i < s.size() && std::iswspace(s[i])) ++i;
+    return s.substr(i);
+}
+
+std::pair<std::wstring, std::wstring> SplitCommand(const std::wstring& text) {
+    const size_t space = text.find(L' ');
+    if (space == std::wstring::npos) return {text.substr(1), L""};
+    return {text.substr(1, space - 1), Trim(text.substr(space + 1))};
+}
+
+ColorRgba Over(const ColorRgba& c, float amount) {
+    return c.WithAlpha(c.a * std::clamp(amount, 0.0f, 1.0f));
+}
+
+FontSpec Font(float size, float weight = 400.0f) {
+    return FontSpec{fonts::kMain, size, weight, -1.0f};
+}
+
+float Center(D2D1_RECT_F r) { return (r.top + r.bottom) * 0.5f; }
+
+} // namespace
+
+// ======================================================================================
+// lifecycle
+
+bool SidebarLeft::Init(const iis::Colors& colors) {
+    colors_ = colors;
+    LoadAiSettings();
+    ai_page_.field.SetFont(Font(iis::font_size::kSmall));
+    anime_page_.field.SetFont(Font(iis::font_size::kSmall));
+    provider_ = sys::ReadTextFile(sys::LoomDataPath(L"booru-provider.txt"));
+    if (std::none_of(BooruProviders().begin(), BooruProviders().end(),
+                     [&](const BooruProvider& p) { return provider_ == p.id; })) {
+        provider_ = L"yandere";
+    }
+
+    HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    UINT dpi = 96, dpi_y = 96;
+    GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &dpi_y);
+    WindowOptions opts;
+    opts.no_activate = false;  // the chat needs the keyboard
+    if (!Create(L"LoomDesktop Left Sidebar", 0, 0, 1, 1, dpi, opts)) return false;
+    return true;
+}
+
+void SidebarLeft::SetColors(const iis::Colors& colors) {
+    colors_ = colors;
+    if (IsVisible()) RequestFrame();
+}
+
+float SidebarLeft::PanelWidth() const {
+    return (extended_ ? kWidthExtended : kWidth) - kGaps - kElev;
+}
+
+void SidebarLeft::Reposition() {
+    HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(monitor, &mi);
+    const float scale = DpiScale();
+    // Always as wide as the extended sidebar: widening animates inside the window.
+    const int w = static_cast<int>(std::ceil((kWidthExtended + kElev) * scale));
+    SetBounds(mi.rcWork.left, mi.rcWork.top, w, mi.rcWork.bottom - mi.rcWork.top);
+}
+
+void SidebarLeft::Toggle() {
+    open_ ? Dismiss() : Open();
+}
+
+void SidebarLeft::Open() {
+    if (open_) return;
+    open_ = true;
+    Reposition();
+    reveal_.SetTarget(1.0f);
+    ShowActivated();
+    if (!models_requested_ && !sys::LoadSecret(kSecretName).empty()) RefreshModels(false);
+    RequestFrame();
+}
+
+void SidebarLeft::Dismiss() {
+    if (!open_) return;
+    open_ = false;
+    selecting_ = false;
+    reveal_.SetTarget(0.0f);
+    RequestFrame();
+}
+
+bool SidebarLeft::OnTick(float dt) {
+    bool active = false;
+    for (SpringValue* s : {&reveal_, &width_, &tab_x_, &tab_w_, &ai_page_.scroll, &anime_page_.scroll}) active |= s->Step(dt);
+    if (!open_ && reveal_.value <= 0.001f && IsVisible()) {
+        Hide();
+        ReleaseGpuSurface();
+        // Images come back from their CPU copies; no VRAM while closed.
+        for (auto& r : booru_) for (auto& img : r->images) img.bitmap.Reset();
+        return false;
+    }
+    return active;
+}
+
+bool SidebarLeft::OnMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {
+    switch (msg) {
+        case WM_ACTIVATE:
+            // Focus went elsewhere (a click outside, Alt+Tab): close like ii's focus grab.
+            if (LOWORD(wp) == WA_INACTIVE && open_) Dismiss();
+            return false;
+        case WM_SETCURSOR: {
+            POINT pt;
+            GetCursorPos(&pt);
+            ScreenToClient(Hwnd(), &pt);
+            const float s = DpiScale();
+            if (Contains(field_rect_, pt.x / s, pt.y / s)) {
+                SetCursor(LoadCursorW(nullptr, IDC_IBEAM));
+                result = TRUE;
+                return true;
+            }
+            return false;
+        }
+        case WM_DISPLAYCHANGE:
+        case WM_SETTINGCHANGE:
+            if (open_) Reposition();
+            return false;
+        default:
+            return false;
+    }
+}
+
+// ======================================================================================
+// settings
+
+void SidebarLeft::LoadAiSettings() {
+    const Json s = Json::Parse(core::ToUtf8(sys::ReadTextFile(sys::LoomDataPath(L"ai.json"))));
+    model_ = s["model"].wstr();
+    temperature_ = static_cast<float>(std::clamp(s["temperature"].num(0.5), 0.0, 2.0));
+    system_prompt_ = s["prompt"].wstr(kDefaultPrompt);
+}
+
+void SidebarLeft::SaveAiSettings() const {
+    std::string json = "{\"model\":" + JsonQuote(model_) + ",\"temperature\":" + std::to_string(temperature_) +
+                       ",\"prompt\":" + JsonQuote(system_prompt_) + "}";
+    sys::WriteTextFile(sys::LoomDataPath(L"ai.json"), core::FromUtf8(json));
+}
+
+// ======================================================================================
+// AI
+
+std::wstring SidebarLeft::ModelName(const std::wstring& id) const {
+    for (const auto& m : models_) {
+        if (m.id == id) return m.name;
+    }
+    return id.empty() ? L"Gemini" : id;
+}
+
+void SidebarLeft::AiNote(std::wstring text) {
+    auto m = std::make_unique<AiMessage>();
+    m->role = AiMessage::Role::Interface;
+    m->text = std::move(text);
+    m->rich.SetMarkdown(m->text);
+    messages_.push_back(std::move(m));
+    ScrollToBottom(ai_page_);
+}
+
+void SidebarLeft::RefreshModels(bool announce) {
+    const std::wstring key = sys::LoadSecret(kSecretName);
+    if (key.empty()) return;
+    models_requested_ = true;
+    GeminiClient::ListModels(Hwnd(), key, [this, announce](std::vector<GeminiClient::ModelInfo> models, std::wstring error) {
+        if (!error.empty()) {
+            models_requested_ = false;
+            if (announce) AiNote(std::wstring(T(L"Could not list models: ", L"No se pudieron listar los modelos: ")) + error);
+            RequestFrame();
+            return;
+        }
+        models_ = std::move(models);
+        const bool known = std::any_of(models_.begin(), models_.end(), [&](const auto& m) { return m.id == model_; });
+        if (!known) {
+            model_ = GeminiClient::PickDefault(models_);
+            SaveAiSettings();
+        }
+        if (announce) {
+            AiNote(std::wstring(T(L"Model: **", L"Modelo: **")) + ModelName(model_) +
+                   T(L"**. Change it with `/model`.", L"**. Cámbialo con `/model`."));
+        }
+        UpdateSuggestions();
+        RequestFrame();
+    });
+}
+
+void SidebarLeft::AiCommand(const std::wstring& text) {
+    const auto [cmd, arg] = SplitCommand(text);
+    if (cmd == L"key") {
+        if (arg.empty()) {
+            const bool has = !sys::LoadSecret(kSecretName).empty();
+            AiNote(has ? T(L"An API key is set. Replace it with `/key YOUR_KEY` or remove it with `/key clear`.",
+                           L"Hay una API key guardada. Cámbiala con `/key TU_KEY` o bórrala con `/key clear`.")
+                       : T(L"Get a free Gemini API key at https://aistudio.google.com/apikey and set it with `/key YOUR_KEY`. "
+                           L"It is stored encrypted for your Windows user only.",
+                           L"Consigue una API key gratis de Gemini en https://aistudio.google.com/apikey y guárdala con "
+                           L"`/key TU_KEY`. Se guarda cifrada, solo para tu usuario de Windows."));
+        } else if (arg == L"clear") {
+            sys::DeleteSecret(kSecretName);
+            models_.clear();
+            models_requested_ = false;
+            AiNote(T(L"API key removed.", L"API key borrada."));
+        } else if (sys::SaveSecret(kSecretName, arg)) {
+            AiNote(T(L"API key saved (encrypted).", L"API key guardada (cifrada)."));
+            RefreshModels(true);
+        } else {
+            AiNote(T(L"Could not save the API key.", L"No se pudo guardar la API key."));
+        }
+    } else if (cmd == L"model") {
+        if (arg.empty()) {
+            std::wstring list = std::wstring(T(L"Current model: **", L"Modelo actual: **")) + ModelName(model_) + L"**";
+            if (models_.empty()) {
+                list += T(L"\n\nSet an API key first to list models.", L"\n\nPrimero guarda una API key para ver los modelos.");
+            } else {
+                list += T(L"\n\nAvailable:", L"\n\nDisponibles:");
+                for (const auto& m : models_) list += L"\n- `" + m.id + L"`";
+            }
+            AiNote(std::move(list));
+        } else {
+            model_ = arg;
+            SaveAiSettings();
+            AiNote(std::wstring(T(L"Model set to **", L"Modelo cambiado a **")) + ModelName(model_) + L"**");
+        }
+    } else if (cmd == L"temp") {
+        if (arg.empty()) {
+            AiNote(std::wstring(T(L"Temperature: ", L"Temperatura: ")) + std::to_wstring(temperature_).substr(0, 4) +
+                   T(L" (0 to 2)", L" (de 0 a 2)"));
+        } else {
+            temperature_ = static_cast<float>(std::clamp(std::wcstod(arg.c_str(), nullptr), 0.0, 2.0));
+            SaveAiSettings();
+            AiNote(std::wstring(T(L"Temperature set to ", L"Temperatura: ")) + std::to_wstring(temperature_).substr(0, 4));
+        }
+    } else if (cmd == L"prompt") {
+        if (arg.empty()) {
+            AiNote(std::wstring(T(L"Current system prompt:\n\n> ", L"Prompt de sistema actual:\n\n> ")) + system_prompt_);
+        } else {
+            system_prompt_ = arg == L"default" ? kDefaultPrompt : arg;
+            SaveAiSettings();
+            AiNote(T(L"System prompt updated.", L"Prompt de sistema actualizado."));
+        }
+    } else if (cmd == L"clear") {
+        if (stream_) stream_->Cancel();
+        stream_.reset();
+        messages_.clear();
+        tokens_in_ = tokens_out_ = 0;
+        ai_page_.scroll.Snap(0.0f);
+    } else {
+        AiNote(std::wstring(T(L"Unknown command: ", L"Comando desconocido: ")) + cmd);
+    }
+}
+
+void SidebarLeft::AiSend(const std::wstring& text) {
+    const std::wstring key = sys::LoadSecret(kSecretName);
+    if (key.empty()) {
+        AiCommand(L"/key");
+        return;
+    }
+    if (model_.empty()) model_ = L"gemini-2.5-flash";
+
+    auto user = std::make_unique<AiMessage>();
+    user->role = AiMessage::Role::User;
+    user->text = text;
+    user->rich.SetMarkdown(text);
+    messages_.push_back(std::move(user));
+
+    std::vector<GeminiClient::Turn> history;
+    for (const auto& m : messages_) {
+        if (m->role == AiMessage::Role::Interface || m->error) continue;
+        history.push_back({m->role == AiMessage::Role::User, m->text});
+    }
+
+    auto reply = std::make_unique<AiMessage>();
+    reply->role = AiMessage::Role::Model;
+    reply->model = model_;
+    reply->pending = true;
+    AiMessage* target = reply.get();
+    messages_.push_back(std::move(reply));
+    ScrollToBottom(ai_page_);
+
+    stream_ = GeminiClient::Stream(
+        Hwnd(), key, model_, system_prompt_, temperature_, history,
+        [this, target](std::wstring piece) {
+            // The message may be gone (/clear): only touch it if still listed.
+            if (std::none_of(messages_.begin(), messages_.end(), [&](const auto& m) { return m.get() == target; })) return;
+            target->text += piece;
+            target->rich.SetMarkdown(target->text);
+            if (ai_page_.stick_bottom) ScrollToBottom(ai_page_);
+            RequestFrame();
+        },
+        [this, target](GeminiClient::Usage usage, std::wstring error) {
+            stream_.reset();
+            if (std::none_of(messages_.begin(), messages_.end(), [&](const auto& m) { return m.get() == target; })) return;
+            target->pending = false;
+            if (!error.empty() && error != L"cancelled") {
+                target->error = true;
+                target->text += (target->text.empty() ? L"" : L"\n\n") + std::wstring(L"**Error:** ") + error;
+                target->rich.SetMarkdown(target->text);
+            }
+            tokens_in_ += usage.input;
+            tokens_out_ += usage.output;
+            if (ai_page_.stick_bottom) ScrollToBottom(ai_page_);
+            RequestFrame();
+        });
+}
+
+// ======================================================================================
+// Anime
+
+void SidebarLeft::BooruNote(std::wstring text) {
+    auto r = std::make_unique<BooruResponse>();
+    r->provider_name = T(L"System", L"Sistema");
+    r->loading = false;
+    r->message = std::move(text);
+    booru_.push_back(std::move(r));
+    TrimBooru();
+    ScrollToBottom(anime_page_);
+}
+
+void SidebarLeft::TrimBooru() {
+    while (booru_.size() > kMaxBooruResponses) booru_.erase(booru_.begin());
+}
+
+void SidebarLeft::BooruCommand(const std::wstring& text) {
+    const auto [cmd, arg] = SplitCommand(text);
+    if (cmd == L"mode") {
+        for (const auto& p : BooruProviders()) {
+            if (arg == p.id) {
+                provider_ = p.id;
+                sys::WriteTextFile(sys::LoomDataPath(L"booru-provider.txt"), provider_);
+                BooruNote(std::wstring(T(L"Provider set to ", L"Sitio cambiado a ")) + p.name);
+                return;
+            }
+        }
+        std::wstring list = T(L"Providers:", L"Sitios:");
+        for (const auto& p : BooruProviders()) list += L"\n" + std::wstring(p.id) + L" — " + p.description;
+        BooruNote(std::move(list));
+    } else if (cmd == L"clear") {
+        ++booru_epoch_;
+        booru_.clear();
+        anime_page_.scroll.Snap(0.0f);
+    } else if (cmd == L"next") {
+        if (!booru_.empty() && !booru_.back()->provider.empty()) BooruSearch(booru_.back()->tags, booru_.back()->page + 1);
+    } else {
+        BooruNote(std::wstring(T(L"Unknown command: ", L"Comando desconocido: ")) + cmd);
+    }
+}
+
+void SidebarLeft::BooruSearch(const std::wstring& tags, int page) {
+    auto r = std::make_unique<BooruResponse>();
+    r->provider = provider_;
+    for (const auto& p : BooruProviders()) {
+        if (provider_ == p.id) r->provider_name = p.name;
+    }
+    r->tags = tags;
+    r->page = page;
+    BooruResponse* target = r.get();
+    booru_.push_back(std::move(r));
+    TrimBooru();
+    ScrollToBottom(anime_page_);
+
+    const uint64_t epoch = booru_epoch_;
+    const float px_width = (kWidthExtended - kGaps - kElev) * DpiScale();
+    BooruClient::Search(Hwnd(), provider_, tags, page, [this, target, epoch, px_width](BooruPage result) {
+        if (epoch != booru_epoch_ ||
+            std::none_of(booru_.begin(), booru_.end(), [&](const auto& b) { return b.get() == target; })) {
+            return;
+        }
+        target->loading = false;
+        if (!result.error.empty()) {
+            target->message = std::wstring(T(L"That didn't work: ", L"No funcionó: ")) + result.error;
+        } else if (result.images.empty()) {
+            target->message = T(L"No safe images found. Check the tags, or type a page number.",
+                                L"No hay imágenes aptas. Revisa las etiquetas o escribe un número de página.");
+        }
+        for (auto& img : result.images) target->images.push_back(BooruItem{std::move(img)});
+        for (size_t i = 0; i < target->images.size(); ++i) {
+            BooruClient::FetchImage(Hwnd(), target->images[i].data.sample_url, static_cast<int>(px_width * 0.6f),
+                                    [this, target, i, epoch](std::shared_ptr<sys::ImagePixels> pixels) {
+                                        if (epoch != booru_epoch_ || std::none_of(booru_.begin(), booru_.end(), [&](const auto& b) {
+                                                return b.get() == target;
+                                            })) {
+                                            return;
+                                        }
+                                        if (i >= target->images.size()) return;
+                                        target->images[i].pixels = std::move(pixels);
+                                        target->images[i].failed = !target->images[i].pixels;
+                                        RequestFrame();
+                                    });
+        }
+        RequestFrame();
+    });
+}
+
+// ======================================================================================
+// input
+
+void SidebarLeft::UpdateSuggestions() {
+    Page& page = Current();
+    page.suggestions.clear();
+    const std::wstring& text = page.field.Text();
+    if (text.empty() || text[0] != L'/') return;
+    const size_t space = text.find(L' ');
+    if (space == std::wstring::npos) {
+        struct Cmd { const wchar_t* name; const wchar_t* en; const wchar_t* es; };
+        static const Cmd ai_cmds[] = {
+            {L"key", L"Set API key", L"Guardar la API key"},
+            {L"model", L"Choose model", L"Elegir modelo"},
+            {L"temp", L"Set temperature (randomness), 0 to 2. Default is 0.5.", L"Temperatura (aleatoriedad), de 0 a 2. Por defecto 0.5."},
+            {L"prompt", L"Set the system prompt (\"default\" restores it)", L"Prompt de sistema (\"default\" lo restaura)"},
+            {L"clear", L"Clear chat history", L"Borrar el historial"},
+        };
+        static const Cmd anime_cmds[] = {
+            {L"mode", L"Choose the image board", L"Elegir el sitio de imágenes"},
+            {L"next", L"Next page", L"Página siguiente"},
+            {L"clear", L"Clear results", L"Borrar resultados"},
+        };
+        const std::wstring prefix = text.substr(1);
+        auto add = [&](const Cmd& c) {
+            if (std::wstring_view(c.name).rfind(prefix, 0) == 0) {
+                page.suggestions.push_back({L"/" + std::wstring(c.name), L"/" + std::wstring(c.name), T(c.en, c.es)});
+            }
+        };
+        if (tab_ == Tab::Ai) for (const auto& c : ai_cmds) add(c);
+        else for (const auto& c : anime_cmds) add(c);
+    } else {
+        const std::wstring cmd = text.substr(0, space);
+        const std::wstring arg = text.substr(space + 1);
+        if (tab_ == Tab::Ai && cmd == L"/model") {
+            for (const auto& m : models_) {
+                if (m.id.find(arg) != std::wstring::npos) page.suggestions.push_back({L"/model " + m.id, m.id, m.name});
+            }
+        } else if (tab_ == Tab::Anime && cmd == L"/mode") {
+            for (const auto& p : BooruProviders()) {
+                if (std::wstring_view(p.id).rfind(arg, 0) == 0) {
+                    page.suggestions.push_back({L"/mode " + std::wstring(p.id), p.name, p.description});
+                }
+            }
+        }
+    }
+    if (page.suggestions.size() > 10) page.suggestions.resize(10);
+    page.suggestion = std::clamp(page.suggestion, 0, std::max(0, static_cast<int>(page.suggestions.size()) - 1));
+}
+
+void SidebarLeft::AcceptSuggestion() {
+    Page& page = Current();
+    if (page.suggestions.empty()) return;
+    page.field.SetText(page.suggestions[static_cast<size_t>(page.suggestion)].name + L" ");
+    page.suggestion = 0;
+    UpdateSuggestions();
+}
+
+void SidebarLeft::Submit() {
+    Page& page = Current();
+    const std::wstring text = Trim(page.field.Text());
+    if (text.empty()) return;
+    // A partial command with one exact suggestion completes instead of running.
+    page.field.SetText(L"");
+    page.suggestions.clear();
+    if (tab_ == Tab::Ai) {
+        if (text[0] == L'/') AiCommand(text);
+        else if (!stream_) AiSend(text);
+    } else {
+        if (text[0] == L'/') {
+            BooruCommand(text);
+        } else {
+            const bool number = std::all_of(text.begin(), text.end(), [](wchar_t c) { return std::iswdigit(c); });
+            const std::wstring last_tags = booru_.empty() ? L"" : booru_.back()->tags;
+            if (number) BooruSearch(last_tags, std::max(1, _wtoi(text.c_str())));
+            else BooruSearch(text, 1);
+        }
+    }
+    RequestFrame();
+}
+
+void SidebarLeft::OnChar(wchar_t ch) {
+    if (!open_) return;
+    Page& page = Current();
+    const auto action = page.field.OnChar(ch);
+    switch (action) {
+        case TextField::Action::Submit:
+            if (!page.suggestions.empty() && page.field.Text().find(L' ') == std::wstring::npos) AcceptSuggestion();
+            else Submit();
+            break;
+        case TextField::Action::Escape:
+            Dismiss();
+            break;
+        case TextField::Action::Tab:
+            AcceptSuggestion();
+            break;
+        case TextField::Action::Changed:
+            page.suggestion = 0;
+            UpdateSuggestions();
+            break;
+        default:
+            break;
+    }
+    RequestFrame();
+}
+
+void SidebarLeft::OnKeyDown(UINT vk) {
+    if (!open_) return;
+    const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+    if (ctrl && (vk == VK_NEXT || vk == VK_PRIOR)) {
+        tab_ = tab_ == Tab::Ai ? Tab::Anime : Tab::Ai;
+        UpdateSuggestions();
+        RequestFrame();
+        return;
+    }
+    if (ctrl && vk == 'O') {
+        extended_ = !extended_;
+        RequestFrame();
+        return;
+    }
+    Page& page = Current();
+    const auto action = page.field.OnKeyDown(vk);
+    if (action == TextField::Action::Up || action == TextField::Action::Down) {
+        if (!page.suggestions.empty()) {
+            const int n = static_cast<int>(page.suggestions.size());
+            page.suggestion = (page.suggestion + (action == TextField::Action::Up ? n - 1 : 1)) % n;
+        } else {
+            ScrollBy(page, action == TextField::Action::Up ? -60.0f : 60.0f);
+        }
+    } else if (action == TextField::Action::Changed) {
+        UpdateSuggestions();
+    }
+    if (vk == VK_PRIOR) ScrollBy(page, -page.view_h * 0.8f);
+    if (vk == VK_NEXT) ScrollBy(page, page.view_h * 0.8f);
+    RequestFrame();
+}
+
+void SidebarLeft::ScrollBy(Page& page, float delta) {
+    const float max_scroll = std::max(0.0f, page.content_h - page.view_h);
+    page.scroll.SetTarget(std::clamp(page.scroll.target + delta, 0.0f, max_scroll));
+    page.stick_bottom = page.scroll.target >= max_scroll - 4.0f;
+    RequestFrame();
+}
+
+void SidebarLeft::ScrollToBottom(Page& page) {
+    page.stick_bottom = true;
+    page.scroll.SetTarget(std::max(0.0f, page.content_h - page.view_h));
+    RequestFrame();
+}
+
+void SidebarLeft::OnWheel(float delta, float, float) {
+    ScrollBy(Current(), -delta * 90.0f);
+}
+
+const SidebarLeft::Hot* SidebarLeft::HitTest(float x, float y) const {
+    for (auto it = hots_.rbegin(); it != hots_.rend(); ++it) {
+        if (Contains(it->rect, x, y)) return &*it;
+    }
+    return nullptr;
+}
+
+bool SidebarLeft::IsHover(HotId id, int a, int b) const {
+    return hover_.id == id && hover_.a == a && hover_.b == b;
+}
+
+void SidebarLeft::OnPointerMove(float x, float y) {
+    if (selecting_) {
+        Current().field.OnPointerDrag(x, y);
+        RequestFrame();
+        return;
+    }
+    const Hot* hot = HitTest(x, y);
+    const Hot next = hot ? *hot : Hot{};
+    if (next.id != hover_.id || next.a != hover_.a || next.b != hover_.b) {
+        hover_ = next;
+        RequestFrame();
+    }
+}
+
+void SidebarLeft::OnPointerLeave() {
+    hover_ = Hot{};
+    RequestFrame();
+}
+
+void SidebarLeft::OnPointerDown(PointerButton button, float x, float y) {
+    const Hot* hot = HitTest(x, y);
+    pressed_ = hot ? *hot : Hot{};
+    if (pressed_.id == HotId::Field && button == PointerButton::Left) {
+        Current().field.OnPointerDown(x, y);
+        selecting_ = true;
+    }
+    RequestFrame();
+}
+
+void SidebarLeft::OnPointerUp(PointerButton button, float x, float y) {
+    selecting_ = false;
+    const Hot* hot = HitTest(x, y);
+    const Hot pressed = pressed_;
+    pressed_ = Hot{};
+    RequestFrame();
+    if (!hot || hot->id != pressed.id || hot->a != pressed.a || hot->b != pressed.b) return;
+
+    switch (hot->id) {
+        case HotId::Tab:
+            tab_ = static_cast<Tab>(hot->a);
+            UpdateSuggestions();
+            break;
+        case HotId::Send:
+            if (tab_ == Tab::Ai && stream_) stream_->Cancel();
+            else Submit();
+            break;
+        case HotId::Suggestion:
+            Current().suggestion = hot->a;
+            AcceptSuggestion();
+            break;
+        case HotId::ModelChip:
+            ai_page_.field.SetText(L"/model ");
+            UpdateSuggestions();
+            break;
+        case HotId::ClearChip:
+            if (tab_ == Tab::Ai) AiCommand(L"/clear");
+            else BooruCommand(L"/clear");
+            break;
+        case HotId::CopyMessage:
+            if (hot->a >= 0 && static_cast<size_t>(hot->a) < messages_.size()) {
+                SetClipboardText(messages_[static_cast<size_t>(hot->a)]->text, Hwnd());
+            }
+            break;
+        case HotId::Image:
+            if (static_cast<size_t>(hot->a) < booru_.size() &&
+                static_cast<size_t>(hot->b) < booru_[static_cast<size_t>(hot->a)]->images.size()) {
+                const auto& img = booru_[static_cast<size_t>(hot->a)]->images[static_cast<size_t>(hot->b)].data;
+                // Left: the post page; right/middle: the full image.
+                sys::LaunchShell((button == PointerButton::Left ? img.post_url : img.file_url).c_str());
+            }
+            break;
+        case HotId::NextPage:
+            BooruCommand(L"/next");
+            break;
+        case HotId::ToBottom:
+            ScrollToBottom(Current());
+            break;
+        case HotId::Field:
+        case HotId::None:
+            break;
+    }
+}
+
+// ======================================================================================
+// drawing
+
+void SidebarLeft::OnRender(ID2D1DeviceContext5* ctx, float, float h) {
+    Painter p(ctx);
+    hots_.clear();
+    width_.SetTarget(PanelWidth());
+
+    const float v = std::clamp(reveal_.value, 0.0f, 1.0f);
+    const float panel_w = width_.value;
+    const float dx = -(panel_w + kGaps) * (1.0f - v);
+    const D2D1_RECT_F panel = D2D1::RectF(kGaps + dx, kGaps, kGaps + panel_w + dx, h - kGaps);
+
+    p.PushOpacity(std::min(1.0f, v * 1.5f));
+    p.Shadow(panel, kPanelRadius, ColorRgba{0, 0, 0, 0.45f});
+    p.FillRoundRect(panel, kPanelRadius, colors_.layer0);
+    p.StrokeRoundRect(panel, kPanelRadius, colors_.layer0_border, 1.0f);
+
+    const D2D1_RECT_F inner = Inset(panel, kSidebarPad, kSidebarPad);
+    DrawToolbar(p, D2D1::RectF(inner.left, inner.top, inner.right, inner.top + kToolbarH));
+    const D2D1_RECT_F page = D2D1::RectF(inner.left, inner.top + kToolbarH + kSidebarPad, inner.right, inner.bottom);
+    p.FillRoundRect(page, iis::rounding::kNormal, colors_.layer1);
+    if (tab_ == Tab::Ai) DrawAiPage(p, page);
+    else DrawAnimePage(p, page);
+    p.PopLayer();
+}
+
+void SidebarLeft::DrawToolbar(Painter& p, D2D1_RECT_F r) {
+    struct TabSpec { const wchar_t* icon; const wchar_t* label; };
+    const TabSpec tabs[] = {{L"neurology", T(L"Intelligence", L"Inteligencia")}, {L"bookmark_heart", L"Anime"}};
+    const FontSpec label_font = Font(iis::font_size::kSmall, 500.0f);
+    float widths[2]{};
+    float total = 0.0f;
+    for (int i = 0; i < 2; ++i) {
+        widths[i] = 14.0f + 22.0f + 6.0f + Painter::TextWidth(tabs[i].label, label_font) + 16.0f;
+        total += widths[i];
+    }
+    total += 4.0f;
+    const float bar_w = total + 2 * kToolbarPad;
+    const float cx = (r.left + r.right) * 0.5f;
+    const D2D1_RECT_F bar = D2D1::RectF(cx - bar_w * 0.5f, r.top, cx + bar_w * 0.5f, r.bottom);
+    p.FillRoundRect(bar, iis::rounding::kFull, colors_.layer1);
+
+    float x = bar.left + kToolbarPad;
+    const float top = Center(bar) - kTabH * 0.5f;
+    float active_x = x, active_w = widths[0];
+    for (int i = 0; i < 2; ++i) {
+        if (static_cast<int>(tab_) == i) {
+            active_x = x;
+            active_w = widths[i];
+        }
+        x += widths[i] + 4.0f;
+    }
+    // Sliding indicator (ii's ToolbarTabBar), first frame snaps into place.
+    if (tab_w_.value <= 0.0f) {
+        tab_x_.Snap(active_x - bar.left);
+        tab_w_.Snap(active_w);
+    }
+    tab_x_.SetTarget(active_x - bar.left);
+    tab_w_.SetTarget(active_w);
+    p.FillRoundRect(D2D1::RectF(bar.left + tab_x_.value, top, bar.left + tab_x_.value + tab_w_.value, top + kTabH),
+                    iis::rounding::kFull, colors_.secondary_container);
+
+    x = bar.left + kToolbarPad;
+    for (int i = 0; i < 2; ++i) {
+        const D2D1_RECT_F tr = D2D1::RectF(x, top, x + widths[i], top + kTabH);
+        const bool current = static_cast<int>(tab_) == i;
+        if (!current && IsHover(HotId::Tab, i)) p.FillRoundRect(tr, iis::rounding::kFull, colors_.layer1_hover);
+        const ColorRgba fg = current ? colors_.on_secondary_container : colors_.on_layer1;
+        p.Icon(tabs[i].icon, tr.left + 14.0f + 11.0f, Center(tr), 22.0f, fg, current ? 1.0f : 0.0f);
+        p.Text(tabs[i].label, D2D1::RectF(tr.left + 14.0f + 22.0f + 6.0f, tr.top, tr.right - 8.0f, tr.bottom), fg, label_font);
+        AddHot(tr, HotId::Tab, i);
+        x += widths[i] + 4.0f;
+    }
+}
+
+void SidebarLeft::DrawPlaceholder(Painter& p, D2D1_RECT_F r, const wchar_t* icon, std::wstring_view title,
+                                  std::wstring_view description) {
+    const float cx = (r.left + r.right) * 0.5f;
+    const float cy = Center(r) - 30.0f;
+    p.FillCircle(cx, cy - 40.0f, 46.0f, colors_.secondary_container);
+    p.Icon(icon, cx, cy - 40.0f, 50.0f, colors_.on_secondary_container, 1.0f);
+    p.Text(title, D2D1::RectF(r.left, cy + 18.0f, r.right, cy + 48.0f), colors_.on_layer1,
+           Font(iis::font_size::kHuge, 500.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    auto desc = TypeEngine::Get().WrapLayout(description, Font(iis::font_size::kSmall), r.right - r.left - 40.0f,
+                                             DWRITE_TEXT_ALIGNMENT_CENTER);
+    p.DrawLayout(desc.Get(), r.left + 20.0f, cy + 54.0f, colors_.subtext);
+}
+
+void SidebarLeft::DrawStatusPill(Painter& p, float cx, float top,
+                                 const std::vector<std::pair<std::wstring, std::wstring>>& items) {
+    const FontSpec f = Font(iis::font_size::kSmaller);
+    float w = 20.0f;
+    for (size_t i = 0; i < items.size(); ++i) {
+        w += 20.0f + (items[i].second.empty() ? 0.0f : 4.0f + Painter::TextWidth(items[i].second, f));
+        if (i + 1 < items.size()) w += 21.0f;
+    }
+    const D2D1_RECT_F pill = D2D1::RectF(cx - w * 0.5f, top, cx + w * 0.5f, top + kStatusH);
+    p.FillRoundRect(pill, iis::rounding::kNormal - kPagePad, colors_.layer2);
+    float x = pill.left + 10.0f;
+    for (size_t i = 0; i < items.size(); ++i) {
+        p.Icon(items[i].first, x + 10.0f, Center(pill), iis::font_size::kHuge, colors_.subtext);
+        x += 20.0f;
+        if (!items[i].second.empty()) {
+            const float tw = Painter::TextWidth(items[i].second, f);
+            p.Text(items[i].second, D2D1::RectF(x + 4.0f, pill.top, x + 4.0f + tw + 1.0f, pill.bottom), colors_.subtext, f);
+            x += 4.0f + tw;
+        }
+        if (i + 1 < items.size()) {
+            p.FillRoundRect(D2D1::RectF(x + 9.0f, Center(pill) - 2.0f, x + 13.0f, Center(pill) + 2.0f), 2.0f, colors_.outline_variant);
+            x += 21.0f;
+        }
+    }
+}
+
+float SidebarLeft::DrawInput(Painter& p, D2D1_RECT_F area, Page& page, std::wstring_view placeholder, bool ai) {
+    // Bottom-up: chips row (AI), the input box, then suggestions and their description.
+    const float width = area.right - area.left;
+    const float chips_h = 30.0f;
+    const float field_w = width - 10.0f - kSendSize - 10.0f;
+    const float text_h = std::min(page.field.Measure(field_w), 160.0f);
+    const float box_h = std::max(45.0f, text_h + 20.0f) + chips_h + 4.0f;
+    const D2D1_RECT_F box = D2D1::RectF(area.left, area.bottom - box_h, area.right, area.bottom);
+    p.FillRoundRect(box, iis::rounding::kNormal - kPagePad, colors_.layer2);
+
+    field_rect_ = D2D1::RectF(box.left + 10.0f, box.top + 11.0f, box.left + 10.0f + field_w, box.top + 11.0f + text_h);
+    AddHot(Inset(field_rect_, -6.0f, -6.0f), HotId::Field);
+    page.field.Render(p, field_rect_, colors_.on_layer2, colors_.subtext, colors_.primary.WithAlpha(0.35f), colors_.primary,
+                      placeholder, open_);
+
+    // Send / stop button (ii: arrow_upward, 40 px, colPrimary when there is something to send).
+    const bool streaming = ai && stream_ != nullptr;
+    const bool can_send = streaming || !Trim(page.field.Text()).empty();
+    const D2D1_RECT_F send = D2D1::RectF(box.right - 5.0f - kSendSize, box.top + 4.0f, box.right - 5.0f, box.top + 4.0f + kSendSize);
+    p.FillRoundRect(send, iis::rounding::kSmall,
+                    can_send ? (IsHover(HotId::Send) ? colors_.primary.Mix(colors_.on_primary, 0.9f) : colors_.primary)
+                             : (IsHover(HotId::Send) ? colors_.layer2_hover : colors_.layer2));
+    p.Icon(streaming ? L"stop" : L"arrow_upward", (send.left + send.right) * 0.5f, Center(send), 22.0f, can_send ? colors_.on_primary : colors_.subtext, 1.0f);
+    AddHot(send, HotId::Send);
+
+    // Chips under the field: model (AI) / board (Anime) and clear.
+    const FontSpec cf = Font(iis::font_size::kSmaller);
+    float x = box.left + 6.0f;
+    const float cy = box.bottom - 4.0f - chips_h * 0.5f;
+    auto chip = [&](const wchar_t* icon, const std::wstring& text, HotId id) {
+        const float w = 8.0f + 18.0f + (text.empty() ? 0.0f : 4.0f + Painter::TextWidth(text, cf)) + 8.0f;
+        const D2D1_RECT_F r = D2D1::RectF(x, cy - 13.0f, x + w, cy + 13.0f);
+        if (IsHover(id)) p.FillRoundRect(r, iis::rounding::kSmall, colors_.layer2_hover);
+        p.Icon(icon, r.left + 8.0f + 9.0f, cy, 18.0f, colors_.subtext);
+        if (!text.empty()) p.Text(text, D2D1::RectF(r.left + 8.0f + 18.0f + 4.0f, r.top, r.right, r.bottom), colors_.subtext, cf);
+        AddHot(r, id);
+        x += w + 4.0f;
+    };
+    if (ai) {
+        chip(L"neurology", ModelName(model_), HotId::ModelChip);
+    } else {
+        std::wstring board;
+        for (const auto& pr : BooruProviders()) {
+            if (provider_ == pr.id) board = pr.name;
+        }
+        chip(L"language", board, HotId::None);
+    }
+    chip(L"delete_sweep", L"", HotId::ClearChip);
+
+    float top = box.top - kPagePad;
+    if (!page.suggestions.empty()) {
+        // Suggestion chips flow upwards (ii's FlowButtonGroup), description box above them.
+        const FontSpec sf = Font(iis::font_size::kSmall);
+        std::vector<std::vector<size_t>> rows(1);
+        float row_w = 0.0f;
+        for (size_t i = 0; i < page.suggestions.size(); ++i) {
+            const float w = Painter::TextWidth(page.suggestions[i].label, sf) + 20.0f;
+            if (row_w + w > width && !rows.back().empty()) {
+                rows.emplace_back();
+                row_w = 0.0f;
+            }
+            rows.back().push_back(i);
+            row_w += w + 5.0f;
+        }
+        const float chip_h = 30.0f;
+        top -= rows.size() * (chip_h + 5.0f) - 5.0f;
+        float y = top;
+        for (const auto& row : rows) {
+            float cx2 = area.left;
+            for (size_t i : row) {
+                const float w = Painter::TextWidth(page.suggestions[i].label, sf) + 20.0f;
+                const D2D1_RECT_F r = D2D1::RectF(cx2, y, cx2 + w, y + chip_h);
+                const bool sel = static_cast<int>(i) == page.suggestion;
+                p.FillRoundRect(r, iis::rounding::kSmall, sel ? colors_.secondary_container_hover : colors_.secondary_container);
+                p.Text(page.suggestions[i].label, r, colors_.on_secondary_container, sf, DWRITE_TEXT_ALIGNMENT_CENTER);
+                AddHot(r, HotId::Suggestion, static_cast<int>(i));
+                cx2 += w + 5.0f;
+            }
+            y += chip_h + 5.0f;
+        }
+        const std::wstring& desc = page.suggestions[static_cast<size_t>(page.suggestion)].description;
+        if (!desc.empty()) {
+            auto layout = TypeEngine::Get().WrapLayout(desc, Font(iis::font_size::kSmaller), width - 20.0f);
+            DWRITE_TEXT_METRICS m{};
+            if (layout) layout->GetMetrics(&m);
+            const float dh = m.height + 14.0f;
+            top -= kPagePad + dh;
+            const D2D1_RECT_F dr = D2D1::RectF(area.left, top, area.right, top + dh);
+            p.FillRoundRect(dr, iis::rounding::kSmall, colors_.layer2);
+            p.DrawLayout(layout.Get(), dr.left + 10.0f, dr.top + 7.0f, colors_.on_layer2);
+        }
+        top -= kPagePad;
+    }
+    return top;  // bottom edge for the scrolling list
+}
+
+void SidebarLeft::DrawAiPage(Painter& p, D2D1_RECT_F page_rect) {
+    const D2D1_RECT_F r = Inset(page_rect, kPagePad, kPagePad);
+    const float list_bottom = DrawInput(p, r, ai_page_, T(L"Message the model... \"/\" for commands",
+                                                          L"Escribe al modelo... \"/\" para comandos"), true);
+    const D2D1_RECT_F list = D2D1::RectF(r.left, r.top, r.right, list_bottom);
+    const float width = list.right - list.left;
+
+    // Layout pass (heights), then draw the visible part.
+    const float base = iis::font_size::kSmall;
+    float content = kStatusH + 8.0f;
+    std::vector<float> heights(messages_.size());
+    for (size_t i = 0; i < messages_.size(); ++i) {
+        AiMessage& m = *messages_[i];
+        const float text_h = m.text.empty() ? base * 1.6f : m.rich.Layout(width - 2 * kMsgPad, base);
+        heights[i] = kMsgPad + kHeaderH + 6.0f + text_h + kMsgPad;
+        content += heights[i] + (i ? kMsgSpacing : 0.0f);
+    }
+    ai_page_.content_h = content;
+    ai_page_.view_h = list.bottom - list.top;
+    const float max_scroll = std::max(0.0f, content - ai_page_.view_h);
+    if (ai_page_.stick_bottom) ai_page_.scroll.SetTarget(max_scroll);
+    if (ai_page_.scroll.target > max_scroll) ai_page_.scroll.SetTarget(max_scroll);
+
+    p.PushRoundMask(list, iis::rounding::kSmall);
+    float y = list.top + kStatusH + 8.0f - ai_page_.scroll.value;
+    const RichTextColors rc{colors_.on_layer1, colors_.subtext, colors_.layer2, colors_.on_layer2};
+    for (size_t i = 0; i < messages_.size(); ++i) {
+        AiMessage& m = *messages_[i];
+        const float hgt = heights[i];
+        if (i) y += kMsgSpacing;
+        if (y + hgt >= list.top && y <= list.bottom) {
+            const D2D1_RECT_F card = D2D1::RectF(list.left, y, list.right, y + hgt);
+            // Header (ii: colSecondaryContainer, rounding.small): role icon + name + copy.
+            const D2D1_RECT_F head = D2D1::RectF(card.left + kMsgPad, card.top + kMsgPad, card.right - kMsgPad,
+                                                 card.top + kMsgPad + kHeaderH);
+            const bool iface = m.role == AiMessage::Role::Interface;
+            p.FillRoundRect(head, iis::rounding::kSmall, iface ? colors_.layer2 : colors_.secondary_container);
+            const ColorRgba hf = iface ? colors_.on_layer2 : colors_.on_secondary_container;
+            const wchar_t* icon = m.role == AiMessage::Role::User ? L"person" : iface ? L"settings" : L"neurology";
+            p.Icon(icon, head.left + 18.0f, Center(head), iis::font_size::kLarger, hf, 1.0f);
+            std::wstring name = m.role == AiMessage::Role::User ? T(L"You", L"Tú")
+                                : iface ? std::wstring(T(L"Interface", L"Interfaz"))
+                                        : ModelName(m.model);
+            p.Text(name, D2D1::RectF(head.left + 36.0f, head.top, head.right - 40.0f, head.bottom), hf,
+                   Font(iis::font_size::kNormal, 500.0f));
+            if (!iface && !m.text.empty()) {
+                const D2D1_RECT_F copy = D2D1::RectF(head.right - 32.0f, head.top + 3.0f, head.right - 4.0f, head.bottom - 3.0f);
+                if (IsHover(HotId::CopyMessage, static_cast<int>(i))) p.FillRoundRect(copy, iis::rounding::kFull, colors_.secondary_container_hover);
+                p.Icon(L"content_copy", (copy.left + copy.right) * 0.5f, Center(copy),
+                       iis::font_size::kNormal, hf);
+                AddHot(copy, HotId::CopyMessage, static_cast<int>(i));
+            }
+            const float tx = card.left + kMsgPad, ty = head.bottom + 6.0f;
+            if (m.text.empty() && m.pending) {
+                // Loading dots
+                const ULONGLONG t = GetTickCount64();
+                for (int d = 0; d < 3; ++d) {
+                    const float phase = std::sin(static_cast<float>(t) / 180.0f - d * 0.8f) * 0.5f + 0.5f;
+                    p.FillCircle(tx + 6.0f + d * 12.0f, ty + base * 0.8f, 3.5f, colors_.subtext.WithAlpha(0.35f + 0.65f * phase));
+                }
+                RequestFrame();
+            } else {
+                m.rich.Draw(p, tx, ty, rc);
+            }
+        }
+        y += hgt;
+    }
+
+    if (messages_.empty()) {
+        DrawPlaceholder(p, list, L"neurology", T(L"Large language models", L"Modelos de lenguaje"),
+                        T(L"Type /key to get started with Gemini\nCtrl+O to expand the sidebar",
+                          L"Escribe /key para empezar con Gemini\nCtrl+O para ensanchar el panel"));
+    }
+
+    // Status pill (ii: key, temperature, tokens) floats over the list.
+    std::vector<std::pair<std::wstring, std::wstring>> status;
+    status.push_back({sys::LoadSecret(kSecretName).empty() ? L"key_off" : L"key", L""});
+    wchar_t temp[16];
+    swprintf_s(temp, L"%.1f", temperature_);
+    status.push_back({L"device_thermostat", temp});
+    if (tokens_in_ + tokens_out_ > 0) status.push_back({L"token", std::to_wstring(tokens_in_ + tokens_out_)});
+    DrawStatusPill(p, (list.left + list.right) * 0.5f, list.top + 4.0f, status);
+
+    // Scroll-to-bottom button when away from the end.
+    if (max_scroll - ai_page_.scroll.value > 40.0f) {
+        const D2D1_RECT_F b = D2D1::RectF(list.right - 46.0f, list.bottom - 46.0f, list.right - 6.0f, list.bottom - 6.0f);
+        p.FillRoundRect(b, iis::rounding::kFull, IsHover(HotId::ToBottom) ? colors_.secondary_container_hover : colors_.secondary_container);
+        p.Icon(L"arrow_downward", (b.left + b.right) * 0.5f, Center(b), 22.0f, colors_.on_secondary_container);
+        AddHot(b, HotId::ToBottom);
+    }
+    p.PopLayer();
+}
+
+ID2D1Bitmap1* SidebarLeft::BitmapFor(ID2D1DeviceContext5* ctx, BooruItem& item) {
+    if (!item.pixels) return nullptr;
+    const uint64_t gen = GpuContext::Get().Generation();
+    if (!item.bitmap || item.generation != gen) {
+        item.bitmap.Reset();
+        item.generation = gen;
+        const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
+                                                   D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        ctx->CreateBitmap(D2D1::SizeU(static_cast<UINT32>(item.pixels->width), static_cast<UINT32>(item.pixels->height)),
+                          item.pixels->pbgra.data(), static_cast<UINT32>(item.pixels->width) * 4, props, &item.bitmap);
+    }
+    return item.bitmap.Get();
+}
+
+void SidebarLeft::DrawAnimePage(Painter& p, D2D1_RECT_F page_rect) {
+    const D2D1_RECT_F r = Inset(page_rect, kPagePad, kPagePad);
+    const float list_bottom = DrawInput(p, r, anime_page_, T(L"Enter tags, or \"/\" for commands",
+                                                             L"Escribe etiquetas, o \"/\" para comandos"), false);
+    const D2D1_RECT_F list = D2D1::RectF(r.left, r.top, r.right, list_bottom);
+    const float width = list.right - list.left;
+    const float avail = width - 2 * kMsgPad;
+
+    // Justified rows (ii's BooruResponse): greedily fill rows while they stay >= 190 px tall.
+    struct Row { size_t first, count; float height; };
+    std::vector<std::vector<Row>> layouts(booru_.size());
+    std::vector<float> heights(booru_.size());
+    float content = kStatusH + 8.0f;
+    for (size_t ri = 0; ri < booru_.size(); ++ri) {
+        BooruResponse& resp = *booru_[ri];
+        auto& rows = layouts[ri];
+        size_t i = 0;
+        while (i < resp.images.size()) {
+            float aspect = 0.0f;
+            size_t j = i;
+            float row_h = 0.0f;
+            while (j < resp.images.size()) {
+                const float next_aspect = aspect + resp.images[j].data.aspect;
+                const float h = (avail - kImageSpacing * static_cast<float>(j - i)) / next_aspect;
+                if (h < kMinRowHeight && j > i) break;
+                aspect = next_aspect;
+                row_h = h;
+                ++j;
+            }
+            rows.push_back({i, j - i, std::min(row_h, 420.0f)});
+            i = j;
+        }
+        float h = kMsgPad + kHeaderH;
+        if (!resp.tags.empty()) h += 6.0f + 24.0f;
+        if (!resp.message.empty() || resp.loading) {
+            auto layout = TypeEngine::Get().WrapLayout(resp.loading ? std::wstring(T(L"Loading...", L"Cargando...")) : resp.message,
+                                                       Font(iis::font_size::kSmall), avail);
+            DWRITE_TEXT_METRICS m{};
+            if (layout) layout->GetMetrics(&m);
+            h += 8.0f + m.height;
+        }
+        for (const Row& row : rows) h += kImageSpacing + row.height;
+        if (ri + 1 == booru_.size() && !resp.provider.empty() && !resp.images.empty()) h += 8.0f + 34.0f;
+        h += kMsgPad;
+        heights[ri] = h;
+        content += h + (ri ? kMsgSpacing : 0.0f);
+    }
+    anime_page_.content_h = content;
+    anime_page_.view_h = list.bottom - list.top;
+    const float max_scroll = std::max(0.0f, content - anime_page_.view_h);
+    if (anime_page_.stick_bottom) anime_page_.scroll.SetTarget(max_scroll);
+    if (anime_page_.scroll.target > max_scroll) anime_page_.scroll.SetTarget(max_scroll);
+
+    p.PushRoundMask(list, iis::rounding::kSmall);
+    float y = list.top + kStatusH + 8.0f - anime_page_.scroll.value;
+    for (size_t ri = 0; ri < booru_.size(); ++ri) {
+        BooruResponse& resp = *booru_[ri];
+        if (ri) y += kMsgSpacing;
+        const float hgt = heights[ri];
+        if (y + hgt >= list.top && y <= list.bottom) {
+            const float x0 = list.left + kMsgPad;
+            float cy = y + kMsgPad;
+            // Header: provider pill + page pill.
+            const FontSpec hf = Font(iis::font_size::kLarge, 500.0f);
+            const float pw = Painter::TextWidth(resp.provider_name, hf) + 24.0f;
+            const D2D1_RECT_F prov = D2D1::RectF(x0, cy, x0 + pw, cy + kHeaderH);
+            p.FillRoundRect(prov, iis::rounding::kSmall, colors_.secondary_container);
+            p.Text(resp.provider_name, prov, colors_.on_secondary_container, hf, DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (!resp.provider.empty()) {
+                const std::wstring page_text = std::wstring(T(L"Page ", L"Página ")) + std::to_wstring(resp.page);
+                const FontSpec pf = Font(iis::font_size::kSmaller);
+                const float w = Painter::TextWidth(page_text, pf) + 20.0f;
+                const D2D1_RECT_F pg = D2D1::RectF(list.right - kMsgPad - w, cy + 4.0f, list.right - kMsgPad, cy + kHeaderH - 4.0f);
+                p.FillRoundRect(pg, iis::rounding::kSmall, colors_.layer2);
+                p.Text(page_text, pg, colors_.on_layer2, pf, DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
+            cy += kHeaderH;
+            if (!resp.tags.empty()) {
+                cy += 6.0f;
+                // Tag chips on one line (clipped).
+                float tx = x0;
+                std::wistringstream in(resp.tags);
+                std::wstring tag;
+                const FontSpec tf = Font(iis::font_size::kSmaller);
+                while (in >> tag) {
+                    const float w = Painter::TextWidth(tag, tf) + 16.0f;
+                    if (tx + w > list.right - kMsgPad) break;
+                    const D2D1_RECT_F tr = D2D1::RectF(tx, cy, tx + w, cy + 24.0f);
+                    p.FillRoundRect(tr, iis::rounding::kSmall - 4.0f, colors_.layer2);
+                    p.Text(tag, tr, colors_.on_layer2, tf, DWRITE_TEXT_ALIGNMENT_CENTER);
+                    tx += w + 4.0f;
+                }
+                cy += 24.0f;
+            }
+            if (!resp.message.empty() || resp.loading) {
+                auto layout = TypeEngine::Get().WrapLayout(resp.loading ? std::wstring(T(L"Loading...", L"Cargando...")) : resp.message,
+                                                           Font(iis::font_size::kSmall), avail);
+                DWRITE_TEXT_METRICS m{};
+                if (layout) layout->GetMetrics(&m);
+                cy += 8.0f;
+                p.DrawLayout(layout.Get(), x0, cy, colors_.on_layer1);
+                cy += m.height;
+            }
+            for (const Row& row : layouts[ri]) {
+                cy += kImageSpacing;
+                float ix = x0;
+                for (size_t k = row.first; k < row.first + row.count; ++k) {
+                    BooruItem& item = resp.images[k];
+                    const float iw = row.height * item.data.aspect;
+                    item.rect = D2D1::RectF(ix, cy, ix + iw, cy + row.height);
+                    if (item.rect.bottom >= list.top && item.rect.top <= list.bottom) {
+                        p.PushRoundMask(item.rect, iis::rounding::kSmall);
+                        if (ID2D1Bitmap1* bmp = BitmapFor(p.Ctx(), item)) {
+                            p.DrawBitmap(bmp, item.rect);
+                        } else {
+                            p.FillRect(item.rect, colors_.layer2);
+                            p.Icon(item.failed ? L"broken_image" : L"image", (item.rect.left + item.rect.right) * 0.5f,
+                                   Center(item.rect), 28.0f, colors_.subtext);
+                        }
+                        if (IsHover(HotId::Image, static_cast<int>(ri), static_cast<int>(k))) {
+                            p.FillRect(item.rect, ColorRgba{0, 0, 0, 0.18f});
+                        }
+                        p.PopLayer();
+                    }
+                    AddHot(item.rect, HotId::Image, static_cast<int>(ri), static_cast<int>(k));
+                    ix += iw + kImageSpacing;
+                }
+                cy += row.height;
+            }
+            if (ri + 1 == booru_.size() && !resp.provider.empty() && !resp.images.empty()) {
+                cy += 8.0f;
+                const std::wstring label = T(L"Next page", L"Página siguiente");
+                const FontSpec nf = Font(iis::font_size::kSmall, 500.0f);
+                const float w = Painter::TextWidth(label, nf) + 28.0f + 22.0f;
+                const D2D1_RECT_F nb = D2D1::RectF(list.right - kMsgPad - w, cy, list.right - kMsgPad, cy + 34.0f);
+                p.FillRoundRect(nb, iis::rounding::kFull, IsHover(HotId::NextPage) ? colors_.secondary_container_hover : colors_.secondary_container);
+                p.Text(label, D2D1::RectF(nb.left + 14.0f, nb.top, nb.right - 30.0f, nb.bottom), colors_.on_secondary_container, nf);
+                p.Icon(L"arrow_forward", nb.right - 22.0f, Center(nb), 20.0f, colors_.on_secondary_container);
+                AddHot(nb, HotId::NextPage);
+            }
+        }
+        y += hgt;
+    }
+
+    if (booru_.empty()) {
+        DrawPlaceholder(p, list, L"bookmark_heart", T(L"Anime boorus", L"Boorus de anime"),
+                        T(L"Type tags to search yande.re, Konachan or Danbooru (safe images only)\n/mode to switch site",
+                          L"Escribe etiquetas para buscar en yande.re, Konachan o Danbooru (solo imágenes aptas)\n/mode para cambiar de sitio"));
+    }
+    std::wstring board;
+    for (const auto& pr : BooruProviders()) {
+        if (provider_ == pr.id) board = pr.name;
+    }
+    DrawStatusPill(p, (list.left + list.right) * 0.5f, list.top + 4.0f, {{L"language", board}, {L"shield", T(L"Safe", L"Apto")}});
+
+    if (max_scroll - anime_page_.scroll.value > 40.0f) {
+        const D2D1_RECT_F b = D2D1::RectF(list.right - 46.0f, list.bottom - 46.0f, list.right - 6.0f, list.bottom - 6.0f);
+        p.FillRoundRect(b, iis::rounding::kFull, IsHover(HotId::ToBottom) ? colors_.secondary_container_hover : colors_.secondary_container);
+        p.Icon(L"arrow_downward", (b.left + b.right) * 0.5f, Center(b), 22.0f, colors_.on_secondary_container);
+        AddHot(b, HotId::ToBottom);
+    }
+    p.PopLayer();
+}
+
+} // namespace loom::shell

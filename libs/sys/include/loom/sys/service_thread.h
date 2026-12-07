@@ -30,6 +30,11 @@ public:
     /// or handles the callback re-arms). Call from the worker thread (e.g. inside Post).
     void Watch(HANDLE handle, std::function<void()> on_signal);
 
+    /// Runs `cleanup` on the worker when the thread stops, before COM is uninitialized
+    /// (reverse registration order). Services revoke system callbacks and release their COM
+    /// objects here, so nothing calls into them after they are destroyed. Worker thread only.
+    void AtStop(std::function<void()> cleanup);
+
 private:
     void Run();
 
@@ -40,6 +45,7 @@ private:
     std::vector<std::function<void()>> tasks_;
     std::vector<HANDLE> handles_;
     std::vector<std::function<void()>> handlers_;
+    std::vector<std::function<void()>> stop_hooks_;
 };
 
 } // namespace loom::sys

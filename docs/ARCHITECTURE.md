@@ -73,8 +73,10 @@ thread through `StateMailbox<T>` + `PostMessageW(kWmStateDirty)`.
   resources, media, virtual desktops, clock, utility buttons, battery, audio/network indicators,
   wallpaper-driven theme with animated transitions. Next: multi-monitor, popups/tooltips, brightness
   scroll, Bluetooth indicator, workspace app icons.
-- **Phase 3:** Right sidebar (quick toggles, sliders, notifications) and OSD, replacing the interim
-  links to Windows' panels.
+- **Phase 3 (in progress):** Left sidebar done (from the bar's left side): Gemini chat (streaming SSE over
+  WinHTTP, key stored with DPAPI, `/key /model /temp /prompt /clear`, Markdown replies) and an anime booru
+  browser (yande.re, Konachan, Danbooru; safe-rated posts only; justified image rows). Next: right sidebar
+  (quick toggles, sliders, notifications) and OSD, replacing the interim links to Windows' panels.
 - **Phase 4 (dock done):** ii dock floating above the Windows taskbar: pinned + running apps grouped by
   AppUserModelID (as the taskbar groups them), monochrome icons, window-count dots, live DWM thumbnail
   previews with close buttons, pin mode reserving its own AppBar, hover/empty-desktop reveal, pins in

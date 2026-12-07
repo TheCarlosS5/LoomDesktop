@@ -1,0 +1,166 @@
+#pragma once
+
+#include "booru.h"
+#include "gemini.h"
+
+#include "loom/m3e/motion/spring.h"
+#include "loom/m3e/render/dcomp_window.h"
+#include "loom/m3e/render/painter.h"
+#include "loom/m3e/text/rich_text.h"
+#include "loom/m3e/tokens/ii_theme.h"
+#include "loom/m3e/widgets/text_field.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace loom::shell {
+
+/// ii's left sidebar: "Intelligence" (Gemini chat) and "Anime" (booru browser) tabs.
+/// Opens from the bar's left side, takes keyboard focus, closes on Escape or when focus
+/// moves elsewhere. Ctrl+O widens it, Ctrl+PageUp/PageDown switch tabs.
+class SidebarLeft final : public m3e::DCompWindow {
+public:
+    bool Init(const m3e::ii::Colors& colors);
+    void Toggle();
+    void Open();
+    void Dismiss();
+    void SetColors(const m3e::ii::Colors& colors);
+    [[nodiscard]] bool IsOpen() const noexcept { return open_; }
+
+protected:
+    bool OnTick(float dt) override;
+    void OnRender(ID2D1DeviceContext5* ctx, float width_dip, float height_dip) override;
+    void OnPointerMove(float x, float y) override;
+    void OnPointerLeave() override;
+    void OnPointerDown(m3e::PointerButton button, float x, float y) override;
+    void OnPointerUp(m3e::PointerButton button, float x, float y) override;
+    void OnWheel(float delta, float x, float y) override;
+    void OnKeyDown(UINT vk) override;
+    void OnChar(wchar_t ch) override;
+    bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
+
+private:
+    enum class Tab { Ai = 0, Anime = 1 };
+    enum class HotId { None, Tab, Send, Suggestion, ModelChip, ClearChip, CopyMessage, Image, NextPage, ToBottom, Field };
+    struct Hot {
+        D2D1_RECT_F rect;
+        HotId id;
+        int a = 0, b = 0;  // indices (tab, message, response/image)
+    };
+    struct Suggestion {
+        std::wstring name;         // inserted text
+        std::wstring label;
+        std::wstring description;
+    };
+    struct Page {
+        m3e::TextField field;
+        m3e::SpringValue scroll{0.0f, m3e::springs::kFastSpatial, 0.3f};
+        float content_h = 0.0f;
+        float view_h = 0.0f;
+        bool stick_bottom = true;
+        int suggestion = 0;
+        std::vector<Suggestion> suggestions;
+    };
+
+    struct AiMessage {
+        enum class Role { User, Model, Interface } role = Role::User;
+        std::wstring text;
+        std::wstring model;
+        bool pending = false;
+        bool error = false;
+        m3e::RichText rich;
+    };
+
+    struct BooruItem {
+        BooruImage data;
+        std::shared_ptr<sys::ImagePixels> pixels;
+        Microsoft::WRL::ComPtr<ID2D1Bitmap1> bitmap;
+        uint64_t generation = 0;
+        bool failed = false;
+        D2D1_RECT_F rect{};
+    };
+    struct BooruResponse {
+        std::wstring provider;
+        std::wstring provider_name;
+        std::wstring tags;
+        int page = 1;
+        bool loading = true;
+        std::wstring message;
+        std::vector<BooruItem> images;
+    };
+
+    // geometry
+    void Reposition();
+    [[nodiscard]] float PanelWidth() const;
+    Page& Current() { return tab_ == Tab::Ai ? ai_page_ : anime_page_; }
+
+    // input
+    void Submit();
+    void UpdateSuggestions();
+    void AcceptSuggestion();
+    void ScrollBy(Page& page, float delta);
+    void ScrollToBottom(Page& page);
+    const Hot* HitTest(float x, float y) const;
+
+    // AI
+    void LoadAiSettings();
+    void SaveAiSettings() const;
+    void AiCommand(const std::wstring& text);
+    void AiSend(const std::wstring& text);
+    void AiNote(std::wstring text);
+    void RefreshModels(bool announce);
+    [[nodiscard]] std::wstring ModelName(const std::wstring& id) const;
+
+    // Anime
+    void BooruCommand(const std::wstring& text);
+    void BooruSearch(const std::wstring& tags, int page);
+    void BooruNote(std::wstring text);
+    void TrimBooru();
+
+    // drawing
+    void DrawToolbar(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawAiPage(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawAnimePage(m3e::Painter& p, D2D1_RECT_F r);
+    float DrawInput(m3e::Painter& p, D2D1_RECT_F area, Page& page, std::wstring_view placeholder, bool ai);
+    void DrawPlaceholder(m3e::Painter& p, D2D1_RECT_F r, const wchar_t* icon, std::wstring_view title,
+                         std::wstring_view description);
+    void DrawStatusPill(m3e::Painter& p, float cx, float top, const std::vector<std::pair<std::wstring, std::wstring>>& items);
+    ID2D1Bitmap1* BitmapFor(ID2D1DeviceContext5* ctx, BooruItem& item);
+    void AddHot(D2D1_RECT_F r, HotId id, int a = 0, int b = 0) { hots_.push_back({r, id, a, b}); }
+    [[nodiscard]] bool IsHover(HotId id, int a = 0, int b = 0) const;
+
+    m3e::ii::Colors colors_{};
+    bool open_ = false;
+    bool extended_ = false;
+    Tab tab_ = Tab::Ai;
+    m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMove, 0.002f};
+    m3e::SpringValue width_{460.0f, m3e::ii::motion::kElementMove, 0.3f};
+    m3e::SpringValue tab_x_{0.0f, m3e::ii::motion::kElementMoveFast, 0.1f};
+    m3e::SpringValue tab_w_{0.0f, m3e::ii::motion::kElementMoveFast, 0.1f};
+    std::vector<Hot> hots_;
+    Hot hover_{};
+    Hot pressed_{};
+    bool selecting_ = false;
+    D2D1_RECT_F field_rect_{};
+
+    Page ai_page_;
+    Page anime_page_;
+
+    // AI state
+    std::vector<std::unique_ptr<AiMessage>> messages_;
+    std::vector<GeminiClient::ModelInfo> models_;
+    std::wstring model_;
+    std::wstring system_prompt_;
+    float temperature_ = 0.5f;
+    int tokens_in_ = 0, tokens_out_ = 0;
+    std::shared_ptr<sys::HttpCall> stream_;
+    bool models_requested_ = false;
+
+    // Anime state
+    std::vector<std::unique_ptr<BooruResponse>> booru_;
+    std::wstring provider_ = L"yandere";
+    uint64_t booru_epoch_ = 0;
+};
+
+} // namespace loom::shell

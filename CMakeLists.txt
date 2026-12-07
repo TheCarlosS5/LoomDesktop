@@ -53,6 +53,7 @@ set(BUILD_TESTING ${BUILD_TESTING_SAVED} CACHE BOOL "" FORCE)
 add_library(loom_core STATIC
     libs/core/src/log.cpp
     libs/core/src/crash.cpp
+    libs/core/src/json.cpp
 )
 target_include_directories(loom_core PUBLIC libs/core/include)
 target_compile_definitions(loom_core PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
@@ -64,8 +65,11 @@ add_library(loom_sys STATIC
     libs/sys/src/audio.cpp
     libs/sys/src/display.cpp
     libs/sys/src/foreground.cpp
+    libs/sys/src/http.cpp
+    libs/sys/src/image_decode.cpp
     libs/sys/src/media.cpp
     libs/sys/src/network.cpp
+    libs/sys/src/secrets.cpp
     libs/sys/src/service_thread.cpp
     libs/sys/src/system_info.cpp
     libs/sys/src/taskbar.cpp
@@ -78,7 +82,7 @@ target_include_directories(loom_sys PUBLIC libs/sys/include)
 target_link_libraries(loom_sys PUBLIC
     loom_core loom_mcu
     user32 shell32 shcore windowscodecs ole32 oleaut32 dwmapi version propsys
-    iphlpapi wlanapi pdh
+    iphlpapi wlanapi pdh winhttp crypt32
     windowsapp  # C++/WinRT (media sessions)
 )
 
@@ -89,6 +93,8 @@ add_library(loom_m3e STATIC
     libs/m3e/src/render/dcomp_window.cpp
     libs/m3e/src/render/painter.cpp
     libs/m3e/src/text/type_engine.cpp
+    libs/m3e/src/text/rich_text.cpp
+    libs/m3e/src/widgets/text_field.cpp
     libs/m3e/src/widgets/primitives.cpp
 )
 target_include_directories(loom_m3e PUBLIC libs/m3e/include)
@@ -111,6 +117,9 @@ add_executable(loom-shell WIN32
     apps/shell/src/main.cpp
     apps/shell/src/ii_bar.cpp
     apps/shell/src/dock.cpp
+    apps/shell/src/gemini.cpp
+    apps/shell/src/booru.cpp
+    apps/shell/src/sidebar_left.cpp
 )
 target_link_libraries(loom-shell PRIVATE loom_m3e loom_sys loom_core ole32 shcore)
 

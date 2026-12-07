@@ -61,6 +61,8 @@ public:
     std::function<void(const m3e::ii::Colors&)> on_theme;
     std::function<void(bool hidden)> on_fullscreen;
     std::function<void(const sys::ActiveWindowInfo&)> on_foreground;
+    /// ii: clicking the bar's left side toggles the left sidebar.
+    std::function<void()> on_left_sidebar;
 
 protected:
     void OnCreated() override;

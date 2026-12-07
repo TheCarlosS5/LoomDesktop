@@ -1,5 +1,6 @@
 #include "dock.h"
 #include "ii_bar.h"
+#include "sidebar_left.h"
 
 #include "loom/core/crash.h"
 #include "loom/core/log.h"
@@ -72,10 +73,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
         loom::shell::IiBar bar(services, seed);
         if (bar.Init()) {
             // The dock follows the bar's theme, focus and full-screen state.
+            loom::shell::SidebarLeft left;
+            if (left.Init(bar.CurrentColors())) bar.on_left_sidebar = [&left] { left.Toggle(); };
             loom::sys::WindowTracker tracker;
             loom::shell::Dock dock(tracker, services.thread);
             if (dock.Init(bar.CurrentColors(), taskbar.IsHiding())) {
-                bar.on_theme = [&dock](const loom::m3e::ii::Colors& c) { dock.SetColors(c); };
+                bar.on_theme = [&dock, &left](const loom::m3e::ii::Colors& c) {
+                    dock.SetColors(c);
+                    left.SetColors(c);
+                };
                 bar.on_fullscreen = [&dock](bool hidden) { dock.SetFullscreenHidden(hidden); };
                 bar.on_foreground = [&dock](const loom::sys::ActiveWindowInfo& info) { dock.SetForeground(info); };
                 dock.SetForeground(bar.ActiveWindow());
@@ -87,6 +93,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             bar.on_theme = nullptr;
             bar.on_fullscreen = nullptr;
             bar.on_foreground = nullptr;
+            bar.on_left_sidebar = nullptr;
             services.thread.Stop();
         } else {
             loom::core::LogError(L"Failed to create the bar");

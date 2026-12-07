@@ -116,6 +116,17 @@ void MediaService::Start(ServiceThread& thread, HWND notify) {
     impl_->notify = notify;
     thread.Post([impl = impl_.get()] {
         try {
+            impl->thread->AtStop([impl] {
+                impl->Unbind();
+                if (impl->manager) {
+                    try {
+                        impl->manager.SessionsChanged(impl->sessions_changed);
+                        impl->manager.CurrentSessionChanged(impl->current_changed);
+                    } catch (...) {
+                    }
+                    impl->manager = nullptr;
+                }
+            });
             impl->manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
             impl->sessions_changed = impl->manager.SessionsChanged([impl](auto&&, auto&&) {
                 impl->thread->Post([impl] { impl->Bind(); impl->Refresh(); });

@@ -124,6 +124,15 @@ void AudioService::Start(ServiceThread& thread, HWND notify) {
             impl->Refresh();
             return;
         }
+        impl->thread->AtStop([impl] {
+            if (impl->output && impl->notifier) impl->output->UnregisterControlChangeNotify(impl->notifier.Get());
+            if (impl->input && impl->notifier) impl->input->UnregisterControlChangeNotify(impl->notifier.Get());
+            if (impl->enumerator && impl->notifier) impl->enumerator->UnregisterEndpointNotificationCallback(impl->notifier.Get());
+            impl->output.Reset();
+            impl->input.Reset();
+            impl->enumerator.Reset();
+            impl->notifier.Reset();
+        });
         impl->notifier.Attach(new Notifier(impl->thread, [impl] { impl->Refresh(); }, [impl] { impl->Rebind(); }));
         impl->enumerator->RegisterEndpointNotificationCallback(impl->notifier.Get());
         impl->Rebind();

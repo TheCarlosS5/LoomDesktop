@@ -6,10 +6,13 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <memory>
 #include <vector>
 
 namespace loom::m3e {
 namespace {
+
+constexpr UINT kWmUiTask = WM_APP + 2;
 
 constexpr wchar_t kWindowClassName[] = L"LoomDesktop.DCompWindow";
 
@@ -216,6 +219,24 @@ void DCompWindow::Show() {
     RequestFrame();
 }
 
+void DCompWindow::ShowActivated() {
+    if (!hwnd_) return;
+    visible_ = true;
+    ShowWindow(hwnd_, SW_SHOW);
+    SetForegroundWindow(hwnd_);
+    SetFocus(hwnd_);
+    RequestFrame();
+}
+
+bool DCompWindow::PostUiTask(HWND hwnd, std::function<void()> task) {
+    auto* heap = new std::function<void()>(std::move(task));
+    if (!hwnd || !PostMessageW(hwnd, kWmUiTask, 0, reinterpret_cast<LPARAM>(heap))) {
+        delete heap;
+        return false;
+    }
+    return true;
+}
+
 void DCompWindow::Hide() {
     visible_ = false;
     animating_ = false;
@@ -395,6 +416,10 @@ LRESULT DCompWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
             OnKeyDown(static_cast<UINT>(wp));
             return 0;
 
+        case WM_CHAR:
+            OnChar(static_cast<wchar_t>(wp));
+            return 0;
+
         case WM_TIMER:
             OnTimer(static_cast<UINT_PTR>(wp));
             return 0;
@@ -402,6 +427,12 @@ LRESULT DCompWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         case loom::core::kWmStateDirty:
             OnSystemStateDirty();
             return 0;
+
+        case kWmUiTask: {
+            std::unique_ptr<std::function<void()>> task(reinterpret_cast<std::function<void()>*>(lp));
+            if (task && *task) (*task)();
+            return 0;
+        }
 
         case WM_CLOSE:
             DestroyWindow(hwnd_);

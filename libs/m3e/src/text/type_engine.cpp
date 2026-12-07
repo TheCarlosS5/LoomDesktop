@@ -153,6 +153,17 @@ Microsoft::WRL::ComPtr<IDWriteTextLayout> TypeEngine::Layout(
     return layout;
 }
 
+Microsoft::WRL::ComPtr<IDWriteTextLayout> TypeEngine::WrapLayout(
+    std::wstring_view text, const FontSpec& spec, float width, DWRITE_TEXT_ALIGNMENT align) {
+    auto layout = Layout(text, spec, width, 100000.0f, align);
+    if (!layout) return layout;
+    layout->SetWordWrapping(DWRITE_WORD_WRAPPING_EMERGENCY_BREAK);
+    layout->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+    DWRITE_TRIMMING none{DWRITE_TRIMMING_GRANULARITY_NONE, 0, 0};
+    layout->SetTrimming(&none, nullptr);
+    return layout;
+}
+
 float TypeEngine::MeasureWidth(std::wstring_view text, const FontSpec& spec) {
     auto layout = Layout(text, spec, 100000.0f, spec.size * 2.0f);
     if (!layout) return 0.0f;

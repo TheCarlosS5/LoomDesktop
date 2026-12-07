@@ -7,6 +7,7 @@
 #include <wrl/client.h>
 
 #include <cstdint>
+#include <functional>
 
 namespace loom::m3e {
 
@@ -35,6 +36,12 @@ public:
     bool Create(const wchar_t* title, int x, int y, int width, int height, UINT dpi, const WindowOptions& options = {});
 
     void Show();
+    /// Shows the window and gives it keyboard focus (panels with text input).
+    void ShowActivated();
+
+    /// Runs `task` on this window's UI thread (from any thread). Returns false, dropping the
+    /// task, if the window is gone. Tasks only run while the window exists.
+    static bool PostUiTask(HWND hwnd, std::function<void()> task);
     void Hide();
     void Close();
     [[nodiscard]] bool IsVisible() const noexcept { return visible_; }
@@ -72,6 +79,8 @@ protected:
     /// delta > 0 scrolls up/away from the user (one notch = 1.0).
     virtual void OnWheel(float /*delta*/, float /*x_dip*/, float /*y_dip*/) {}
     virtual void OnKeyDown(UINT /*vk*/) {}
+    /// Translated characters (WM_CHAR), UTF-16 code units.
+    virtual void OnChar(wchar_t /*ch*/) {}
     virtual void OnTimer(UINT_PTR /*id*/) {}
     virtual void OnSystemStateDirty() {}
     /// Sees every message first. Return true (and set result) to consume it.

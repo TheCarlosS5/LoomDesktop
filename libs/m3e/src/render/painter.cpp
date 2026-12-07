@@ -155,6 +155,11 @@ void Painter::Text(std::wstring_view text, D2D1_RECT_F box, const ColorRgba& c, 
                          D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT | D2D1_DRAW_TEXT_OPTIONS_CLIP);
 }
 
+void Painter::DrawLayout(IDWriteTextLayout* layout, float x, float y, const ColorRgba& c) {
+    if (!layout || c.a <= 0.0f) return;
+    ctx_->DrawTextLayout(D2D1::Point2F(x, y), layout, Brush(c), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+}
+
 void Painter::Icon(std::wstring_view name, float cx, float cy, float size, const ColorRgba& c,
                    float fill, float weight) {
     if (name.empty() || c.a <= 0.0f) return;

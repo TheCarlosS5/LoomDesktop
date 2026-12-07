@@ -45,6 +45,12 @@ public:
         std::wstring_view text, const FontSpec& spec, float max_width, float height,
         DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING);
 
+    /// Multi-line layout wrapped at `width`, top-aligned, no trimming. Height is unbounded:
+    /// read it from GetMetrics().
+    Microsoft::WRL::ComPtr<IDWriteTextLayout> WrapLayout(
+        std::wstring_view text, const FontSpec& spec, float width,
+        DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING);
+
     /// Advance width of a single line of text.
     float MeasureWidth(std::wstring_view text, const FontSpec& spec);
 

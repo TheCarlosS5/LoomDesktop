@@ -517,6 +517,8 @@ void IiBar::OnPointerUp(PointerButton button, float x, float y) {
             if (button == PointerButton::Left) sys::LaunchShell(L"ms-actioncenter:controlcenter/&showFooter=true");
             break;
         case Target::LeftSide:
+            if (button == PointerButton::Left && on_left_sidebar) on_left_sidebar();
+            break;
         case Target::None:
             break;
     }

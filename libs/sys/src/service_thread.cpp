@@ -31,6 +31,7 @@ void ServiceThread::Stop() {
 void ServiceThread::Post(std::function<void()> task) {
     {
         std::lock_guard lock(mutex_);
+        if (stop_) return;  // late callbacks during shutdown are dropped
         tasks_.push_back(std::move(task));
     }
     if (wake_) SetEvent(wake_);
@@ -40,6 +41,10 @@ void ServiceThread::Watch(HANDLE handle, std::function<void()> on_signal) {
     // Worker-thread only: handles_/handlers_ are touched by Run() alone.
     handles_.push_back(handle);
     handlers_.push_back(std::move(on_signal));
+}
+
+void ServiceThread::AtStop(std::function<void()> cleanup) {
+    stop_hooks_.push_back(std::move(cleanup));
 }
 
 void ServiceThread::Run() {
@@ -83,6 +88,14 @@ void ServiceThread::Run() {
         }
     }
 
+    for (auto it = stop_hooks_.rbegin(); it != stop_hooks_.rend(); ++it) {
+        try {
+            (*it)();
+        } catch (...) {
+            loom::core::LogError(L"Service cleanup threw; continuing");
+        }
+    }
+    stop_hooks_.clear();
     CoUninitialize();
 }
 

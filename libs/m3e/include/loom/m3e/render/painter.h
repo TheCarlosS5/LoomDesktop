@@ -37,6 +37,8 @@ public:
     /// Single line of text inside `box`, vertically centered, ellipsized if too long.
     void Text(std::wstring_view text, D2D1_RECT_F box, const ColorRgba& c, const FontSpec& font,
               DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING);
+    /// A prepared (e.g. wrapped) text layout with its top-left at (x, y).
+    void DrawLayout(IDWriteTextLayout* layout, float x, float y, const ColorRgba& c);
     /// Material Symbols icon by ligature name, centered on (cx, cy).
     void Icon(std::wstring_view name, float cx, float cy, float size, const ColorRgba& c,
               float fill = 0.0f, float weight = 400.0f);
