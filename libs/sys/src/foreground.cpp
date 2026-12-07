@@ -1,4 +1,5 @@
 #include "loom/sys/foreground.h"
+#include "loom/sys/window_utils.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -10,82 +11,11 @@ namespace {
 
 ForegroundWatcher* g_watcher = nullptr;  // WinEvent callbacks carry no context pointer
 
-std::wstring ClassOf(HWND hwnd) {
-    wchar_t buf[128]{};
-    GetClassNameW(hwnd, buf, 128);
-    return buf;
-}
-
 bool IsShellSurface(HWND hwnd) {
     if (!hwnd) return true;
-    const std::wstring cls = ClassOf(hwnd);
+    const std::wstring cls = ClassNameOf(hwnd);
     return cls == L"Progman" || cls == L"WorkerW" || cls == L"Shell_TrayWnd" ||
            cls == L"Shell_SecondaryTrayWnd";
-}
-
-std::wstring TitleOf(HWND hwnd) {
-    // For another process's window GetWindowText reads the stored caption without
-    // sending WM_GETTEXT, so a hung app cannot block us.
-    const int len = GetWindowTextLengthW(hwnd);
-    if (len <= 0) return {};
-    std::wstring text(static_cast<size_t>(len) + 1, L'\0');
-    const int got = GetWindowTextW(hwnd, text.data(), len + 1);
-    text.resize(static_cast<size_t>(std::max(0, got)));
-    return text;
-}
-
-// UWP apps live in ApplicationFrameHost; the real process owns the CoreWindow child.
-DWORD RealPidOf(HWND hwnd) {
-    DWORD pid = 0;
-    GetWindowThreadProcessId(hwnd, &pid);
-    if (ClassOf(hwnd) != L"ApplicationFrameWindow") return pid;
-    struct Search { DWORD host; DWORD found; } search{pid, 0};
-    EnumChildWindows(hwnd, [](HWND child, LPARAM lp) -> BOOL {
-        auto* s = reinterpret_cast<Search*>(lp);
-        DWORD child_pid = 0;
-        GetWindowThreadProcessId(child, &child_pid);
-        if (child_pid != s->host) {
-            s->found = child_pid;
-            return FALSE;
-        }
-        return TRUE;
-    }, reinterpret_cast<LPARAM>(&search));
-    return search.found ? search.found : pid;
-}
-
-std::wstring ImagePathOf(DWORD pid) {
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!process) return {};
-    wchar_t path[MAX_PATH * 2]{};
-    DWORD size = static_cast<DWORD>(std::size(path));
-    std::wstring out;
-    if (QueryFullProcessImageNameW(process, 0, path, &size)) out.assign(path, size);
-    CloseHandle(process);
-    return out;
-}
-
-std::wstring FileDescriptionOf(const std::wstring& path) {
-    DWORD ignored = 0;
-    const DWORD size = GetFileVersionInfoSizeExW(FILE_VER_GET_NEUTRAL, path.c_str(), &ignored);
-    if (!size) return {};
-    std::vector<BYTE> data(size);
-    if (!GetFileVersionInfoExW(FILE_VER_GET_NEUTRAL, path.c_str(), 0, size, data.data())) return {};
-
-    struct LangCodepage { WORD lang; WORD codepage; };
-    LangCodepage* langs = nullptr;
-    UINT langs_size = 0;
-    if (!VerQueryValueW(data.data(), L"\\VarFileInfo\\Translation", reinterpret_cast<void**>(&langs), &langs_size) ||
-        langs_size < sizeof(LangCodepage)) {
-        return {};
-    }
-    wchar_t key[64]{};
-    swprintf_s(key, L"\\StringFileInfo\\%04x%04x\\FileDescription", langs[0].lang, langs[0].codepage);
-    wchar_t* value = nullptr;
-    UINT value_len = 0;
-    if (VerQueryValueW(data.data(), key, reinterpret_cast<void**>(&value), &value_len) && value && value_len > 1) {
-        return std::wstring(value);
-    }
-    return {};
 }
 
 } // namespace

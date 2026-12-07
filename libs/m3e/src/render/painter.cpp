@@ -168,6 +168,34 @@ void Painter::Icon(std::wstring_view name, float cx, float cy, float size, const
     ctx_->DrawTextLayout(D2D1::Point2F(box.left, box.top), layout.Get(), Brush(c));
 }
 
+void Painter::DrawBitmap(ID2D1Bitmap* bitmap, D2D1_RECT_F dest, float opacity) {
+    if (!bitmap || opacity <= 0.0f) return;
+    ctx_->DrawBitmap(bitmap, &dest, opacity, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, nullptr, nullptr);
+}
+
+void Painter::TintBitmap(ID2D1Bitmap* bitmap, D2D1_RECT_F dest, const ColorRgba& c) {
+    if (!bitmap || c.a <= 0.0f) return;
+    const D2D1_SIZE_F size = bitmap->GetSize();
+    const D2D1_RECT_F src = D2D1::RectF(0, 0, size.width, size.height);
+    const auto previous = ctx_->GetAntialiasMode();
+    ctx_->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);  // required by FillOpacityMask
+    ctx_->FillOpacityMask(bitmap, Brush(c), &dest, &src);
+    ctx_->SetAntialiasMode(previous);
+}
+
+void Painter::Shadow(D2D1_RECT_F r, float radius, const ColorRgba& c, float spread, float offset_y) {
+    if (c.a <= 0.0f || spread <= 0.0f) return;
+    // Concentric strokes with falling alpha approximate a gaussian edge without an effect graph.
+    constexpr int kSteps = 6;
+    for (int i = kSteps; i >= 1; --i) {
+        const float t = static_cast<float>(i) / kSteps;
+        const float grow = spread * t;
+        const D2D1_RECT_F rr = D2D1::RectF(r.left - grow, r.top - grow + offset_y, r.right + grow, r.bottom + grow + offset_y);
+        const float alpha = c.a * (1.0f - t) * (1.0f - t) * 0.55f;
+        FillRoundRect(rr, radius + grow, c.WithAlpha(alpha));
+    }
+}
+
 float Painter::TextWidth(std::wstring_view text, const FontSpec& font) {
     return TypeEngine::Get().MeasureWidth(text, font);
 }

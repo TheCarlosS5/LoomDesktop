@@ -1,3 +1,4 @@
+#include "dock.h"
 #include "ii_bar.h"
 
 #include "loom/core/crash.h"
@@ -51,7 +52,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     {
         loom::shell::IiBar bar(services, seed);
         if (bar.Init()) {
+            // The dock follows the bar's theme, focus and full-screen state.
+            loom::sys::WindowTracker tracker;
+            loom::shell::Dock dock(tracker, services.thread);
+            if (dock.Init(bar.CurrentColors())) {
+                bar.on_theme = [&dock](const loom::m3e::ii::Colors& c) { dock.SetColors(c); };
+                bar.on_fullscreen = [&dock](bool hidden) { dock.SetFullscreenHidden(hidden); };
+                bar.on_foreground = [&dock](const loom::sys::ActiveWindowInfo& info) { dock.SetForeground(info); };
+                dock.SetForeground(bar.ActiveWindow());
+            } else {
+                loom::core::LogError(L"Dock creation failed; continuing with the bar only");
+            }
             code = loom::m3e::DCompWindow::RunMessageLoop();
+            // Service tasks point into the tracker: stop them before it goes out of scope.
+            bar.on_theme = nullptr;
+            bar.on_fullscreen = nullptr;
+            bar.on_foreground = nullptr;
+            services.thread.Stop();
         } else {
             loom::core::LogError(L"Failed to create the bar");
         }

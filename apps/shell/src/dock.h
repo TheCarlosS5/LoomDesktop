@@ -1,0 +1,184 @@
+#pragma once
+
+#include "loom/m3e/motion/spring.h"
+#include "loom/m3e/render/dcomp_window.h"
+#include "loom/m3e/render/painter.h"
+#include "loom/m3e/tokens/ii_theme.h"
+#include "loom/sys/appbar.h"
+#include "loom/sys/foreground.h"
+#include "loom/sys/window_tracker.h"
+
+#include <dwmapi.h>
+
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace loom::shell {
+
+class Dock;
+
+/// Live window previews above a dock icon (ii's DockApps preview popup), drawn with DWM
+/// thumbnails: the compositor paints them, so they cost no capture and stay live.
+class DockPreview final : public m3e::DCompWindow {
+public:
+    explicit DockPreview(Dock& dock) : dock_(dock) {}
+    ~DockPreview() override;
+
+    /// Shows the windows of `app` centered over `anchor_x` (screen px), its bottom at `bottom_y`.
+    void Present(const sys::AppEntry& app, int anchor_x, int bottom_y, const RECT& work_area);
+    /// Keeps the windows/titles in sync while open.
+    void Update(const sys::AppEntry& app);
+    void Dismiss();
+    [[nodiscard]] bool IsOpenFor(const std::wstring& id) const { return open_ && app_id_ == id; }
+    [[nodiscard]] bool IsOpen() const { return open_; }
+    void SetColors(const m3e::ii::Colors& c);
+
+protected:
+    bool OnTick(float dt) override;
+    void OnRender(ID2D1DeviceContext5* ctx, float width_dip, float height_dip) override;
+    void OnPointerMove(float x, float y) override;
+    void OnPointerLeave() override;
+    void OnPointerDown(m3e::PointerButton button, float x, float y) override;
+    void OnPointerUp(m3e::PointerButton button, float x, float y) override;
+
+private:
+    struct Thumb {
+        HWND hwnd = nullptr;
+        std::wstring title;
+        HTHUMBNAIL handle = nullptr;
+        SIZE source{};
+        D2D1_RECT_F item{}, close{}, image{};
+    };
+
+    void SyncThumbs(const sys::AppEntry& app);
+    void LayoutThumbs();
+    void ReleaseThumbs();
+    void PushThumbProperties();
+    int HitItem(float x, float y, bool* on_close) const;
+
+    Dock& dock_;
+    bool open_ = false;
+    std::wstring app_id_;
+    std::vector<Thumb> thumbs_;
+    m3e::ii::Colors colors_{};
+    m3e::SpringValue alpha_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+    int hover_ = -1;
+    bool hover_close_ = false;
+    int pressed_ = -1;
+    bool pressed_close_ = false;
+    float content_w_ = 0, content_h_ = 0;
+};
+
+/// 2 px strip under the dock's spot that reveals it on hover: at the screen edge, or just
+/// above a bottom taskbar. Not created when the taskbar auto-hides on that edge, so the two
+/// never compete for the same pixels.
+class DockEdgeTrigger final : public m3e::DCompWindow {
+public:
+    explicit DockEdgeTrigger(Dock& dock) : dock_(dock) {}
+
+protected:
+    void OnRender(ID2D1DeviceContext5*, float, float) override {}
+    void OnPointerMove(float, float) override;
+
+private:
+    Dock& dock_;
+};
+
+/// ii's dock: pin toggle, pinned + running apps with window-count dots, overview button.
+/// Floats above the Windows taskbar; shows on the empty desktop, on hover, or when pinned.
+class Dock final : public m3e::DCompWindow {
+public:
+    Dock(sys::WindowTracker& tracker, sys::ServiceThread& thread);
+    ~Dock() override;
+
+    bool Init(const m3e::ii::Colors& colors);
+    void SetColors(const m3e::ii::Colors& colors);
+    void SetForeground(const sys::ActiveWindowInfo& info);
+    void SetFullscreenHidden(bool hidden);
+
+    // From the preview and edge trigger windows.
+    void OnPreviewHover(bool hovered);
+    void OnEdgeHover();
+    void ActivateFromPreview(HWND hwnd);
+    [[nodiscard]] float Scale() const { return DpiScale(); }
+
+protected:
+    void OnCreated() override;
+    bool OnTick(float dt) override;
+    void OnRender(ID2D1DeviceContext5* ctx, float width_dip, float height_dip) override;
+    void OnPointerMove(float x, float y) override;
+    void OnPointerLeave() override;
+    void OnPointerDown(m3e::PointerButton button, float x, float y) override;
+    void OnPointerUp(m3e::PointerButton button, float x, float y) override;
+    void OnTimer(UINT_PTR id) override;
+    void OnSystemStateDirty() override;
+    bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
+
+private:
+    struct Item {
+        sys::AppEntry app;
+        m3e::SpringValue presence{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+        m3e::SpringValue hover{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+        bool gone = false;
+        D2D1_RECT_F rect{};
+    };
+    struct Icon {
+        std::shared_ptr<const sys::IconPixels> source;
+        Microsoft::WRL::ComPtr<ID2D1Bitmap1> color, mono;
+        uint64_t generation = 0;
+    };
+    enum class Hit { None, Pin, App, Apps };
+
+    void Merge(sys::TaskState state);
+    void Relayout();          // recompute widths and resize the window if needed
+    void Reposition();
+    void UpdateReveal();
+    void ScheduleHide();
+    void ScheduleHoverPreview();
+    void TogglePin(size_t index);
+    void SavePins() const;
+    void ClickApp(size_t index);
+    Hit HitTest(float x, float y, size_t* index) const;
+    /// Row width in DIPs: at the springs' targets, or as currently animated.
+    [[nodiscard]] float ContentWidth(bool animated) const;
+    [[nodiscard]] bool IsActiveApp(const sys::AppEntry& app) const;
+    ID2D1Bitmap1* IconBitmap(ID2D1DeviceContext5* ctx, const sys::AppEntry& app);
+
+    sys::WindowTracker& tracker_;
+    sys::ServiceThread& thread_;
+    sys::AppBar appbar_;
+    std::unique_ptr<DockPreview> preview_;
+    std::unique_ptr<DockEdgeTrigger> edge_;
+    m3e::ii::Colors colors_{};
+
+    std::vector<Item> items_;
+    std::vector<sys::PinnedApp> pins_;
+    std::map<std::wstring, Icon> icons_;
+    std::map<std::wstring, size_t> last_focused_;
+    int pinned_count_ = 0;
+
+    bool pinned_ = false;
+    bool hovered_ = false;
+    bool preview_hovered_ = false;
+    bool edge_hovered_ = false;
+    bool desktop_focused_ = false;
+    bool fullscreen_hidden_ = false;
+    HWND foreground_ = nullptr;
+
+    Hit hover_hit_ = Hit::None;
+    size_t hover_index_ = 0;
+    Hit pressed_hit_ = Hit::None;
+    size_t pressed_index_ = 0;
+
+    m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+    m3e::SpringValue pin_hover_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+    m3e::SpringValue pin_on_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+    m3e::SpringValue apps_hover_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+    D2D1_RECT_F pin_rect_{}, apps_rect_{};
+    int window_width_px_ = 0;
+    RECT work_{};
+};
+
+} // namespace loom::shell

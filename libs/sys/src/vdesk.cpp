@@ -1,4 +1,5 @@
 #include "loom/sys/vdesk.h"
+#include "loom/sys/window_utils.h"
 #include "loom/core/log.h"
 
 #include <dwmapi.h>
@@ -50,24 +51,6 @@ GUID ReadCurrentId() {
     }
     if (raw.size() >= sizeof(GUID)) memcpy(&id, raw.data(), sizeof(GUID));
     return id;
-}
-
-bool IsAppWindow(HWND hwnd) {
-    if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER)) return false;
-    const LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-    if ((ex & WS_EX_TOOLWINDOW) && !(ex & WS_EX_APPWINDOW)) return false;
-    if (GetWindowTextLengthW(hwnd) == 0) return false;
-    DWORD pid = 0;
-    GetWindowThreadProcessId(hwnd, &pid);
-    if (pid == GetCurrentProcessId()) return false;
-    // Windows on other desktops are cloaked by the shell; anything else cloaked
-    // (suspended UWP frames, hidden helpers) is not a real window.
-    DWORD cloaked = 0;
-    DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
-    if (cloaked != 0 && cloaked != DWM_CLOAKED_SHELL) return false;
-    wchar_t cls[64]{};
-    GetClassNameW(hwnd, cls, 64);
-    return wcscmp(cls, L"Progman") != 0 && wcscmp(cls, L"WorkerW") != 0 && wcscmp(cls, L"Shell_TrayWnd") != 0;
 }
 
 void SendChord(WORD arrow_or_key, int times) {

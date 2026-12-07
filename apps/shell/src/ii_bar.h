@@ -15,6 +15,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -52,6 +53,14 @@ public:
 
     /// Creates the bar on the primary monitor, reserves its edge and starts the services.
     bool Init();
+
+    [[nodiscard]] const m3e::ii::Colors& CurrentColors() const noexcept { return colors_; }
+    [[nodiscard]] const sys::ActiveWindowInfo& ActiveWindow() const noexcept { return active_; }
+
+    /// Other surfaces (dock) follow the bar's theme, full-screen state and focus.
+    std::function<void(const m3e::ii::Colors&)> on_theme;
+    std::function<void(bool hidden)> on_fullscreen;
+    std::function<void(const sys::ActiveWindowInfo&)> on_foreground;
 
 protected:
     void OnCreated() override;

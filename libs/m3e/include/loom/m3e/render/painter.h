@@ -41,6 +41,13 @@ public:
     void Icon(std::wstring_view name, float cx, float cy, float size, const ColorRgba& c,
               float fill = 0.0f, float weight = 400.0f);
 
+    /// Bitmap scaled into `dest` with high-quality filtering.
+    void DrawBitmap(ID2D1Bitmap* bitmap, D2D1_RECT_F dest, float opacity = 1.0f);
+    /// Paints `c` through the bitmap's alpha (ii's ColorOverlay on icons).
+    void TintBitmap(ID2D1Bitmap* bitmap, D2D1_RECT_F dest, const ColorRgba& c);
+    /// Soft drop shadow under a rounded rectangle (ii's StyledRectangularShadow), cheap layered strokes.
+    void Shadow(D2D1_RECT_F r, float radius, const ColorRgba& c, float spread = 8.0f, float offset_y = 2.0f);
+
     static float TextWidth(std::wstring_view text, const FontSpec& font);
 
     /// Clip following content to a rounded rectangle until PopMask().

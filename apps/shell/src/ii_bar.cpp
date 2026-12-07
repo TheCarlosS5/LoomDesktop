@@ -154,6 +154,7 @@ void IiBar::OnCreated() {
     foreground_.Start([this](const sys::ActiveWindowInfo& info) {
         active_ = info;
         services_.desktops.RequestRefresh();
+        if (on_foreground) on_foreground(info);
         RequestFrame();
     });
 }
@@ -196,6 +197,7 @@ void IiBar::SetTheme(uint32_t seed, bool dark) {
 void IiBar::SetFullscreenHidden(bool hidden) {
     if (hidden == hidden_for_fullscreen_) return;
     hidden_for_fullscreen_ = hidden;
+    if (on_fullscreen) on_fullscreen(hidden);
     // Step aside for full-screen apps and games, as ii-windows did, without fighting them.
     if (hidden) {
         Hide();
@@ -337,6 +339,7 @@ bool IiBar::OnTick(float dt) {
         colors_ = iis::Lerp(colors_from_, colors_to_, std::clamp(theme_t_.value, 0.0f, 1.0f));
         if (corner_left_) corner_left_->SetColor(colors_.layer0);
         if (corner_right_) corner_right_->SetColor(colors_.layer0);
+        if (on_theme) on_theme(colors_);
     }
     for (SpringValue* s : {&left_hover_, &right_hover_, &media_hover_, &clock_hover_, &ws_lead_, &ws_trail_,
                            &hover_lead_, &hover_trail_, &hover_alpha_, &swap_shown_, &cpu_shown_,

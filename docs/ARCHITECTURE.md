@@ -52,6 +52,7 @@ does not replace or patch Windows' shell:
 | Network | `NotifyNetworkConnectivityHintChange`, WLAN notifications | connectivity/signal events |
 | Battery | `RegisterPowerSettingNotification` | power events |
 | CPU / RAM / page file | `GetSystemTimes`, `GlobalMemoryStatusEx`, PDH | 3 s coalescable timer (as ii) |
+| App windows (dock) | `RegisterShellHookWindow` (`HSHELL_*`), shell item icons via `IShellItemImageFactory` | shell notifications, 80 ms debounce |
 
 All blocking or cross-process COM work runs on one MTA `ServiceThread`; snapshots reach the UI
 thread through `StateMailbox<T>` + `PostMessageW(kWmStateDirty)`.
@@ -66,5 +67,9 @@ thread through `StateMailbox<T>` + `PostMessageW(kWmStateDirty)`.
   scroll, Bluetooth indicator, workspace app icons.
 - **Phase 3:** Right sidebar (quick toggles, sliders, notifications) and OSD, replacing the interim
   links to Windows' panels.
-- **Phase 4:** Overview/launcher and dock.
+- **Phase 4 (dock done):** ii dock floating above the Windows taskbar: pinned + running apps grouped by
+  AppUserModelID (as the taskbar groups them), monochrome icons, window-count dots, live DWM thumbnail
+  previews with close buttons, pin mode reserving its own AppBar, hover/empty-desktop reveal, pins in
+  `%LOCALAPPDATA%\LoomDesktop\dock-pins.tsv`. Next: overview/launcher (the dock's "apps" button opens
+  Start until then), drag to reorder.
 - **Phase 5:** Desktop widgets, `loom-settings.exe`, long-run RAM/VRAM stress suite.

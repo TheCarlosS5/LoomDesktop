@@ -21,8 +21,15 @@ public:
     /// Reserves `thickness_px` along the top of `monitor_rect`; returns the granted rect.
     RECT ReserveTop(const RECT& monitor_rect, int thickness_px);
 
+    /// Reserves `thickness_px` along the bottom of `area` (stacking above the taskbar if it
+    /// is there); returns the granted rect.
+    RECT ReserveBottom(const RECT& area, int thickness_px);
+
     /// Must be forwarded from WM_WINDOWPOSCHANGED.
     void OnWindowPosChanged();
+
+    /// Edge (ABE_*) of Explorer's taskbar and whether it auto-hides.
+    static UINT TaskbarEdge(bool* auto_hide = nullptr);
 
 private:
     HWND hwnd_ = nullptr;

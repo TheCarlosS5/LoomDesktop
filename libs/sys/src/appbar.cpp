@@ -48,6 +48,30 @@ RECT AppBar::ReserveTop(const RECT& monitor_rect, int thickness_px) {
     return abd.rc;
 }
 
+RECT AppBar::ReserveBottom(const RECT& area, int thickness_px) {
+    RECT wanted = area;
+    wanted.top = wanted.bottom - thickness_px;
+    if (!registered_) return wanted;
+
+    APPBARDATA abd{};
+    abd.cbSize = sizeof(abd);
+    abd.hWnd = hwnd_;
+    abd.uEdge = ABE_BOTTOM;
+    abd.rc = wanted;
+    SHAppBarMessage(ABM_QUERYPOS, &abd);
+    abd.rc.top = abd.rc.bottom - thickness_px;
+    SHAppBarMessage(ABM_SETPOS, &abd);
+    return abd.rc;
+}
+
+UINT AppBar::TaskbarEdge(bool* auto_hide) {
+    APPBARDATA abd{};
+    abd.cbSize = sizeof(abd);
+    if (auto_hide) *auto_hide = (SHAppBarMessage(ABM_GETSTATE, &abd) & ABS_AUTOHIDE) != 0;
+    if (!SHAppBarMessage(ABM_GETTASKBARPOS, &abd)) return ABE_BOTTOM;
+    return abd.uEdge;
+}
+
 void AppBar::OnWindowPosChanged() {
     if (!registered_) return;
     APPBARDATA abd{};
