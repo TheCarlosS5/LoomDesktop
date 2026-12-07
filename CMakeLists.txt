@@ -68,6 +68,7 @@ add_library(loom_sys STATIC
     libs/sys/src/network.cpp
     libs/sys/src/service_thread.cpp
     libs/sys/src/system_info.cpp
+    libs/sys/src/taskbar.cpp
     libs/sys/src/vdesk.cpp
     libs/sys/src/window_tracker.cpp
     libs/sys/src/window_utils.cpp
@@ -132,7 +133,7 @@ endif()
 add_executable(loom-host WIN32
     apps/host/src/main.cpp
 )
-target_link_libraries(loom-host PRIVATE loom_core user32)
+target_link_libraries(loom-host PRIVATE loom_core loom_sys user32 ole32)
 
 # 7. Unit tests (CTest)
 enable_testing()

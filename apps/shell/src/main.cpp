@@ -5,6 +5,7 @@
 #include "loom/core/log.h"
 #include "loom/m3e/render/gpu.h"
 #include "loom/m3e/text/type_engine.h"
+#include "loom/sys/taskbar.h"
 #include "loom/sys/wallpaper.h"
 
 #include <windows.h>
@@ -23,9 +24,17 @@ std::wstring ExeDirectory() {
 
 } // namespace
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+    const std::wstring args = cmdline ? cmdline : L"";
+    if (args.find(L"--restore-taskbar") != std::wstring::npos) {
+        // Recovery: put the Windows taskbar back as it was before Loom hid it.
+        loom::sys::TaskbarHider::RestorePending();
+        CoUninitialize();
+        return 0;
+    }
 
     // One shell per session.
     HANDLE single = CreateMutexW(nullptr, TRUE, L"Local\\LoomDesktop.Shell");
@@ -45,6 +54,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
     const uint32_t seed = loom::sys::ExtractWallpaperSeedArgb(loom::sys::GetCurrentWallpaperPath(), 0xFF6750A4);
 
+    // Explorer's taskbar hides while Loom runs (--keep-taskbar to keep it); every exit path
+    // restores it: normal exit, crash handler, loom-host, or the next start.
+    loom::sys::TaskbarHider taskbar;
+    if (args.find(L"--keep-taskbar") == std::wstring::npos) {
+        taskbar.Hide();
+        loom::core::SetCrashCleanup([] { loom::sys::TaskbarHider::RestorePending(); });
+    } else {
+        loom::sys::TaskbarHider::RestorePending();
+    }
+
     loom::shell::Services services;
     services.thread.Start();
 
@@ -55,7 +74,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // The dock follows the bar's theme, focus and full-screen state.
             loom::sys::WindowTracker tracker;
             loom::shell::Dock dock(tracker, services.thread);
-            if (dock.Init(bar.CurrentColors())) {
+            if (dock.Init(bar.CurrentColors(), taskbar.IsHiding())) {
                 bar.on_theme = [&dock](const loom::m3e::ii::Colors& c) { dock.SetColors(c); };
                 bar.on_fullscreen = [&dock](bool hidden) { dock.SetFullscreenHidden(hidden); };
                 bar.on_foreground = [&dock](const loom::sys::ActiveWindowInfo& info) { dock.SetForeground(info); };
@@ -75,6 +94,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     services.thread.Stop();
+    taskbar.Restore();
     loom::core::LogInfo(L"loom-shell exiting");
     if (single) CloseHandle(single);
     CoUninitialize();

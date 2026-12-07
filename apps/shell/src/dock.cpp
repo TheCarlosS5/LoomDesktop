@@ -3,6 +3,7 @@
 #include "loom/core/log.h"
 #include "loom/m3e/render/gpu.h"
 #include "loom/sys/system_info.h"
+#include "loom/sys/taskbar.h"
 #include "loom/sys/window_utils.h"
 
 #include <shellapi.h>
@@ -77,12 +78,12 @@ std::wstring FromUtf8(const std::string& s) {
 
 std::vector<sys::PinnedApp> DefaultPins() {
     // ii pins a file manager and a terminal by default; these are Windows' own.
-    std::vector<sys::PinnedApp> pins{{L"Microsoft.Windows.Explorer", L"explorer.exe", L""}};
+    std::vector<sys::PinnedApp> pins{{L"Microsoft.Windows.Explorer", L"explorer.exe", L"", L""}};
     constexpr wchar_t kTerminal[] = L"Microsoft.WindowsTerminal_8wekyb3d8bbwe!App";
     Microsoft::WRL::ComPtr<IShellItem> item;
     if (SUCCEEDED(SHCreateItemFromParsingName((std::wstring(L"shell:AppsFolder\\") + kTerminal).c_str(), nullptr,
                                               IID_PPV_ARGS(&item)))) {
-        pins.push_back({kTerminal, std::wstring(L"shell:AppsFolder\\") + kTerminal, L""});
+        pins.push_back({kTerminal, std::wstring(L"shell:AppsFolder\\") + kTerminal, L"", L""});
     }
     return pins;
 }
@@ -90,18 +91,23 @@ std::vector<sys::PinnedApp> DefaultPins() {
 std::vector<sys::PinnedApp> LoadPins() {
     const std::wstring path = PinsPath();
     std::ifstream in(std::filesystem::path(path), std::ios::binary);
-    if (!in) return DefaultPins();
+    if (!in) {
+        // Until pins change in the dock it mirrors the Windows taskbar's pinned apps.
+        auto pins = sys::ReadTaskbarPins();
+        return pins.empty() ? DefaultPins() : pins;
+    }
     std::vector<sys::PinnedApp> pins;
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
         std::stringstream ss(line);
-        std::string id, launch, name;
+        std::string id, launch, name, exe;
         std::getline(ss, id, '\t');
         std::getline(ss, launch, '\t');
         std::getline(ss, name, '\t');
-        if (!id.empty()) pins.push_back({FromUtf8(id), FromUtf8(launch), FromUtf8(name)});
+        std::getline(ss, exe, '\t');
+        if (!id.empty()) pins.push_back({FromUtf8(id), FromUtf8(launch), FromUtf8(name), FromUtf8(exe)});
     }
     return pins;
 }
@@ -353,7 +359,7 @@ Dock::~Dock() {
     appbar_.Unregister();
 }
 
-bool Dock::Init(const ii::Colors& colors) {
+bool Dock::Init(const ii::Colors& colors, bool taskbar_hidden) {
     colors_ = colors;
     pins_ = LoadPins();
 
@@ -373,7 +379,7 @@ bool Dock::Init(const ii::Colors& colors) {
 
     // An auto-hiding bottom taskbar reveals itself from that edge: leave it alone.
     bool auto_hide = false;
-    if (!(sys::AppBar::TaskbarEdge(&auto_hide) == ABE_BOTTOM && auto_hide)) {
+    if (taskbar_hidden || !(sys::AppBar::TaskbarEdge(&auto_hide) == ABE_BOTTOM && auto_hide)) {
         edge_ = std::make_unique<DockEdgeTrigger>(*this);
         const int strip = std::max(2, static_cast<int>(std::lround(2.0f * scale)));
         if (edge_->Create(L"LoomDesktop Dock Edge", mi.rcWork.left, mi.rcWork.bottom - strip, w, strip, dpi)) {
@@ -597,7 +603,7 @@ void Dock::SavePins() const {
     const std::wstring path = PinsPath();
     std::ofstream out(std::filesystem::path(path), std::ios::binary | std::ios::trunc);
     for (const auto& p : pins_) {
-        out << ToUtf8(p.id) << '\t' << ToUtf8(p.launch) << '\t' << ToUtf8(p.name) << "\n";
+        out << ToUtf8(p.id) << '\t' << ToUtf8(p.launch) << '\t' << ToUtf8(p.name) << '\t' << ToUtf8(p.exe) << "\n";
     }
 }
 
@@ -608,7 +614,7 @@ void Dock::TogglePin(size_t index) {
     if (it != pins_.end()) {
         pins_.erase(it);
     } else {
-        pins_.push_back({app.id, app.launch, app.name});
+        pins_.push_back({app.id, app.launch, app.name, app.exe_path});
     }
     SavePins();
     tracker_.SetPins(pins_);

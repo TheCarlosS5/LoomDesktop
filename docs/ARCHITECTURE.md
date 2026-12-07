@@ -31,15 +31,23 @@
 LoomDesktop takes the *look* of end-4's illogical-impulse (ii) and draws it with its own engine; it
 does not replace or patch Windows' shell:
 
-- The Windows taskbar, Start, Alt+Tab, Task View and toasts stay. The bar reserves its edge with the
-  documented AppBar API (`SHAppBarMessage`), so maximized windows end below it.
+- Start, Alt+Tab, Task View and toasts stay. The bar reserves its edge with the documented AppBar API
+  (`SHAppBarMessage`), so maximized windows end below it.
+- The one exception: while Loom runs, Explorer's taskbar is hidden so the ii dock takes its place
+  (`TaskbarHider`: taskbar auto-hide on, taskbar windows hidden, re-hidden on `TaskbarCreated` and when
+  Explorer shows them). The user's original setting is saved to `%LOCALAPPDATA%\LoomDesktop	askbar-restore`
+  before anything changes and restored on exit, from the crash handler, by `loom-host` when the shell
+  dies, on the next start, or with `loom-shell --restore-taskbar`. `--keep-taskbar` opts out. Tray icons
+  are not visible meanwhile (Loom has no tray yet).
+- The dock starts with the apps pinned to Windows' taskbar (their shortcuts in `User Pinned\TaskBar`,
+  in taskbar order) until its pins are changed.
 - No Explorer internals: virtual desktops are read from Explorer's registry values (watched with
   `RegNotifyChangeKeyValue`) plus `IVirtualDesktopManager`; switching sends Windows' own Ctrl+Win+Arrow.
 - No system hotkey is intercepted. Loom's own shortcut: `Ctrl+Alt+Shift+Q` quits the shell.
 - Until Loom has its own panels, the bar opens Windows' equivalents (quick settings, notification
   center, Task View, Snipping Tool).
 - If the shell exits or crashes, nothing stays hidden or broken: Explorer drops the AppBar
-  reservation with the window.
+  reservation with the window, and the taskbar is restored as described above.
 
 ## 5. Event-driven services (`loom_sys`)
 

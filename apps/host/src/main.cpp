@@ -1,5 +1,6 @@
 #include "loom/core/crash.h"
 #include "loom/core/log.h"
+#include "loom/sys/taskbar.h"
 
 #include <windows.h>
 #include <chrono>
@@ -84,6 +85,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         DWORD exit_code = 0;
         GetExitCodeProcess(pi.hProcess, &exit_code);
+        // A shell that was killed (panic hotkey) or crashed cannot restore the taskbar itself.
+        loom::sys::TaskbarHider::RestorePending();
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
 

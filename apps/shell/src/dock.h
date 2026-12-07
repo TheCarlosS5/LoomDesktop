@@ -93,7 +93,8 @@ public:
     Dock(sys::WindowTracker& tracker, sys::ServiceThread& thread);
     ~Dock() override;
 
-    bool Init(const m3e::ii::Colors& colors);
+    /// `taskbar_hidden`: Loom hid Explorer's taskbar, so the bottom edge is free for the dock.
+    bool Init(const m3e::ii::Colors& colors, bool taskbar_hidden);
     void SetColors(const m3e::ii::Colors& colors);
     void SetForeground(const sys::ActiveWindowInfo& info);
     void SetFullscreenHidden(bool hidden);

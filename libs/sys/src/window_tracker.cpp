@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <cwctype>
 #include <set>
 
 namespace loom::sys {
@@ -175,6 +176,7 @@ void WindowTracker::Refresh() {
         if (entry.id.empty()) {
             entry.id = info.id;
             entry.launch = info.launch;
+            entry.exe_path = info.exe;
             entry.name = NameFor(info.id, info.exe);
             entry.icon = IconFor(info.id, info.launch, info.exe);
         }
@@ -185,16 +187,30 @@ void WindowTracker::Refresh() {
     TaskState s;
     for (const PinnedApp& pin : pins_) {
         AppEntry entry;
-        if (auto it = running.find(pin.id); it != running.end()) {
+        auto it = running.find(pin.id);
+        if (it == running.end() && !pin.exe.empty()) {
+            // Apps that set an AUMID only on their process (Electron) group by exe path.
+            std::wstring key = pin.exe;
+            std::transform(key.begin(), key.end(), key.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
+            it = running.find(key);
+        }
+        if (it != running.end()) {
             entry = std::move(it->second);
             running.erase(it);
         } else {
             entry.id = pin.id;
             entry.launch = pin.launch;
             entry.name = pin.name;
-            entry.icon = IconFor(pin.id, pin.launch, ResolveExe(pin.launch));
+            entry.exe_path = pin.exe;
+            entry.icon = IconFor(pin.id, pin.launch, pin.exe.empty() ? ResolveExe(pin.launch) : pin.exe);
         }
         if (entry.name.empty()) entry.name = pin.name;
+        if (entry.id != pin.id) {
+            // Matched by exe: keep the pin's identity and launch target so pin toggles find it.
+            order_.erase(std::remove(order_.begin(), order_.end(), entry.id), order_.end());
+            entry.id = pin.id;
+            entry.launch = pin.launch;
+        }
         entry.pinned = true;
         s.apps.push_back(std::move(entry));
     }

@@ -11,6 +11,7 @@ namespace loom::core {
 namespace {
 
 wchar_t g_app_name[64] = L"loom";
+void (*g_cleanup)() = nullptr;
 
 std::wstring GetCrashDir() {
     wchar_t buf[MAX_PATH]{};
@@ -23,6 +24,10 @@ std::wstring GetCrashDir() {
 }
 
 LONG WINAPI UnhandledFilter(EXCEPTION_POINTERS* exc_info) {
+    if (auto cleanup = g_cleanup) {
+        g_cleanup = nullptr;
+        cleanup();
+    }
     SYSTEMTIME st{};
     GetLocalTime(&st);
 
@@ -60,6 +65,10 @@ LONG WINAPI UnhandledFilter(EXCEPTION_POINTERS* exc_info) {
 }
 
 } // namespace
+
+void SetCrashCleanup(void (*cleanup)()) {
+    g_cleanup = cleanup;
+}
 
 void InstallCrashHandler(const wchar_t* app_name) {
     if (app_name && app_name[0] != L'\0') {

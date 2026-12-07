@@ -24,8 +24,9 @@ struct IconPixels {
 
 struct PinnedApp {
     std::wstring id;      // grouping key (see AppIdentity)
-    std::wstring launch;  // ShellExecute target
+    std::wstring launch;  // ShellExecute target (a .lnk keeps its arguments and AUMID)
     std::wstring name;
+    std::wstring exe;     // target executable: matches windows of apps that set no AUMID
 };
 
 struct TrackedWindow {
@@ -37,6 +38,7 @@ struct AppEntry {
     std::wstring id;
     std::wstring launch;
     std::wstring name;
+    std::wstring exe_path;
     bool pinned = false;
     std::shared_ptr<const IconPixels> icon;
     std::vector<TrackedWindow> windows;
