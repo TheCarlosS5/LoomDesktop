@@ -40,7 +40,6 @@ constexpr float kRowInset = 10.0f;  // horizontalMargin
 constexpr float kRowPad = 10.0f;    // buttonHorizontalPadding
 constexpr float kAppIcon = 35.0f;
 constexpr size_t kResultLimit = 15;  // typingResultLimit
-constexpr int kHotkeyId = 0x4C4D;    // 'LM'
 constexpr ULONGLONG kCatalogMaxAge = 10ULL * 60 * 1000;
 
 bool Spanish() {
@@ -105,7 +104,6 @@ Launcher::Launcher(IiBar& bar) : bar_(bar) {}
 
 Launcher::~Launcher() {
     catalog_.Stop();
-    if (hotkey_) UnregisterHotKey(Hwnd(), kHotkeyId);
 }
 
 bool Launcher::Init(const iis::Colors& colors) {
@@ -122,22 +120,7 @@ bool Launcher::Init(const iis::Colors& colors) {
 
     catalog_.Start([hwnd = Hwnd()](std::function<void()> task) { DCompWindow::PostUiTask(hwnd, std::move(task)); });
 
-    SetHotkeyEnabled(true);
     return true;
-}
-
-void Launcher::SetHotkeyEnabled(bool enabled) {
-    if (enabled == hotkey_) return;
-    if (!enabled) {
-        UnregisterHotKey(Hwnd(), kHotkeyId);
-        hotkey_ = false;
-        loom::core::LogInfo(L"Launcher hotkey released");
-        return;
-    }
-    // Alt+Space (Spotlight-like); the Win key stays with Start.
-    hotkey_ = RegisterHotKey(Hwnd(), kHotkeyId, MOD_ALT | MOD_NOREPEAT, VK_SPACE) != FALSE;
-    if (hotkey_) loom::core::LogInfo(L"Launcher hotkey: Alt+Space");
-    else loom::core::LogWarn(L"Alt+Space is taken by another app (PowerToys Run?); the launcher opens from the dock");
 }
 
 void Launcher::SetColors(const iis::Colors& colors) {
@@ -212,9 +195,6 @@ bool Launcher::OnMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {
             // Alt+F4 on a panel closes the panel; destroying the window would lose it for good.
             Dismiss();
             result = 0;
-            return true;
-        case WM_HOTKEY:
-            if (wp == kHotkeyId) Toggle();
             return true;
         case WM_ACTIVATE:
             if (LOWORD(wp) == WA_INACTIVE && open_) Dismiss();

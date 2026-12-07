@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hotkeys.h"
 #include "ii_bar.h"
 #include "settings.h"
 
@@ -33,8 +34,8 @@ public:
     void SetWallpaperSeed(uint32_t seed);
 
     std::function<void(const LoomSettings&)> on_change;
-    /// Whether Alt+Space is actually registered (another app may own it).
-    std::function<bool()> hotkey_ok;
+    /// Whether a shortcut (HotkeyId) is owned by another app or by Windows.
+    std::function<bool(int)> shortcut_taken;
 
 protected:
     bool OnTick(float dt) override;
@@ -76,6 +77,7 @@ private:
     float Links(m3e::Painter& p, float y, const std::vector<Option>& links, int key_base);
     float Paragraph(m3e::Painter& p, float y, const std::wstring& text, const m3e::ColorRgba& color, float size);
     float Preview(m3e::Painter& p, float y);
+    float ShortcutRow(m3e::Painter& p, float y, const std::wstring& keys, const std::wstring& action, bool taken);
 
     void DrawStyle(m3e::Painter& p, float& y);
     void DrawBar(m3e::Painter& p, float& y);

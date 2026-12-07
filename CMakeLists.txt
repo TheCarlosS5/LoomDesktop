@@ -126,6 +126,7 @@ add_executable(loom-shell WIN32
     apps/shell/src/sidebar_left.cpp
     apps/shell/src/sidebar_right.cpp
     apps/shell/src/launcher.cpp
+    apps/shell/src/hotkeys.cpp
     apps/shell/src/settings.cpp
     apps/shell/src/settings_window.cpp
     apps/shell/src/osd.cpp

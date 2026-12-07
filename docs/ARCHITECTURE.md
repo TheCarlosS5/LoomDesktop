@@ -61,7 +61,7 @@ does not replace or patch Windows' shell:
 | Brightness | WMI `WmiMonitorBrightness(Methods)` (built-in panel), DDC/CI VCP 0x10 (external monitor) | own thread, newest value wins; read when the sidebar opens |
 | Radios | `Windows.Devices.Radios` (Wi-Fi, Bluetooth switches) | `StateChanged` events |
 | App catalog | `shell:AppsFolder` via `IEnumShellItems`, icons via `IShellItemImageFactory` | own STA thread; refreshed when the launcher opens (at most every 10 min), icons on demand |
-| Launcher hotkey | `RegisterHotKey(Alt+Space)` | released on exit; never forced if another app owns it; can be turned off in settings |
+| Global shortcuts | `RegisterHotKey` on a message-only window (`apps/shell/src/hotkeys.*`): Alt+Space, Win+Alt+A/N/I, Ctrl+Win+Shift+D | unregistered while `ABN_FULLSCREENAPP` says a full-screen app is in front, and on exit; never forced if another app owns a combination; Alt+Space can be turned off in settings |
 | Settings | `%LOCALAPPDATA%\LoomDesktop\settings.json` (`LoomSettings`) | written on every change; applied live by `main.cpp` |
 | Network | `NotifyNetworkConnectivityHintChange`, WLAN notifications | connectivity/signal events |
 | Battery | `RegisterPowerSettingNotification` | power events |

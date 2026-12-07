@@ -26,6 +26,10 @@ sistema no se ven mientras tanto (Loom aún no tiene bandeja propia).
 | Atajo | Qué hace |
 | --- | --- |
 | `Alt+Espacio` | Abre/cierra el buscador (lanzador de apps, calculadora, comandos) |
+| `Win+Alt+A` | Abre/cierra la barra izquierda (IA y boorus) — en ii es `Super+A` |
+| `Win+Alt+N` | Abre/cierra la barra derecha (ajustes rápidos) — en ii es `Super+N` |
+| `Win+Alt+I` | Abre/cierra la Configuración de Loom (como `Win+I` abre la de Windows) |
+| `Ctrl+Win+Shift+D` | Cambia entre modo oscuro y claro (el mismo atajo que ii) |
 | `Win` | El Inicio de Windows, sin cambios (el dock se aparta mientras está abierto) |
 | `Escape` o `Alt+F4` | Cierra el panel abierto (buscador, barras laterales, configuración) |
 | `Ctrl+O` | Barra izquierda: ensanchar / estrechar |
@@ -35,6 +39,16 @@ sistema no se ven mientras tanto (Loom aún no tiene bandeja propia).
 > `Alt+Espacio` sustituye, mientras Loom corre, al menú de sistema de la ventana (Restaurar, Mover,
 > Cerrar...) que Windows abre con ese atajo. Si otra app ya lo usa (por ejemplo PowerToys Run), Loom no
 > se lo quita: lo anota en el registro y el buscador se abre desde el botón de apps del dock.
+
+Los atajos de Loom funcionan sobre cualquier app. Mientras una app o un juego está en **pantalla
+completa** (exclusiva o en ventana sin bordes) se pausan y esas teclas le llegan a la app; vuelven solos
+al salir de ella. `Ctrl+Alt+Shift+Q` (salir) sigue activo siempre. Windows conserva sus atajos con `Win`
+(`Win+A`, `Win+N`...), por eso los de Loom añaden `Alt`. Si otra app ya usa alguno, aparece como «Lo
+usa otra app» en Configuración de Loom → Sistema → Atajos de teclado.
+
+> **El Inicio de Windows** no se puede mover ni achicar desde fuera: Windows acepta mover su ventana,
+> pero el contenido se sigue dibujando en el mismo sitio (comprobado). Herramientas como Windhawk lo
+> logran inyectando código dentro del proceso del Inicio.
 
 ## Barra superior
 
@@ -143,7 +157,7 @@ La ventana se mueve arrastrando su cabecera.
 | Estilo | Modo oscuro/claro; color del fondo de pantalla o uno de 12 colores fijos; esquema de colores de Material (Expresivo, Tonal, Vibrante, Neutro, Contenido, Fidelidad, Macedonia, Monocromo, Arcoíris); contraste (estándar, medio, alto); vista previa de la paleta |
 | Barra | Reloj de 24 h o de 12 h; esquinas de pantalla redondeadas; botones de utilidad junto al reloj |
 | Dock | Mostrar el dock; iconos monocromos (como ii) o a color; dock fijado |
-| Sistema | Ocultar la barra de tareas de Windows (se aplica al volver a iniciar Loom); abrir el buscador con Alt+Espacio; accesos a la Configuración de Windows, al fondo, a los colores y a la carpeta de datos |
+| Sistema | Ocultar la barra de tareas de Windows (se aplica al volver a iniciar Loom); abrir el buscador con Alt+Espacio; lista de atajos de teclado y si alguno lo usa otra app; accesos a la Configuración de Windows, al fondo, a los colores y a la carpeta de datos |
 | Acerca de | Versión, créditos y enlaces a esta guía y a la bitácora |
 
 ## Archivos de Loom

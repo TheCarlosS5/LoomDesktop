@@ -1,0 +1,64 @@
+#pragma once
+
+#include <windows.h>
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace loom::shell {
+
+/// Loom's shortcuts (ids for RegisterHotKey and the settings panel's list).
+enum HotkeyId : int {
+    kHotkeyLauncher = 1,   // Alt+Space
+    kHotkeyLeftSidebar,    // Win+Alt+A (ii: Super+A)
+    kHotkeyRightSidebar,   // Win+Alt+N (ii: Super+N)
+    kHotkeySettings,       // Win+Alt+I (like Win+I for Windows' settings)
+    kHotkeyDarkMode,       // Ctrl+Win+Shift+D (ii's shortcut)
+};
+
+/// Loom's global shortcuts. Registered with RegisterHotKey, so they work over any app, and
+/// released while a full-screen app or game (exclusive or borderless) is in front, so those
+/// keys reach it. Windows keeps its own Win+letter shortcuts: Loom's use Win+Alt instead of
+/// ii's Super. UI thread only.
+class Hotkeys {
+public:
+    struct Binding {
+        int id = 0;
+        UINT mods = 0;
+        UINT vk = 0;
+        std::wstring keys;    // shown to the user, e.g. "Win+Alt+A"
+        std::wstring action;  // what it does
+        std::function<void()> run;
+        bool enabled = true;     // user setting
+        bool registered = false;
+        bool taken = false;      // another app owns the combination
+    };
+
+    Hotkeys() = default;
+    ~Hotkeys();
+    Hotkeys(const Hotkeys&) = delete;
+    Hotkeys& operator=(const Hotkeys&) = delete;
+
+    bool Init();
+    void Add(int id, UINT mods, UINT vk, std::wstring keys, std::wstring action, std::function<void()> run, bool enabled = true);
+    void SetEnabled(int id, bool enabled);
+    /// A full-screen app is in front: release every shortcut until it leaves.
+    void SetSuspended(bool suspended);
+    /// Unregisters everything and drops the actions (before the objects they use go away).
+    void Clear();
+
+    [[nodiscard]] bool Taken(int id) const;
+    [[nodiscard]] bool suspended() const noexcept { return suspended_; }
+    [[nodiscard]] const std::vector<Binding>& bindings() const noexcept { return bindings_; }
+
+private:
+    void Apply(Binding& b);
+    static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+
+    HWND hwnd_ = nullptr;
+    bool suspended_ = false;
+    std::vector<Binding> bindings_;
+};
+
+} // namespace loom::shell

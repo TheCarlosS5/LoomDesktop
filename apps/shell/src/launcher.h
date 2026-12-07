@@ -29,9 +29,6 @@ public:
     void Open();
     void Dismiss();
     void SetColors(const m3e::ii::Colors& colors);
-    [[nodiscard]] bool HotkeyRegistered() const noexcept { return hotkey_; }
-    /// Settings: register or release Alt+Space.
-    void SetHotkeyEnabled(bool enabled);
     /// "/personalize": Loom's settings panel.
     std::function<void()> on_settings;
 
@@ -89,7 +86,6 @@ private:
 
     m3e::ii::Colors colors_{};
     bool open_ = false;
-    bool hotkey_ = false;
     m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
     m3e::SpringValue width_{0.0f, m3e::ii::motion::kElementMove, 0.3f};
     m3e::SpringValue height_{0.0f, m3e::ii::motion::kElementMove, 0.3f};

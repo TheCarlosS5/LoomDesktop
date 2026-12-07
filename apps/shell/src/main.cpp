@@ -2,6 +2,7 @@
 #include "ii_bar.h"
 #include "sidebar_left.h"
 #include "sidebar_right.h"
+#include "hotkeys.h"
 #include "launcher.h"
 #include "osd.h"
 #include "settings.h"
@@ -81,13 +82,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             bar.ApplySettings(settings, false);
             // The dock follows the bar's theme, focus and full-screen state.
             loom::shell::SidebarLeft left;
-            if (left.Init(bar.CurrentColors())) bar.on_left_sidebar = [&left] { left.Toggle(); };
+            const bool left_ok = left.Init(bar.CurrentColors());
+            if (left_ok) bar.on_left_sidebar = [&left] { left.Toggle(); };
             // Loom's own quick settings: Windows' flyouts stay stuck open without the real taskbar.
             loom::shell::SidebarRight right(services, bar);
             // ii's OSD under the bar for volume/brightness changed with the bar's wheel.
             loom::shell::Osd osd;
             const bool osd_ok = osd.Init(bar.CurrentColors());
-            if (right.Init(bar.CurrentColors())) {
+            const bool right_ok = right.Init(bar.CurrentColors());
+            if (right_ok) {
                 bar.on_right_sidebar = [&right] { right.Toggle(); };
                 bar.on_audio = [&right, &osd, osd_ok](const loom::sys::AudioState& a) {
                     right.SetAudio(a);
@@ -109,7 +112,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             loom::shell::Launcher launcher(bar);
             const bool launcher_ok = launcher.Init(bar.CurrentColors());
             if (launcher_ok) launcher.on_right_sidebar = [&right] { right.OpenTodo(); };
-            if (launcher_ok && !settings.launcher_hotkey) launcher.SetHotkeyEnabled(false);
+            // Global shortcuts: work over any app, released while a full-screen app is in front.
+            loom::shell::Hotkeys hotkeys;
+            const bool hotkeys_ok = hotkeys.Init();
             loom::sys::WindowTracker tracker;
             loom::shell::Dock dock(tracker, services.thread);
             const bool dock_ok = dock.Init(bar.CurrentColors(), taskbar.IsHiding());
@@ -119,7 +124,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             if (settings_ok) {
                 right.on_loom_settings = [&settings_window] { settings_window.Open(); };
                 launcher.on_settings = [&settings_window] { settings_window.Open(); };
-                settings_window.hotkey_ok = [&launcher] { return launcher.HotkeyRegistered(); };
+                settings_window.shortcut_taken = [&hotkeys](int id) { return hotkeys.Taken(id); };
                 settings_window.on_change = [&](const loom::shell::LoomSettings& s) {
                     settings = s;
                     loom::shell::SaveSettings(settings);
@@ -129,7 +134,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                         dock.SetMonochrome(settings.dock_monochrome);
                         dock.SetPinned(settings.dock_pinned);
                     }
-                    if (launcher_ok) launcher.SetHotkeyEnabled(settings.launcher_hotkey);
+                    hotkeys.SetEnabled(loom::shell::kHotkeyLauncher, settings.launcher_hotkey);
                 };
             }
             bar.on_dark_changed = [&](bool dark) {
@@ -158,13 +163,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     loom::shell::SaveSettings(settings);
                     if (settings_ok) settings_window.Sync(settings);
                 };
-                bar.on_fullscreen = [&dock](bool hidden) { dock.SetFullscreenHidden(hidden); };
                 bar.on_foreground = [&dock](const loom::sys::ActiveWindowInfo& info) { dock.SetForeground(info); };
                 dock.SetForeground(bar.ActiveWindow());
             } else {
                 loom::core::LogError(L"Dock creation failed; continuing with the bar only");
             }
+            if (hotkeys_ok) {
+                using namespace loom::shell;
+                if (launcher_ok) {
+                    hotkeys.Add(kHotkeyLauncher, MOD_ALT, VK_SPACE, L"Alt+Space", L"search", [&launcher] { launcher.Toggle(); },
+                                settings.launcher_hotkey);
+                }
+                if (left_ok) hotkeys.Add(kHotkeyLeftSidebar, MOD_WIN | MOD_ALT, 'A', L"Win+Alt+A", L"left sidebar", [&left] { left.Toggle(); });
+                if (right_ok) {
+                    hotkeys.Add(kHotkeyRightSidebar, MOD_WIN | MOD_ALT, 'N', L"Win+Alt+N", L"right sidebar", [&right] { right.Toggle(); });
+                }
+                if (settings_ok) {
+                    hotkeys.Add(kHotkeySettings, MOD_WIN | MOD_ALT, 'I', L"Win+Alt+I", L"Loom settings",
+                                [&settings_window] { settings_window.Toggle(); });
+                }
+                hotkeys.Add(kHotkeyDarkMode, MOD_CONTROL | MOD_WIN | MOD_SHIFT, 'D', L"Ctrl+Win+Shift+D", L"dark mode",
+                            [&bar] { bar.ToggleDark(); });
+            }
+            bar.on_fullscreen = [&dock, &hotkeys, dock_ok](bool hidden) {
+                if (dock_ok) dock.SetFullscreenHidden(hidden);
+                hotkeys.SetSuspended(hidden);
+            };
             code = loom::m3e::DCompWindow::RunMessageLoop();
+            hotkeys.Clear();
             // Service tasks point into the tracker: stop them before it goes out of scope.
             bar.on_theme = nullptr;
             bar.on_fullscreen = nullptr;

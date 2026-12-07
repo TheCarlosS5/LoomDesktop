@@ -8,6 +8,43 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · Atajos globales, iconos diminutos y el Inicio de Windows
+
+**Pedido:** que los atajos del entorno funcionen en cualquier app salvo en pantalla completa (exclusiva
+o ventana sin bordes); algunos iconos se veían «re chiquitos»; achicar o subir el Inicio de Windows
+«como lo hace Windhawk».
+
+**Atajos globales** (`apps/shell/src/hotkeys.*`): un módulo registra todos los atajos con
+`RegisterHotKey` en una ventana solo de mensajes. Los de ii usan `Super`, pero Windows se reserva casi
+todos los `Win+letra` (y la decisión del proyecto es no quitárselos), así que se mapearon a `Win+Alt`:
+`Win+Alt+A` barra izquierda, `Win+Alt+N` barra derecha, `Win+Alt+I` Configuración de Loom; además
+`Ctrl+Win+Shift+D` (oscuro/claro, igual que ii) y `Alt+Espacio`, que pasó del buscador a este módulo.
+Cuando la barra recibe `ABN_FULLSCREENAPP` (la misma señal que la esconde ante juegos y vídeos a pantalla
+completa) se desregistran todos y las teclas llegan a la app; al salir se vuelven a registrar. La
+Configuración → Sistema lista los atajos y marca los que otra app ya usa.
+
+**Iconos diminutos:** se midió el contenido de cada icono decodificado (registro temporal). Ningún
+icono «moderno» venía pequeño; el problema eran los programas sin icono de 256 px (psql, Spreadsheet
+Compare, pgAdmin en el dock): a 256 px Windows devuelve su icono pequeño dentro de un marco. Ahora, para
+tamaños hasta 64 px, se pide el icono estándar de 48 px (dibujado a mano en casi todos los programas) y
+se reescala en cúbico; si aun así el contenido ocupa menos del 60 % del lienzo, se recorta a él. Se
+corrigió también un fallo del cambio anterior: el reintento de los iconos sin canal alfa comparaba con
+un modo que ya no se usaba y nunca se hacía.
+
+**Inicio de Windows:** se probó moverlo desde fuera con `SetWindowPos` sobre su ventana (`SearchHost`).
+Windows acepta el cambio de rectángulo pero el contenido se sigue dibujando en el mismo sitio, así que
+sin inyectar código no se puede (Windhawk inyecta en el proceso del Inicio). La ventana se devolvió a su
+posición original. Queda pendiente de que el usuario decida.
+
+**Comprobado:** con una ventana de prueba delante, `Win+Alt+N`, `Win+Alt+A` y `Win+Alt+I` abren sus
+paneles y la app solo recibe Win/Alt; con la misma ventana en pantalla completa sin bordes, la app
+recibe `Alt+N` y `Alt+Espacio`, Loom no abre nada, y el registro muestra la pausa y la reactivación.
+Los iconos de psql, Spreadsheet Compare y pgAdmin tienen ahora el tamaño de los demás, con bordes
+suaves. Consumo en reposo: 47 MB y 0,2 % de un núcleo con una ventana quieta delante (con la terminal de
+desarrollo delante sube a ~1 %, porque su título animado hace redibujar el título de la barra).
+
+---
+
 ## 2026-12-07 · Iconos con bordes dentados
 
 **Reporte:** los iconos de todas las apps (dock, buscador, mezclador) se veían «como sierras» en los

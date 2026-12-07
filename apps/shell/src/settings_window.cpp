@@ -478,6 +478,22 @@ float SettingsWindow::Preview(Painter& p, float y) {
 // --------------------------------------------------------------------------------------
 // drawing: pages
 
+float SettingsWindow::ShortcutRow(Painter& p, float y, const std::wstring& keys, const std::wstring& action, bool taken) {
+    const FontSpec kf = Font(iis::font_size::kSmaller, 600.0f);
+    // Slack over the measured width: the bold glyphs must never get trimmed.
+    const float chip_w = Painter::TextWidth(keys, kf) * 1.1f + 28.0f;
+    const D2D1_RECT_F chip = D2D1::RectF(body_.left, y + 6.0f, body_.left + chip_w, y + 32.0f);
+    p.FillRoundRect(chip, iis::rounding::kSmall, colors_.layer2);
+    p.Text(keys, chip, colors_.on_layer2, kf, DWRITE_TEXT_ALIGNMENT_CENTER);
+    const float x = std::max(chip.right + 14.0f, body_.left + 170.0f);
+    p.Text(action, D2D1::RectF(x, y, body_.right, y + 38.0f), colors_.on_layer1, Font(iis::font_size::kSmall));
+    if (taken) {
+        p.Text(T(L"In use by another app", L"Lo usa otra app"), D2D1::RectF(x, y, body_.right, y + 38.0f), colors_.error,
+               Font(iis::font_size::kSmaller), DWRITE_TEXT_ALIGNMENT_TRAILING);
+    }
+    return y + 40.0f;
+}
+
 void SettingsWindow::DrawStyle(Painter& p, float& y) {
     y = Section(p, y, L"dark_mode", T(L"Mode", L"Modo"));
     y = Choices(p, y, kChoiceMode, {{L"dark_mode", T(L"Dark", L"Oscuro")}, {L"light_mode", T(L"Light", L"Claro")}},
@@ -540,12 +556,29 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
                   T(L"Applies the next time Loom starts; it always comes back when Loom exits",
                     L"Se aplica al volver a iniciar Loom; siempre vuelve al salir de Loom"),
                   settings_.hide_taskbar);
-    const bool taken = settings_.launcher_hotkey && hotkey_ok && !hotkey_ok();
+    const bool taken = settings_.launcher_hotkey && shortcut_taken && shortcut_taken(kHotkeyLauncher);
     y = SwitchRow(p, y, kSwHotkey, T(L"Open the search with Alt+Space", L"Abrir el buscador con Alt+Espacio"),
                   taken ? T(L"Another app already uses Alt+Space; the search opens from the dock",
                             L"Otra app ya usa Alt+Espacio; el buscador se abre desde el dock")
                         : T(L"Like Spotlight; the Win key still opens Start", L"Como Spotlight; la tecla Windows sigue abriendo Inicio"),
                   settings_.launcher_hotkey);
+    y = Section(p, y + 12.0f, L"keyboard", T(L"Keyboard shortcuts", L"Atajos de teclado"));
+    y = Paragraph(p, y,
+                  T(L"They work in any app and pause while an app or game is full screen (exclusive or borderless), so "
+                    L"those keys reach it. Windows keeps its own Win shortcuts; Loom's add Alt.",
+                    L"Funcionan en cualquier app y se pausan mientras una app o un juego está en pantalla completa (exclusiva o "
+                    L"en ventana sin bordes), para que esas teclas le lleguen. Windows conserva sus atajos con Win; los de "
+                    L"Loom añaden Alt."),
+                  colors_.subtext, iis::font_size::kSmaller);
+    const auto taken_id = [this](int id) { return shortcut_taken && shortcut_taken(id); };
+    y = ShortcutRow(p, y, T(L"Alt+Space", L"Alt+Espacio"), T(L"Search", L"Buscador"),
+                    settings_.launcher_hotkey && taken_id(kHotkeyLauncher));
+    y = ShortcutRow(p, y, L"Win+Alt+A", T(L"Left sidebar (AI, boorus)", L"Barra izquierda (IA, boorus)"), taken_id(kHotkeyLeftSidebar));
+    y = ShortcutRow(p, y, L"Win+Alt+N", T(L"Right sidebar (quick settings)", L"Barra derecha (ajustes rápidos)"),
+                    taken_id(kHotkeyRightSidebar));
+    y = ShortcutRow(p, y, L"Win+Alt+I", T(L"Loom settings", L"Configuración de Loom"), taken_id(kHotkeySettings));
+    y = ShortcutRow(p, y, L"Ctrl+Win+Shift+D", T(L"Dark / light mode", L"Modo oscuro / claro"), taken_id(kHotkeyDarkMode));
+    y = ShortcutRow(p, y, L"Ctrl+Alt+Shift+Q", T(L"Quit Loom (always active)", L"Salir de Loom (siempre activo)"), false);
     y = Section(p, y + 12.0f, L"open_in_new", T(L"Shortcuts", L"Accesos"));
     y = Links(p, y,
               {{L"settings", T(L"Windows Settings", L"Configuración de Windows")},
@@ -575,8 +608,8 @@ void SettingsWindow::DrawAbout(Painter& p, float& y) {
     links.push_back({L"history_edu", T(L"Development log", L"Bitácora")});
     links.push_back({L"code", L"end-4/dots-hyprland"});
     y = Links(p, y, links, kLinkAbout);
-    y = Paragraph(p, y, T(L"Shortcuts: Alt+Space search · Ctrl+Alt+Shift+Q quit Loom · Esc closes panels",
-                          L"Atajos: Alt+Espacio buscador · Ctrl+Alt+Shift+Q salir de Loom · Esc cierra paneles"),
+    y = Paragraph(p, y, T(L"Shortcuts: Alt+Space search · Win+Alt+A / Win+Alt+N sidebars · Win+Alt+I settings · Esc closes panels",
+                          L"Atajos: Alt+Espacio buscador · Win+Alt+A / Win+Alt+N barras laterales · Win+Alt+I configuración · Esc cierra paneles"),
                   colors_.subtext, iis::font_size::kSmaller);
 }
 
