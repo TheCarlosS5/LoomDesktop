@@ -57,6 +57,9 @@ does not replace or patch Windows' shell:
 | Virtual desktops | registry + `IVirtualDesktopManager` | registry change, focus change |
 | Media | WinRT `GlobalSystemMediaTransportControlsSessionManager` | session/property events |
 | Audio | Core Audio `IAudioEndpointVolumeCallback`, `IMMNotificationClient` | volume/mute/device events |
+| Volume mixer | `IAudioSessionManager2` sessions on the default speaker | re-read every 2 s only while the right sidebar shows it |
+| Brightness | WMI `WmiMonitorBrightness(Methods)` (built-in panel), DDC/CI VCP 0x10 (external monitor) | own thread, newest value wins; read when the sidebar opens |
+| Radios | `Windows.Devices.Radios` (Wi-Fi, Bluetooth switches) | `StateChanged` events |
 | Network | `NotifyNetworkConnectivityHintChange`, WLAN notifications | connectivity/signal events |
 | Battery | `RegisterPowerSettingNotification` | power events |
 | CPU / RAM / page file | `GetSystemTimes`, `GlobalMemoryStatusEx`, PDH | 3 s coalescable timer (as ii) |
@@ -71,12 +74,17 @@ thread through `StateMailbox<T>` + `PostMessageW(kWmStateDirty)`.
 - **Phase 1 (Done):** DirectComposition + Direct2D + DirectWrite engine, springs, M3 palette.
 - **Phase 2 (In progress):** ii top bar on the primary monitor: AppBar, screen corners, active window,
   resources, media, virtual desktops, clock, utility buttons, battery, audio/network indicators,
-  wallpaper-driven theme with animated transitions. Next: multi-monitor, popups/tooltips, brightness
-  scroll, Bluetooth indicator, workspace app icons.
+  wallpaper-driven theme with animated transitions; scrolling the left side changes brightness. Next:
+  multi-monitor, popups/tooltips, Bluetooth indicator, workspace app icons.
 - **Phase 3 (in progress):** Left sidebar done (from the bar's left side): Gemini chat (streaming SSE over
   WinHTTP, key stored with DPAPI, `/key /model /temp /prompt /clear`, Markdown replies) and an anime booru
-  browser (yande.re, Konachan, Danbooru; safe-rated posts only; justified image rows). Next: right sidebar
-  (quick toggles, sliders, notifications) and OSD, replacing the interim links to Windows' panels.
+  browser (yande.re, Konachan, Danbooru; safe-rated posts only; justified image rows). Right sidebar done
+  (from the bar's right side and clock; it replaces the links to Windows' flyouts, which stayed stuck open
+  with the taskbar hidden): uptime, settings/lock/power actions, brightness/volume/mic sliders, Wi-Fi,
+  Bluetooth, mute, mic, keep-awake and dark-mode toggles, per-app volume mixer, calendar and to-do list
+  (`todo.json`). Layout is measured: on short screens the bottom group folds into one row, and when the
+  user expands it anyway the column scrolls; sections never overlap. Windows notifications need package
+  identity (`UserNotificationListener`), so that tab is a placeholder for now. Next: OSD.
 - **Phase 4 (dock done):** ii dock floating above the Windows taskbar: pinned + running apps grouped by
   AppUserModelID (as the taskbar groups them), monochrome icons, window-count dots, live DWM thumbnail
   previews with close buttons, pin mode reserving its own AppBar, hover/empty-desktop reveal, pins in

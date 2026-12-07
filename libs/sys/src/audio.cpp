@@ -1,6 +1,9 @@
 #include "loom/sys/audio.h"
 #include "loom/core/log.h"
 
+#include "loom/sys/window_utils.h"
+
+#include <audiopolicy.h>
 #include <endpointvolume.h>
 #include <mmdeviceapi.h>
 #include <wrl/client.h>
@@ -68,6 +71,7 @@ private:
 struct AudioService::Impl {
     ServiceThread* thread = nullptr;
     HWND notify = nullptr;
+    HWND mixer_notify = nullptr;
     AudioService* owner = nullptr;
     ComPtr<IMMDeviceEnumerator> enumerator;
     ComPtr<IAudioEndpointVolume> output;
@@ -104,6 +108,7 @@ struct AudioService::Impl {
             BOOL mute = FALSE;
             s.has_input = SUCCEEDED(input->GetMute(&mute));
             s.mic_muted = mute != FALSE;
+            input->GetMasterVolumeLevelScalar(&s.mic_volume);
         }
         owner->state.Publish(s, notify);
     }
@@ -161,6 +166,115 @@ void AudioService::ToggleMicMute() {
         BOOL mute = FALSE;
         if (impl->input && SUCCEEDED(impl->input->GetMute(&mute))) impl->input->SetMute(!mute, nullptr);
     });
+}
+
+namespace {
+
+/// Calls `fn(control2, simple_volume)` for each live session on the default speaker.
+template <typename Fn>
+void ForEachSession(IMMDeviceEnumerator* enumerator, Fn&& fn) {
+    if (!enumerator) return;
+    ComPtr<IMMDevice> device;
+    ComPtr<IAudioSessionManager2> manager;
+    ComPtr<IAudioSessionEnumerator> sessions;
+    if (FAILED(enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device)) ||
+        FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, &manager)) ||
+        FAILED(manager->GetSessionEnumerator(&sessions))) {
+        return;
+    }
+    int count = 0;
+    sessions->GetCount(&count);
+    for (int i = 0; i < count; ++i) {
+        ComPtr<IAudioSessionControl> control;
+        ComPtr<IAudioSessionControl2> control2;
+        ComPtr<ISimpleAudioVolume> volume;
+        if (FAILED(sessions->GetSession(i, &control)) || FAILED(control.As(&control2)) || FAILED(control.As(&volume))) continue;
+        AudioSessionState state{};
+        if (FAILED(control->GetState(&state)) || state == AudioSessionStateExpired) continue;
+        fn(control2.Get(), volume.Get());
+    }
+}
+
+std::wstring SessionId(IAudioSessionControl2* control) {
+    PWSTR raw = nullptr;
+    std::wstring id;
+    if (SUCCEEDED(control->GetSessionInstanceIdentifier(&raw)) && raw) {
+        id = raw;
+        CoTaskMemFree(raw);
+    }
+    return id;
+}
+
+} // namespace
+
+void AudioService::SetVolume(float value) {
+    impl_->thread->Post([impl = impl_.get(), value] {
+        if (!impl->output) return;
+        impl->output->SetMasterVolumeLevelScalar(std::clamp(value, 0.0f, 1.0f), nullptr);
+        if (value > 0.0f) impl->output->SetMute(FALSE, nullptr);
+    });
+}
+
+void AudioService::SetMicVolume(float value) {
+    impl_->thread->Post([impl = impl_.get(), value] {
+        if (impl->input) impl->input->SetMasterVolumeLevelScalar(std::clamp(value, 0.0f, 1.0f), nullptr);
+    });
+}
+
+void AudioService::RefreshMixer(HWND notify) {
+    impl_->mixer_notify = notify;
+    impl_->thread->Post([impl = impl_.get(), notify] {
+        MixerState s;
+        ForEachSession(impl->enumerator.Get(), [&](IAudioSessionControl2* control, ISimpleAudioVolume* volume) {
+            MixerApp app;
+            app.id = SessionId(control);
+            app.system = control->IsSystemSoundsSession() == S_OK;
+            DWORD pid = 0;
+            control->GetProcessId(&pid);
+            if (app.system) {
+                app.name = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH ? L"Sonidos del sistema" : L"System sounds";
+            } else {
+                const std::wstring path = ImagePathOf(pid);
+                app.name = FileDescriptionOf(path);
+                if (app.name.empty()) {
+                    const size_t slash = path.find_last_of(L'\\');
+                    app.name = slash == std::wstring::npos ? path : path.substr(slash + 1);
+                }
+                if (app.name.empty()) return;
+            }
+            BOOL mute = FALSE;
+            volume->GetMasterVolume(&app.volume);
+            volume->GetMute(&mute);
+            app.muted = mute != FALSE;
+            s.apps.push_back(std::move(app));
+        });
+        // System sounds last, apps by name.
+        std::stable_sort(s.apps.begin(), s.apps.end(), [](const MixerApp& a, const MixerApp& b) {
+            if (a.system != b.system) return !a.system;
+            return a.name < b.name;
+        });
+        impl->owner->mixer.Publish(std::move(s), notify);
+    });
+}
+
+void AudioService::SetAppVolume(const std::wstring& id, float value) {
+    impl_->thread->Post([impl = impl_.get(), id, value] {
+        ForEachSession(impl->enumerator.Get(), [&](IAudioSessionControl2* control, ISimpleAudioVolume* volume) {
+            if (SessionId(control) == id) volume->SetMasterVolume(std::clamp(value, 0.0f, 1.0f), nullptr);
+        });
+    });
+}
+
+void AudioService::ToggleAppMute(const std::wstring& id) {
+    impl_->thread->Post([impl = impl_.get(), id] {
+        ForEachSession(impl->enumerator.Get(), [&](IAudioSessionControl2* control, ISimpleAudioVolume* volume) {
+            if (SessionId(control) != id) return;
+            BOOL mute = FALSE;
+            volume->GetMute(&mute);
+            volume->SetMute(!mute, nullptr);
+        });
+    });
+    RefreshMixer(impl_->mixer_notify);
 }
 
 } // namespace loom::sys

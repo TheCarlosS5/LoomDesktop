@@ -1,6 +1,7 @@
 #include "dock.h"
 #include "ii_bar.h"
 #include "sidebar_left.h"
+#include "sidebar_right.h"
 
 #include "loom/core/crash.h"
 #include "loom/core/log.h"
@@ -75,13 +76,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             // The dock follows the bar's theme, focus and full-screen state.
             loom::shell::SidebarLeft left;
             if (left.Init(bar.CurrentColors())) bar.on_left_sidebar = [&left] { left.Toggle(); };
+            // Loom's own quick settings: Windows' flyouts stay stuck open without the real taskbar.
+            loom::shell::SidebarRight right(services, bar);
+            if (right.Init(bar.CurrentColors())) {
+                bar.on_right_sidebar = [&right] { right.Toggle(); };
+                bar.on_audio = [&right](const loom::sys::AudioState& a) { right.SetAudio(a); };
+                bar.on_network = [&right](const loom::sys::NetworkState& n) { right.SetNetwork(n); };
+                bar.on_brightness_step = [&right](float d) { right.StepBrightness(d); };
+            }
             loom::sys::WindowTracker tracker;
             loom::shell::Dock dock(tracker, services.thread);
-            if (dock.Init(bar.CurrentColors(), taskbar.IsHiding())) {
-                bar.on_theme = [&dock, &left](const loom::m3e::ii::Colors& c) {
-                    dock.SetColors(c);
-                    left.SetColors(c);
-                };
+            const bool dock_ok = dock.Init(bar.CurrentColors(), taskbar.IsHiding());
+            bar.on_theme = [&dock, &left, &right, dock_ok](const loom::m3e::ii::Colors& c) {
+                if (dock_ok) dock.SetColors(c);
+                left.SetColors(c);
+                right.SetColors(c);
+            };
+            if (dock_ok) {
                 bar.on_fullscreen = [&dock](bool hidden) { dock.SetFullscreenHidden(hidden); };
                 bar.on_foreground = [&dock](const loom::sys::ActiveWindowInfo& info) { dock.SetForeground(info); };
                 dock.SetForeground(bar.ActiveWindow());
@@ -94,6 +105,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             bar.on_fullscreen = nullptr;
             bar.on_foreground = nullptr;
             bar.on_left_sidebar = nullptr;
+            bar.on_right_sidebar = nullptr;
+            bar.on_audio = nullptr;
+            bar.on_network = nullptr;
+            bar.on_brightness_step = nullptr;
             services.thread.Stop();
         } else {
             loom::core::LogError(L"Failed to create the bar");

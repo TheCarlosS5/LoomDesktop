@@ -308,8 +308,12 @@ void IiBar::OnSystemStateDirty() {
         audio_ = *a;
         mute_reveal_.SetTarget(audio_.has_output && audio_.muted ? 1.0f : 0.0f);
         mic_reveal_.SetTarget(audio_.has_input && audio_.mic_muted ? 1.0f : 0.0f);
+        if (on_audio) on_audio(audio_);
     }
-    if (auto n = services_.network.state.Consume()) network_ = std::move(*n);
+    if (auto n = services_.network.state.Consume()) {
+        network_ = std::move(*n);
+        if (on_network) on_network(network_);
+    }
     if (auto r = services_.resources.state.Consume()) resources_ = *r;
 
     // ii: swap and CPU make room for the song while something is playing.
@@ -511,10 +515,10 @@ void IiBar::OnPointerUp(PointerButton button, float x, float y) {
             SetTheme(seed_, !dark_);
             break;
         case Target::Clock:
-            if (button == PointerButton::Left) sys::LaunchShell(L"ms-actioncenter:");
+            if (button == PointerButton::Left && on_right_sidebar) on_right_sidebar();
             break;
         case Target::RightSide:
-            if (button == PointerButton::Left) sys::LaunchShell(L"ms-actioncenter:controlcenter/&showFooter=true");
+            if (button == PointerButton::Left && on_right_sidebar) on_right_sidebar();
             break;
         case Target::LeftSide:
             if (button == PointerButton::Left && on_left_sidebar) on_left_sidebar();
@@ -528,6 +532,10 @@ void IiBar::OnWheel(float delta, float x, float y) {
     switch (HitTest(x, y, nullptr)) {
         case Target::RightSide:
             services_.audio.StepVolume(delta * 0.02f);
+            break;
+        case Target::LeftSide:
+            // ii: scrolling over the left side changes brightness.
+            if (on_brightness_step) on_brightness_step(delta * 0.05f);
             break;
         case Target::Workspaces:
             if (delta < 0 && desktops_.current + 1 < desktops_.count) sys::VirtualDesktopService::Step(+1);

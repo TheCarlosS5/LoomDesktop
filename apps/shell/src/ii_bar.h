@@ -63,6 +63,18 @@ public:
     std::function<void(const sys::ActiveWindowInfo&)> on_foreground;
     /// ii: clicking the bar's left side toggles the left sidebar.
     std::function<void()> on_left_sidebar;
+    /// The right side and the clock open the right sidebar (Loom's own: Windows' panels
+    /// cannot close without the real taskbar).
+    std::function<void()> on_right_sidebar;
+    /// Latest audio/network snapshots for the right sidebar (the bar consumes the mailboxes).
+    std::function<void(const sys::AudioState&)> on_audio;
+    std::function<void(const sys::NetworkState&)> on_network;
+    std::function<void(float)> on_brightness_step;
+
+    [[nodiscard]] bool IsDark() const noexcept { return dark_; }
+    void ToggleDark() { SetTheme(seed_, !dark_); }
+    [[nodiscard]] const sys::AudioState& Audio() const noexcept { return audio_; }
+    [[nodiscard]] const sys::NetworkState& Network() const noexcept { return network_; }
 
 protected:
     void OnCreated() override;

@@ -63,12 +63,14 @@ target_link_libraries(loom_core PUBLIC user32 dbghelp)
 add_library(loom_sys STATIC
     libs/sys/src/appbar.cpp
     libs/sys/src/audio.cpp
+    libs/sys/src/brightness.cpp
     libs/sys/src/display.cpp
     libs/sys/src/foreground.cpp
     libs/sys/src/http.cpp
     libs/sys/src/image_decode.cpp
     libs/sys/src/media.cpp
     libs/sys/src/network.cpp
+    libs/sys/src/radios.cpp
     libs/sys/src/secrets.cpp
     libs/sys/src/service_thread.cpp
     libs/sys/src/system_info.cpp
@@ -82,7 +84,7 @@ target_include_directories(loom_sys PUBLIC libs/sys/include)
 target_link_libraries(loom_sys PUBLIC
     loom_core loom_mcu
     user32 shell32 shcore windowscodecs ole32 oleaut32 dwmapi version propsys
-    iphlpapi wlanapi pdh winhttp crypt32
+    iphlpapi wlanapi pdh winhttp crypt32 dxva2 wbemuuid powrprof
     windowsapp  # C++/WinRT (media sessions)
 )
 
@@ -120,6 +122,7 @@ add_executable(loom-shell WIN32
     apps/shell/src/gemini.cpp
     apps/shell/src/booru.cpp
     apps/shell/src/sidebar_left.cpp
+    apps/shell/src/sidebar_right.cpp
 )
 target_link_libraries(loom-shell PRIVATE loom_m3e loom_sys loom_core ole32 shcore)
 
