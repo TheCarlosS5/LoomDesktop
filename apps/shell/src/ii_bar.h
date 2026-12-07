@@ -2,6 +2,7 @@
 
 #include "loom/m3e/motion/spring.h"
 #include "loom/m3e/render/dcomp_window.h"
+#include "settings.h"
 #include "loom/m3e/render/painter.h"
 #include "loom/m3e/tokens/ii_theme.h"
 #include "loom/sys/appbar.h"
@@ -70,9 +71,18 @@ public:
     std::function<void(const sys::AudioState&)> on_audio;
     std::function<void(const sys::NetworkState&)> on_network;
     std::function<void(float)> on_brightness_step;
+    /// The wheel over the right side is about to change the volume (for the OSD).
+    std::function<void()> on_volume_wheel;
 
     [[nodiscard]] bool IsDark() const noexcept { return dark_; }
-    void ToggleDark() { SetTheme(seed_, !dark_); }
+    /// Flips dark/light and reports it through on_dark_changed (saved with the settings).
+    void ToggleDark();
+    std::function<void(bool dark)> on_dark_changed;
+    /// Style, clock format, screen corners and utility buttons from Loom's settings.
+    void ApplySettings(const LoomSettings& s, bool animate);
+    /// Seed color taken from the current wallpaper (shown by the settings panel).
+    [[nodiscard]] uint32_t WallpaperSeed() const noexcept { return wallpaper_seed_; }
+    std::function<void(uint32_t seed)> on_wallpaper_seed;
     [[nodiscard]] const sys::AudioState& Audio() const noexcept { return audio_; }
     [[nodiscard]] const sys::NetworkState& Network() const noexcept { return network_; }
 
@@ -132,7 +142,15 @@ private:
 
     // Theme
     uint32_t seed_ = 0xFF6750A4;
+    uint32_t wallpaper_seed_ = 0xFF6750A4;
     bool dark_ = true;
+    bool use_wallpaper_ = true;
+    uint32_t accent_ = 0xFF6750A4;
+    m3e::SchemeVariant variant_ = m3e::SchemeVariant::TonalSpot;
+    double contrast_ = 0.0;
+    bool clock_24h_ = true;
+    bool show_corners_ = true;
+    bool show_util_ = true;
     m3e::ii::Colors colors_{}, colors_from_{}, colors_to_{};
     m3e::SpringValue theme_t_{1.0f, m3e::springs::kDefaultEffects, 0.002f};
 

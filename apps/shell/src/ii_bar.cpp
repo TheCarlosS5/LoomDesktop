@@ -40,9 +40,9 @@ FontSpec Font(float size, float weight = 400.0f) {
     return FontSpec{fonts::kMain, size, weight, -1.0f};
 }
 
-std::wstring FormatTime(const SYSTEMTIME& st) {
+std::wstring FormatTime(const SYSTEMTIME& st, bool h24) {
     wchar_t buf[32]{};
-    GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &st, L"HH:mm", buf, 32);
+    GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &st, h24 ? L"HH:mm" : L"h:mm tt", buf, 32);
     return buf;
 }
 
@@ -91,7 +91,7 @@ void ScreenCornerWindow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
 // --------------------------------------------------------------------------------------
 // IiBar: lifecycle
 
-IiBar::IiBar(Services& services, uint32_t seed_argb) : services_(services), seed_(seed_argb) {
+IiBar::IiBar(Services& services, uint32_t seed_argb) : services_(services), seed_(seed_argb), wallpaper_seed_(seed_argb) {
     colors_ = colors_to_ = colors_from_ = iis::DeriveColors(GenerateColorScheme(seed_, dark_, SchemeVariant::TonalSpot));
 }
 
@@ -129,8 +129,10 @@ bool IiBar::Init() {
     corner_left_->SetColor(colors_.layer0);
     corner_right_->SetColor(colors_.layer0);
     Show();
-    corner_left_->Show();
-    corner_right_->Show();
+    if (show_corners_) {
+        corner_left_->Show();
+        corner_right_->Show();
+    }
     return true;
 }
 
@@ -141,7 +143,7 @@ void IiBar::OnCreated() {
 
     SYSTEMTIME st{};
     GetLocalTime(&st);
-    time_text_ = FormatTime(st);
+    time_text_ = FormatTime(st, clock_24h_);
     date_text_ = FormatDate(st);
     ArmClockTimer();
 
@@ -188,9 +190,54 @@ void IiBar::SetTheme(uint32_t seed, bool dark) {
     seed_ = seed;
     dark_ = dark;
     colors_from_ = colors_;
-    colors_to_ = iis::DeriveColors(GenerateColorScheme(seed_, dark_, SchemeVariant::TonalSpot));
+    colors_to_ = iis::DeriveColors(GenerateColorScheme(seed_, dark_, variant_, contrast_));
     theme_t_.Snap(0.0f);
     theme_t_.SetTarget(1.0f);
+    RequestFrame();
+}
+
+void IiBar::ToggleDark() {
+    SetTheme(seed_, !dark_);
+    if (on_dark_changed) on_dark_changed(dark_);
+}
+
+void IiBar::ApplySettings(const LoomSettings& s, bool animate) {
+    use_wallpaper_ = s.wallpaper_color;
+    accent_ = s.accent;
+    variant_ = s.variant;
+    contrast_ = s.ContrastLevel();
+    const uint32_t seed = use_wallpaper_ ? wallpaper_seed_ : accent_;
+    if (animate) {
+        SetTheme(seed, s.dark);
+    } else {
+        seed_ = seed;
+        dark_ = s.dark;
+        colors_ = colors_from_ = colors_to_ = iis::DeriveColors(GenerateColorScheme(seed_, dark_, variant_, contrast_));
+        theme_t_.Snap(1.0f);
+        if (on_theme) on_theme(colors_);
+        if (corner_left_) corner_left_->SetColor(colors_.layer0);
+        if (corner_right_) corner_right_->SetColor(colors_.layer0);
+    }
+
+    if (clock_24h_ != s.clock_24h) {
+        clock_24h_ = s.clock_24h;
+        SYSTEMTIME st{};
+        GetLocalTime(&st);
+        time_text_ = FormatTime(st, clock_24h_);
+    }
+    show_util_ = s.utility_buttons;
+    if (show_corners_ != s.screen_corners) {
+        show_corners_ = s.screen_corners;
+        if (corner_left_ && corner_right_) {
+            if (show_corners_ && !hidden_for_fullscreen_) {
+                corner_left_->Show();
+                corner_right_->Show();
+            } else {
+                corner_left_->Hide();
+                corner_right_->Hide();
+            }
+        }
+    }
     RequestFrame();
 }
 
@@ -205,8 +252,10 @@ void IiBar::SetFullscreenHidden(bool hidden) {
         corner_right_->Hide();
     } else {
         Show();
-        corner_left_->Show();
-        corner_right_->Show();
+        if (show_corners_) {
+            corner_left_->Show();
+            corner_right_->Show();
+        }
     }
 }
 
@@ -266,7 +315,9 @@ bool IiBar::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
             return false;
 
         case kWmWallpaperSeed:
-            if (static_cast<uint32_t>(wp) != seed_) SetTheme(static_cast<uint32_t>(wp), dark_);
+            wallpaper_seed_ = static_cast<uint32_t>(wp);
+            if (use_wallpaper_ && wallpaper_seed_ != seed_) SetTheme(wallpaper_seed_, dark_);
+            if (on_wallpaper_seed) on_wallpaper_seed(wallpaper_seed_);
             result = 0;
             return true;
 
@@ -327,7 +378,7 @@ void IiBar::OnTimer(UINT_PTR id) {
     if (id == kClockTimer) {
         SYSTEMTIME st{};
         GetLocalTime(&st);
-        time_text_ = FormatTime(st);
+        time_text_ = FormatTime(st, clock_24h_);
         date_text_ = FormatDate(st);
         ArmClockTimer();
         RequestFrame();
@@ -408,7 +459,7 @@ IiBar::Layout IiBar::ComputeLayout(float width, float height) const {
         l.battery = D2D1::RectF(right - bw, gt, right, gb);
         right = l.battery.left - 4.0f;
     }
-    if (l.form == 0) {
+    if (l.form == 0 && show_util_) {
         right -= 4.0f;  // UtilButtons' outer spacing
         for (int i = 1; i >= 0; --i) {
             const float cy = height * 0.5f;
@@ -435,7 +486,7 @@ IiBar::Target IiBar::HitTest(float x, float y, int* slot) const {
         return Target::Workspaces;
     }
     for (size_t i = 0; i < l.util.size(); ++i) {
-        if (l.form == 0 && Contains(Inset(l.util[i], -2, -4), x, y)) return i == 0 ? Target::UtilSnip : Target::UtilTheme;
+        if (l.form == 0 && show_util_ && Contains(Inset(l.util[i], -2, -4), x, y)) return i == 0 ? Target::UtilSnip : Target::UtilTheme;
     }
     if (x >= l.right_group.left && x < l.right_group.right) return Target::Clock;
     if (x >= l.left_group.left && x < l.left_group.right) return Target::Media;
@@ -512,7 +563,7 @@ void IiBar::OnPointerUp(PointerButton button, float x, float y) {
             sys::LaunchShell(L"ms-screenclip:");
             break;
         case Target::UtilTheme:
-            SetTheme(seed_, !dark_);
+            ToggleDark();
             break;
         case Target::Clock:
             if (button == PointerButton::Left && on_right_sidebar) on_right_sidebar();
@@ -531,6 +582,7 @@ void IiBar::OnPointerUp(PointerButton button, float x, float y) {
 void IiBar::OnWheel(float delta, float x, float y) {
     switch (HitTest(x, y, nullptr)) {
         case Target::RightSide:
+            if (on_volume_wheel) on_volume_wheel();
             services_.audio.StepVolume(delta * 0.02f);
             break;
         case Target::LeftSide:
@@ -714,7 +766,7 @@ void IiBar::DrawClockGroup(Painter& p, const Layout& l) {
         p.Text(date_text_, D2D1::RectF(x, 0, std::min(c.right, x + dw + 1.0f), l.height), colors_.on_layer1, small_font);
     }
 
-    if (l.form == 0) {
+    if (l.form == 0 && show_util_) {
         const wchar_t* icons[2] = {L"screenshot_region", dark_ ? L"light_mode" : L"dark_mode"};
         const float fills[2] = {1.0f, 0.0f};
         for (size_t i = 0; i < 2; ++i) {

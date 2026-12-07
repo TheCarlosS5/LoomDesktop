@@ -30,6 +30,10 @@ public:
     void Dismiss();
     void SetColors(const m3e::ii::Colors& colors);
     [[nodiscard]] bool HotkeyRegistered() const noexcept { return hotkey_; }
+    /// Settings: register or release Alt+Space.
+    void SetHotkeyEnabled(bool enabled);
+    /// "/personalize": Loom's settings panel.
+    std::function<void()> on_settings;
 
     /// "/todo" and other actions that belong to another panel.
     std::function<void()> on_right_sidebar;

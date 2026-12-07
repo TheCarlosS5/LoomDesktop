@@ -8,6 +8,41 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · Configuración de Loom y pulido de los paneles
+
+**Pedido:** seguir puliendo lo hecho (paneles laterales) y un panel de Configuración solo para el
+entorno (personalización).
+
+**Hecho:**
+- **Configuración de Loom** (`apps/shell/src/settings_window.*`, `settings.*`): ventana al estilo de
+  la app de ajustes de ii, con riel de navegación (Estilo, Barra, Dock, Sistema, Acerca de),
+  interruptores M3 animados, botones de selección y muestras de color. Los controles se reparten en
+  filas según el ancho y la página se desplaza, así que no se superponen. Todo se aplica en vivo y se
+  guarda en `settings.json`. Se arrastra por la cabecera (`WM_NCHITTEST` → `HTCAPTION`).
+- **Tema configurable:** color del fondo o fijo, nueve esquemas de Material (se añadieron al motor
+  Contenido, Fidelidad, Macedonia, Monocromo y Arcoíris) y nivel de contraste. El modo oscuro, el
+  dock fijado y el color se recuerdan entre sesiones (antes el modo oscuro se perdía al reiniciar).
+- **Barra:** reloj de 12/24 h, esquinas y botones de utilidad opcionales.
+- **Dock:** se puede ocultar, mostrar iconos a color y recordar si está fijado.
+- **Buscador:** Alt+Espacio activable desde ajustes; acción `/personalizar`.
+- **OSD de ii** (`apps/shell/src/osd.*`): píldora bajo la barra de 180 px durante 1 s al cambiar
+  volumen o brillo con la rueda. Solo responde a cambios que pide Loom, para no duplicar el indicador
+  de Windows de las teclas de volumen.
+- **Barra derecha:** el engranaje abre la Configuración de Loom (clic derecho: la de Windows), el
+  mezclador muestra el icono de cada app, y los controles desplazados fuera del panel ya no reciben
+  clics.
+- **Fallo corregido:** `Alt+F4` sobre una barra lateral o el buscador destruía la ventana y el panel ya
+  no volvía a abrirse hasta reiniciar Loom. Ahora `Alt+F4` solo cierra el panel.
+
+**Comprobado:** todas las páginas se dibujan sin solaparse; cambiar a azul fijo + Expresivo recolorea
+la barra y el panel al momento y queda en `settings.json`; el reloj pasa a «3:06 p. m.» y vuelve;
+`/personalizar` abre la ventana; tras `Alt+F4` la barra derecha se reabre; aparecen los OSD de
+volumen y brillo. Los valores de prueba se devolvieron a los originales (color del fondo, Tonal, audio
+silenciado). Consumo: 49,6 MB, 0,2–0,4 % de un núcleo (hubo un pico pasajero de ~1,2 % unos
+segundos después de cerrar paneles).
+
+---
+
 ## 2026-12-07 · Buscador con Alt+Espacio; el dock se aparta del Inicio
 
 **Pedido:** un menú propio con otro atajo (Alt+Espacio, como Spotlight en Mac) en lugar de quitarle la

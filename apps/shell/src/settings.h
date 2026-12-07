@@ -1,0 +1,39 @@
+#pragma once
+
+#include "loom/m3e/tokens/palette.h"
+
+#include <cstdint>
+
+namespace loom::shell {
+
+/// Loom's own personalization, saved to %LOCALAPPDATA%\LoomDesktop\settings.json.
+/// Every field has a default, so an old or partial file still loads.
+struct LoomSettings {
+    // Style
+    bool dark = true;
+    bool wallpaper_color = true;      // seed from the wallpaper; otherwise `accent`
+    uint32_t accent = 0xFF6750A4;
+    m3e::SchemeVariant variant = m3e::SchemeVariant::TonalSpot;
+    int contrast = 0;                 // 0 standard, 1 medium, 2 high
+
+    // Bar
+    bool clock_24h = true;
+    bool screen_corners = true;
+    bool utility_buttons = true;
+
+    // Dock
+    bool dock_enabled = true;
+    bool dock_monochrome = true;
+    bool dock_pinned = false;
+
+    // System
+    bool hide_taskbar = true;         // applies at the next start
+    bool launcher_hotkey = true;      // Alt+Space
+
+    [[nodiscard]] double ContrastLevel() const noexcept { return contrast == 2 ? 1.0 : contrast == 1 ? 0.5 : 0.0; }
+};
+
+LoomSettings LoadSettings();
+void SaveSettings(const LoomSettings& s);
+
+} // namespace loom::shell

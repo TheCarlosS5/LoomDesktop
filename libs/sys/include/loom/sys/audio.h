@@ -2,6 +2,7 @@
 
 #include "loom/core/event_bus.h"
 #include "loom/sys/service_thread.h"
+#include "loom/sys/window_tracker.h"
 
 #include <windows.h>
 
@@ -27,6 +28,8 @@ struct MixerApp {
     float volume = 1.0f;
     bool muted = false;
     bool system = false;  // "System sounds"
+    std::wstring exe;     // for the icon cache of the UI
+    std::shared_ptr<const IconPixels> icon;
 };
 struct MixerState {
     std::vector<MixerApp> apps;

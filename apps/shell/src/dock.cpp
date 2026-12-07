@@ -425,15 +425,47 @@ void Dock::SetForeground(const sys::ActiveWindowInfo& info) {
 
 void Dock::SetFullscreenHidden(bool hidden) {
     fullscreen_hidden_ = hidden;
-    if (hidden) {
+    ApplySuppression();
+}
+
+void Dock::ApplySuppression() {
+    if (fullscreen_hidden_ || !enabled_) {
         if (preview_) preview_->Dismiss();
         reveal_.Snap(0.0f);
         Hide();
         if (edge_) edge_->Hide();
+        if (!enabled_ && pinned_) appbar_.Unregister();  // give the reserved space back
     } else {
         if (edge_) edge_->Show();
+        if (pinned_) {
+            appbar_.Register(Hwnd());
+            Reposition();
+        }
         UpdateReveal();
     }
+}
+
+void Dock::SetEnabled(bool enabled) {
+    if (enabled == enabled_) return;
+    enabled_ = enabled;
+    ApplySuppression();
+}
+
+void Dock::SetMonochrome(bool monochrome) {
+    if (monochrome == monochrome_) return;
+    monochrome_ = monochrome;
+    icons_.clear();
+    if (IsVisible()) RequestFrame();
+}
+
+void Dock::SetPinned(bool pinned) {
+    if (pinned == pinned_) return;
+    pinned_ = pinned;
+    pin_on_.SetTarget(pinned_ ? 1.0f : 0.0f);
+    if (pinned_ && enabled_) appbar_.Register(Hwnd());
+    else appbar_.Unregister();
+    Reposition();
+    UpdateReveal();
 }
 
 void Dock::OnPreviewHover(bool hovered) {
@@ -508,7 +540,7 @@ void Dock::Reposition() {
 // ------------------------------------------------------------------------------ reveal
 
 void Dock::UpdateReveal() {
-    if (fullscreen_hidden_ || shell_overlay_) return;
+    if (fullscreen_hidden_ || shell_overlay_ || !enabled_) return;
     const bool want = pinned_ || hovered_ || preview_hovered_ || edge_hovered_ || desktop_focused_ ||
                       (preview_ && preview_->IsOpen());
     if (want) {
@@ -712,12 +744,8 @@ void Dock::OnPointerUp(PointerButton button, float x, float y) {
 
     switch (hit) {
         case Hit::Pin:
-            pinned_ = !pinned_;
-            pin_on_.SetTarget(pinned_ ? 1.0f : 0.0f);
-            if (pinned_) appbar_.Register(Hwnd());
-            else appbar_.Unregister();
-            Reposition();
-            UpdateReveal();
+            SetPinned(!pinned_);
+            if (on_pinned) on_pinned(pinned_);
             break;
         case Hit::App:
             if (button == PointerButton::Left) ClickApp(index);
@@ -804,13 +832,15 @@ ID2D1Bitmap1* Dock::IconBitmap(ID2D1DeviceContext5* ctx, const sys::AppEntry& ap
     Icon& icon = icons_[app.id];
     const uint64_t gen = GpuContext::Get().Generation();
     if (icon.source != app.icon || icon.generation != gen || !icon.mono) {
+        // `mono` holds the bitmap in use: ii's desaturated icon, or the original colors.
         icon = Icon{};
         icon.source = app.icon;
         icon.generation = gen;
         const auto props = D2D1::BitmapProperties1(
             D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
         const D2D1_SIZE_U size = D2D1::SizeU(static_cast<UINT32>(app.icon->width), static_cast<UINT32>(app.icon->height));
-        ctx->CreateBitmap(size, app.icon->mono.data(), size.width * 4, props, &icon.mono);
+        const auto& pixels = monochrome_ ? app.icon->mono : app.icon->color;
+        ctx->CreateBitmap(size, pixels.data(), size.width * 4, props, &icon.mono);
     }
     return icon.mono.Get();
 }

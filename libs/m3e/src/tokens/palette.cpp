@@ -2,7 +2,12 @@
 
 #include "cpp/cam/hct.h"
 #include "cpp/dynamiccolor/material_dynamic_colors.h"
+#include "cpp/scheme/scheme_content.h"
 #include "cpp/scheme/scheme_expressive.h"
+#include "cpp/scheme/scheme_fidelity.h"
+#include "cpp/scheme/scheme_fruit_salad.h"
+#include "cpp/scheme/scheme_monochrome.h"
+#include "cpp/scheme/scheme_rainbow.h"
 #include "cpp/scheme/scheme_neutral.h"
 #include "cpp/scheme/scheme_tonal_spot.h"
 #include "cpp/scheme/scheme_vibrant.h"
@@ -87,7 +92,23 @@ ColorScheme GenerateColorScheme(
         case SchemeVariant::Neutral:
             ds = std::make_unique<SchemeNeutral>(source_hct, is_dark, contrast_level);
             break;
+        case SchemeVariant::Content:
+            ds = std::make_unique<SchemeContent>(source_hct, is_dark, contrast_level);
+            break;
+        case SchemeVariant::Fidelity:
+            ds = std::make_unique<SchemeFidelity>(source_hct, is_dark, contrast_level);
+            break;
+        case SchemeVariant::FruitSalad:
+            ds = std::make_unique<SchemeFruitSalad>(source_hct, is_dark, contrast_level);
+            break;
+        case SchemeVariant::Monochrome:
+            ds = std::make_unique<SchemeMonochrome>(source_hct, is_dark, contrast_level);
+            break;
+        case SchemeVariant::Rainbow:
+            ds = std::make_unique<SchemeRainbow>(source_hct, is_dark, contrast_level);
+            break;
     }
+    if (!ds) ds = std::make_unique<SchemeTonalSpot>(source_hct, is_dark, contrast_level);
 
     return ExtractFromDynamicScheme(*ds, seed_argb, is_dark);
 }

@@ -2,6 +2,7 @@
 
 #include "loom/core/json.h"
 #include "loom/core/log.h"
+#include "loom/m3e/render/gpu.h"
 #include "loom/sys/secrets.h"
 #include "loom/sys/system_info.h"
 
@@ -186,12 +187,31 @@ void SidebarRight::Dismiss() {
     RequestFrame();
 }
 
+ID2D1Bitmap1* SidebarRight::MixerIcon(ID2D1DeviceContext5* ctx, const sys::MixerApp& app) {
+    if (!app.icon || app.icon->width <= 0) return nullptr;
+    MixerBitmap& slot = mixer_bitmaps_[app.exe];
+    const uint64_t gen = GpuContext::Get().Generation();
+    if (slot.source != app.icon || slot.generation != gen || !slot.bitmap) {
+        slot.source = app.icon;
+        slot.generation = gen;
+        slot.bitmap.Reset();
+        const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
+                                                   D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        const D2D1_SIZE_U size = D2D1::SizeU(static_cast<UINT32>(app.icon->width), static_cast<UINT32>(app.icon->height));
+        ctx->CreateBitmap(size, app.icon->color.data(), size.width * 4, props, &slot.bitmap);
+    }
+    return slot.bitmap.Get();
+}
+
 void SidebarRight::OnTimer(UINT_PTR id) {
     if (id == kMixerTimer && open_ && center_tab_ == 0) services_.audio.RefreshMixer(Hwnd());
 }
 
 void SidebarRight::OnSystemStateDirty() {
-    if (auto b = brightness_.state.Consume()) bright_ = *b;
+    if (auto b = brightness_.state.Consume()) {
+        bright_ = *b;
+        if (on_brightness && bright_.available) on_brightness(bright_.value);
+    }
     if (auto r = radios_.state.Consume()) radio_ = *r;
     if (auto m = services_.audio.mixer.Consume()) mixer_ = std::move(*m);
     if (IsVisible()) RequestFrame();
@@ -203,6 +223,7 @@ bool SidebarRight::OnTick(float dt) {
     if (!open_ && reveal_.value <= 0.001f && IsVisible()) {
         Hide();
         ReleaseGpuSurface();
+        mixer_bitmaps_.clear();
         return false;
     }
     return active;
@@ -210,6 +231,11 @@ bool SidebarRight::OnTick(float dt) {
 
 bool SidebarRight::OnMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {
     switch (msg) {
+        case WM_CLOSE:
+            // Alt+F4 on a panel closes the panel; destroying the window would lose it for good.
+            Dismiss();
+            result = 0;
+            return true;
         case WM_ACTIVATE:
             if (LOWORD(wp) == WA_INACTIVE && open_) Dismiss();
             return false;
@@ -304,6 +330,7 @@ void SidebarRight::RunPowerAction(int index) {
 // input
 
 const SidebarRight::Hot* SidebarRight::HitTest(float x, float y) const {
+    if (!Contains(panel_inner_, x, y)) return nullptr;
     for (auto it = hots_.rbegin(); it != hots_.rend(); ++it) {
         if (Contains(it->rect, x, y)) return &*it;
     }
@@ -364,7 +391,8 @@ void SidebarRight::OnPointerUp(PointerButton button, float x, float y) {
     switch (hot->id) {
         case HotId::Settings:
             Dismiss();
-            sys::LaunchShell(L"ms-settings:");
+            if (right || !on_loom_settings) sys::LaunchShell(L"ms-settings:");
+            else on_loom_settings();
             break;
         case HotId::Lock:
             Dismiss();
@@ -526,6 +554,7 @@ void SidebarRight::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
 
     // ---- Layout pass: measured heights, bottom group gives way first, then the column scrolls.
     const D2D1_RECT_F inner = Inset(panel, kPad, kPad);
+    panel_inner_ = Inset(panel, 2.0f, 2.0f);
     const float avail = inner.bottom - inner.top;
     const float power_h = kPowerRowH * power_open_.value;
     const float sliders_h = SlidersHeight();
@@ -740,7 +769,15 @@ void SidebarRight::DrawCenter(Painter& p, D2D1_RECT_F r) {
         for (size_t i = 0; i < mixer_.apps.size(); ++i, y += kMixerRowH) {
             if (y + kMixerRowH < body.top || y > body.bottom) continue;
             const sys::MixerApp& app = mixer_.apps[i];
-            const D2D1_RECT_F row = D2D1::RectF(body.left, y, body.right, y + kMixerRowH);
+            D2D1_RECT_F row = D2D1::RectF(body.left, y, body.right, y + kMixerRowH);
+            // ii's mixer: the app's icon on the left, name and slider beside it.
+            const float icy = Center(row);
+            if (ID2D1Bitmap1* bmp = MixerIcon(p.Ctx(), app)) {
+                p.DrawBitmap(bmp, D2D1::RectF(row.left + 4.0f, icy - 16.0f, row.left + 36.0f, icy + 16.0f), app.muted ? 0.5f : 1.0f);
+            } else {
+                p.Icon(app.system ? L"notifications" : L"music_note", row.left + 20.0f, icy, 26.0f, colors_.subtext);
+            }
+            row.left += 42.0f;
             p.Text(app.name, D2D1::RectF(row.left + 6.0f, row.top + 2.0f, row.right - 6.0f, row.top + 22.0f), colors_.on_layer1,
                    Font(iis::font_size::kSmaller, 500.0f));
             const D2D1_RECT_F mute = D2D1::RectF(row.left + 2.0f, row.top + 24.0f, row.left + 30.0f, row.bottom - 4.0f);

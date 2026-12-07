@@ -158,6 +158,11 @@ bool SidebarLeft::OnTick(float dt) {
 
 bool SidebarLeft::OnMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {
     switch (msg) {
+        case WM_CLOSE:
+            // Alt+F4 on a panel closes the panel; destroying the window would lose it for good.
+            Dismiss();
+            result = 0;
+            return true;
         case WM_ACTIVATE:
             // Focus went elsewhere (a click outside, Alt+Tab): close like ii's focus grab.
             if (LOWORD(wp) == WA_INACTIVE && open_) Dismiss();

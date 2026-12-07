@@ -1,0 +1,68 @@
+#include "settings.h"
+
+#include "loom/core/json.h"
+#include "loom/sys/secrets.h"
+
+#include <algorithm>
+#include <string>
+
+namespace loom::shell {
+
+using loom::core::Json;
+
+namespace {
+
+const wchar_t* kFile = L"settings.json";
+
+void ReadBool(const Json& j, const char* key, bool& out) {
+    const Json& v = j[key];
+    if (!v.IsNull()) out = v.boolean();
+}
+
+std::string Bool(bool v) { return v ? "true" : "false"; }
+
+} // namespace
+
+LoomSettings LoadSettings() {
+    LoomSettings s;
+    const Json j = Json::Parse(core::ToUtf8(sys::ReadTextFile(sys::LoomDataPath(kFile))));
+    if (!j.IsObject()) return s;
+    ReadBool(j, "dark", s.dark);
+    ReadBool(j, "wallpaperColor", s.wallpaper_color);
+    if (!j["accent"].IsNull()) s.accent = 0xFF000000u | (static_cast<uint32_t>(j["accent"].num()) & 0xFFFFFFu);
+    if (!j["variant"].IsNull()) {
+        const int v = static_cast<int>(j["variant"].num());
+        if (v >= 0 && v <= static_cast<int>(m3e::SchemeVariant::Rainbow)) s.variant = static_cast<m3e::SchemeVariant>(v);
+    }
+    if (!j["contrast"].IsNull()) s.contrast = std::clamp(static_cast<int>(j["contrast"].num()), 0, 2);
+    ReadBool(j, "clock24h", s.clock_24h);
+    ReadBool(j, "screenCorners", s.screen_corners);
+    ReadBool(j, "utilityButtons", s.utility_buttons);
+    ReadBool(j, "dockEnabled", s.dock_enabled);
+    ReadBool(j, "dockMonochrome", s.dock_monochrome);
+    ReadBool(j, "dockPinned", s.dock_pinned);
+    ReadBool(j, "hideTaskbar", s.hide_taskbar);
+    ReadBool(j, "launcherHotkey", s.launcher_hotkey);
+    return s;
+}
+
+void SaveSettings(const LoomSettings& s) {
+    std::string out = "{\n";
+    out += "  \"dark\": " + Bool(s.dark) + ",\n";
+    out += "  \"wallpaperColor\": " + Bool(s.wallpaper_color) + ",\n";
+    out += "  \"accent\": " + std::to_string(s.accent & 0xFFFFFFu) + ",\n";
+    out += "  \"variant\": " + std::to_string(static_cast<int>(s.variant)) + ",\n";
+    out += "  \"contrast\": " + std::to_string(s.contrast) + ",\n";
+    out += "  \"clock24h\": " + Bool(s.clock_24h) + ",\n";
+    out += "  \"screenCorners\": " + Bool(s.screen_corners) + ",\n";
+    out += "  \"utilityButtons\": " + Bool(s.utility_buttons) + ",\n";
+    out += "  \"dockEnabled\": " + Bool(s.dock_enabled) + ",\n";
+    out += "  \"dockMonochrome\": " + Bool(s.dock_monochrome) + ",\n";
+    out += "  \"dockPinned\": " + Bool(s.dock_pinned) + ",\n";
+    out += "  \"hideTaskbar\": " + Bool(s.hide_taskbar) + ",\n";
+    out += "  \"launcherHotkey\": " + Bool(s.launcher_hotkey) + "\n";
+    out += "}\n";
+    sys::WriteTextFile(sys::LoomDataPath(kFile), core::FromUtf8(out));
+}
+
+} // namespace loom::shell

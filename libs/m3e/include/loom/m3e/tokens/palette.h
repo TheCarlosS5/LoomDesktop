@@ -10,6 +10,11 @@ enum class SchemeVariant {
     TonalSpot,
     Vibrant,
     Neutral,
+    Content,
+    Fidelity,
+    FruitSalad,
+    Monochrome,
+    Rainbow,
 };
 
 struct ColorScheme {

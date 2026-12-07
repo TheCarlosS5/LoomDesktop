@@ -93,6 +93,7 @@ constexpr ActionDef kActions[] = {
     {L"dark", L"oscuro", L"dark_mode", L"Switch to dark mode", L"Cambiar a modo oscuro"},
     {L"light", L"claro", L"light_mode", L"Switch to light mode", L"Cambiar a modo claro"},
     {L"wallpaper", L"fondo", L"wallpaper", L"Change wallpaper", L"Cambiar fondo de pantalla"},
+    {L"personalize", L"personalizar", L"palette", L"Loom settings (personalization)", L"Configuración de Loom (personalización)"},
     {L"settings", L"ajustes", L"settings", L"Open Windows Settings", L"Abrir Configuración de Windows"},
     {L"todo", L"tareas", L"done_outline", L"Open calendar and to-do", L"Abrir calendario y tareas"},
     {L"lock", L"bloquear", L"lock", L"Lock the PC", L"Bloquear el equipo"},
@@ -121,11 +122,22 @@ bool Launcher::Init(const iis::Colors& colors) {
 
     catalog_.Start([hwnd = Hwnd()](std::function<void()> task) { DCompWindow::PostUiTask(hwnd, std::move(task)); });
 
+    SetHotkeyEnabled(true);
+    return true;
+}
+
+void Launcher::SetHotkeyEnabled(bool enabled) {
+    if (enabled == hotkey_) return;
+    if (!enabled) {
+        UnregisterHotKey(Hwnd(), kHotkeyId);
+        hotkey_ = false;
+        loom::core::LogInfo(L"Launcher hotkey released");
+        return;
+    }
     // Alt+Space (Spotlight-like); the Win key stays with Start.
     hotkey_ = RegisterHotKey(Hwnd(), kHotkeyId, MOD_ALT | MOD_NOREPEAT, VK_SPACE) != FALSE;
     if (hotkey_) loom::core::LogInfo(L"Launcher hotkey: Alt+Space");
     else loom::core::LogWarn(L"Alt+Space is taken by another app (PowerToys Run?); the launcher opens from the dock");
-    return true;
 }
 
 void Launcher::SetColors(const iis::Colors& colors) {
@@ -196,6 +208,11 @@ bool Launcher::OnTick(float dt) {
 
 bool Launcher::OnMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {
     switch (msg) {
+        case WM_CLOSE:
+            // Alt+F4 on a panel closes the panel; destroying the window would lose it for good.
+            Dismiss();
+            result = 0;
+            return true;
         case WM_HOTKEY:
             if (wp == kHotkeyId) Toggle();
             return true;
@@ -391,6 +408,7 @@ void Launcher::Activate(size_t index) {
             else if (r.target == L"light" && bar_.IsDark()) bar_.ToggleDark();
             else if (r.target == L"wallpaper") sys::LaunchShell(L"ms-settings:personalization-background");
             else if (r.target == L"settings") sys::LaunchShell(L"ms-settings:");
+            else if (r.target == L"personalize" && on_settings) on_settings();
             else if (r.target == L"todo" && on_right_sidebar) on_right_sidebar();
             else if (r.target == L"lock") LockWorkStation();
             break;

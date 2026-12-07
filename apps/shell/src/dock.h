@@ -101,6 +101,12 @@ public:
     void SetFullscreenHidden(bool hidden);
     /// The "apps" button (ii opens its overview/launcher); Start when unset.
     std::function<void()> on_apps;
+    /// Settings: show the dock at all, ii's monochrome icons, pinned state.
+    void SetEnabled(bool enabled);
+    void SetMonochrome(bool monochrome);
+    void SetPinned(bool pinned);
+    /// The user toggled the pin button (saved with the settings).
+    std::function<void(bool pinned)> on_pinned;
 
     // From the preview and edge trigger windows.
     void OnPreviewHover(bool hovered);
@@ -169,7 +175,10 @@ private:
     bool edge_hovered_ = false;
     bool desktop_focused_ = false;
     bool fullscreen_hidden_ = false;
-    bool shell_overlay_ = false;  // Windows' Start/search is open: step aside, even when pinned
+    bool shell_overlay_ = false;
+    bool enabled_ = true;
+    bool monochrome_ = true;
+    void ApplySuppression();  // Windows' Start/search is open: step aside, even when pinned
     HWND foreground_ = nullptr;
 
     Hit hover_hit_ = Hit::None;

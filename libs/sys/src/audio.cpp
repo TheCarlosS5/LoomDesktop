@@ -9,6 +9,7 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <map>
 #include <atomic>
 
 namespace loom::sys {
@@ -72,6 +73,7 @@ struct AudioService::Impl {
     ServiceThread* thread = nullptr;
     HWND notify = nullptr;
     HWND mixer_notify = nullptr;
+    std::map<std::wstring, std::shared_ptr<const IconPixels>> mixer_icons;  // service thread only
     AudioService* owner = nullptr;
     ComPtr<IMMDeviceEnumerator> enumerator;
     ComPtr<IAudioEndpointVolume> output;
@@ -235,6 +237,12 @@ void AudioService::RefreshMixer(HWND notify) {
                 app.name = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH ? L"Sonidos del sistema" : L"System sounds";
             } else {
                 const std::wstring path = ImagePathOf(pid);
+                app.exe = path;
+                if (!path.empty()) {
+                    auto [it, fresh] = impl->mixer_icons.try_emplace(path);
+                    if (fresh) it->second = ShellItemIcon(path, 40);
+                    app.icon = it->second;
+                }
                 app.name = FileDescriptionOf(path);
                 if (app.name.empty()) {
                     const size_t slash = path.find_last_of(L'\\');

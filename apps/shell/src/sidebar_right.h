@@ -12,6 +12,7 @@
 #include "loom/sys/network.h"
 #include "loom/sys/radios.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -38,6 +39,10 @@ public:
     void SetNetwork(const sys::NetworkState& network);
     /// ii: scrolling over the bar's left side changes brightness.
     void StepBrightness(float delta) { brightness_.Step(delta); }
+    /// The gear button (ii opens its own settings app): Loom's settings panel.
+    std::function<void()> on_loom_settings;
+    /// Each brightness reading (for the OSD).
+    std::function<void(float)> on_brightness;
 
 protected:
     bool OnTick(float dt) override;
@@ -70,6 +75,7 @@ private:
     enum class SliderKind { Brightness = 0, Volume = 1, Mic = 2 };
 
     void Reposition();
+    ID2D1Bitmap1* MixerIcon(ID2D1DeviceContext5* ctx, const sys::MixerApp& app);
     void LoadTodos();
     void SaveTodos() const;
     void AddTodo();
@@ -104,6 +110,12 @@ private:
     sys::BrightnessState bright_{};
     sys::RadioState radio_{};
     sys::MixerState mixer_{};
+    struct MixerBitmap {
+        std::shared_ptr<const sys::IconPixels> source;
+        Microsoft::WRL::ComPtr<ID2D1Bitmap1> bitmap;
+        uint64_t generation = 0;
+    };
+    std::map<std::wstring, MixerBitmap> mixer_bitmaps_;
     bool keep_awake_ = false;
 
     bool open_ = false;
@@ -117,6 +129,7 @@ private:
     float column_overflow_ = 0.0f;
     float list_overflow_ = 0.0f;
     D2D1_RECT_F list_rect_{};
+    D2D1_RECT_F panel_inner_{};  // hits outside it (scrolled-away rows) are ignored
 
     int center_tab_ = 0;   // 0 mixer, 1 notifications
     int bottom_tab_ = 0;   // 0 calendar, 1 to-do

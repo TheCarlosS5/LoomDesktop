@@ -14,7 +14,7 @@ Esta guía describe lo que hay **hoy**. El historial de cambios, con el porqué 
 | Arrancar | `build\clang-release\loom-shell.exe` (o `loom-host.exe`, que lo supervisa y lo reinicia si se cae) |
 | Salir | `Ctrl+Alt+Shift+Q` |
 | Matar Loom de emergencia (con `loom-host`) | `Ctrl+Alt+Shift+R` |
-| Mantener la barra de tareas de Windows | arrancar con `--keep-taskbar` |
+| Mantener la barra de tareas de Windows | desactivar «Ocultar la barra de tareas de Windows» en Configuración de Loom → Sistema, o arrancar con `--keep-taskbar` |
 | Recuperar la barra de tareas si alguna vez no vuelve | `loom-shell --restore-taskbar` |
 
 Mientras Loom corre, **la barra de tareas de Windows se oculta** y el dock la reemplaza. Al salir (o si
@@ -27,9 +27,9 @@ sistema no se ven mientras tanto (Loom aún no tiene bandeja propia).
 | --- | --- |
 | `Alt+Espacio` | Abre/cierra el buscador (lanzador de apps, calculadora, comandos) |
 | `Win` | El Inicio de Windows, sin cambios (el dock se aparta mientras está abierto) |
-| `Escape` | Cierra el panel abierto (buscador, barras laterales) |
+| `Escape` o `Alt+F4` | Cierra el panel abierto (buscador, barras laterales, configuración) |
 | `Ctrl+O` | Barra izquierda: ensanchar / estrechar |
-| `Ctrl+RePág` / `Ctrl+AvPág` | Barra izquierda: cambiar de pestaña |
+| `Ctrl+RePág` / `Ctrl+AvPág` | Barra izquierda y Configuración: cambiar de pestaña o página |
 | `Ctrl+Alt+Shift+Q` | Salir de Loom |
 
 > `Alt+Espacio` sustituye, mientras Loom corre, al menú de sistema de la ventana (Restaurar, Mover,
@@ -47,7 +47,11 @@ sistema no se ven mientras tanto (Loom aún no tiene bandeja propia).
 | Reloj | Barra lateral derecha | |
 | Lado derecho (sonido, Wi-Fi, batería) | Barra lateral derecha | Rueda: volumen |
 
-El color de todo Loom sale del fondo de pantalla y cambia con animación cuando cambias el fondo.
+Al cambiar el volumen o el brillo con la rueda aparece bajo la barra el indicador de ii (OSD) durante
+un segundo. Con las teclas de volumen del teclado aparece el de Windows, como siempre.
+
+El color de todo Loom sale del fondo de pantalla (o de un color fijo) y cambia con animación; se elige
+en [Configuración de Loom](#configuración-de-loom).
 
 ## Dock
 
@@ -85,8 +89,9 @@ mismos que ii) busca solo en una cosa:
 - **Calculadora:** `+ - * / % ^`, paréntesis, `2(3+4)`, `2pi`, `50%`, `sqrt`, `sin`, `cos`, `tan`,
   `log`, `ln`, `exp`, `abs`, `round`... Acepta `x`/`×`/`÷` y coma decimal (`1,5*2`). `Enter` copia el
   resultado.
-- **Acciones:** `/dark` (`/oscuro`), `/light` (`/claro`), `/wallpaper` (`/fondo`), `/settings`
-  (`/ajustes`), `/todo` (`/tareas`, abre la lista de tareas), `/lock` (`/bloquear`).
+- **Acciones:** `/dark` (`/oscuro`), `/light` (`/claro`), `/wallpaper` (`/fondo`), `/personalize`
+  (`/personalizar`, abre la Configuración de Loom), `/settings` (`/ajustes`, la de Windows), `/todo`
+  (`/tareas`, abre la lista de tareas), `/lock` (`/bloquear`).
 
 ## Barra lateral izquierda (IA y anime)
 
@@ -112,20 +117,34 @@ imágenes clasificadas como aptas (*safe/general*).
 Se abre con clic en el reloj o en el lado derecho de la barra. Sustituye a los paneles de Wi-Fi y
 sonido de Windows, que con la barra de tareas oculta se quedaban abiertos sin poder cerrarse.
 
-- **Arriba:** tiempo encendido; Configuración, Bloquear y Energía (Suspender, Reiniciar, Apagar,
-  Salir de la sesión).
+- **Arriba:** tiempo encendido; Configuración (clic: la de Loom; clic derecho: la de Windows),
+  Bloquear y Energía (Suspender, Reiniciar, Apagar, Salir de la sesión).
 - **Deslizadores:** brillo (pantalla del portátil por WMI, monitores externos por DDC/CI), volumen y
   micrófono. Arrastrar o usar la rueda.
 - **Interruptores:** Wi-Fi (muestra la red), Bluetooth, silencio, micrófono, mantener despierto
   (impide que la pantalla se apague mientras Loom corre) y modo oscuro. Clic derecho en Wi-Fi o
   Bluetooth abre su página de Configuración.
-- **Centro:** mezclador de volumen por app (silencio y volumen de cada una) y Notificaciones
+- **Centro:** mezclador de volumen por app, con el icono de cada una (silencio y volumen) y Notificaciones
   (todavía vacía: leer las notificaciones de Windows requiere que Loom esté instalado como paquete).
 - **Abajo:** calendario (flechas para cambiar de mes, clic en el título para volver a hoy) y lista
   de tareas (escribe y `Enter`; casilla para completar; papelera para borrar).
 
 Si la pantalla es baja, el calendario se pliega a una fila («fecha • N tareas»); si lo despliegas
 igualmente, la columna se desplaza con la rueda. Nada se superpone.
+
+## Configuración de Loom
+
+Solo personaliza Loom; lo de Windows sigue en la Configuración de Windows. Se abre con el engranaje de
+la barra derecha o con `/personalizar` en el buscador. Cada cambio se aplica al momento y se guarda.
+La ventana se mueve arrastrando su cabecera.
+
+| Página | Opciones |
+| --- | --- |
+| Estilo | Modo oscuro/claro; color del fondo de pantalla o uno de 12 colores fijos; esquema de colores de Material (Expresivo, Tonal, Vibrante, Neutro, Contenido, Fidelidad, Macedonia, Monocromo, Arcoíris); contraste (estándar, medio, alto); vista previa de la paleta |
+| Barra | Reloj de 24 h o de 12 h; esquinas de pantalla redondeadas; botones de utilidad junto al reloj |
+| Dock | Mostrar el dock; iconos monocromos (como ii) o a color; dock fijado |
+| Sistema | Ocultar la barra de tareas de Windows (se aplica al volver a iniciar Loom); abrir el buscador con Alt+Espacio; accesos a la Configuración de Windows, al fondo, a los colores y a la carpeta de datos |
+| Acerca de | Versión, créditos y enlaces a esta guía y a la bitácora |
 
 ## Archivos de Loom
 
@@ -134,6 +153,7 @@ Todo vive en `%LOCALAPPDATA%\LoomDesktop\`:
 | Archivo | Contenido |
 | --- | --- |
 | `logs\` | Registro de cada sesión (útil si algo falla) |
+| `settings.json` | Configuración de Loom (tema, barra, dock, sistema) |
 | `dock-pins.tsv` | Apps fijadas en el dock |
 | `taskbar-restore` | Estado original de la barra de tareas (existe solo mientras está oculta) |
 | `secrets\*.bin` | Clave de Gemini, cifrada con DPAPI |
