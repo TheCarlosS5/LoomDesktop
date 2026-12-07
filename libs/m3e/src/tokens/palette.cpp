@@ -15,7 +15,8 @@ namespace {
 using namespace material_color_utilities;
 
 ColorScheme ExtractFromDynamicScheme(const DynamicScheme& ds, uint32_t seed_argb, bool is_dark) {
-    auto get = [&ds](const DynamicColor& dc) -> ColorRgba {
+    // DynamicColor::GetArgb() is non-const in material-color-utilities, so take a mutable copy.
+    auto get = [&ds](DynamicColor dc) -> ColorRgba {
         return ColorRgba::FromArgb(static_cast<uint32_t>(dc.GetArgb(ds)));
     };
 

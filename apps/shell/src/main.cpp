@@ -10,6 +10,7 @@
 
 #include <windows.h>
 #include <objbase.h>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>

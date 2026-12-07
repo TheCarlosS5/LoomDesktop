@@ -62,6 +62,22 @@ bool DCompWindow::Create(const wchar_t* title, int x, int y, int width, int heig
 }
 
 bool DCompWindow::InitDeviceResources() {
+    // Drop every device-bound object first so device-lost recovery can rebuild cleanly.
+    // An HWND accepts only one live IDCompositionTarget: the old one must be released
+    // before CreateTargetForHwnd, or it fails with DCOMPOSITION_ERROR_WINDOW_ALREADY_COMPOSED.
+    if (d2d_ctx_) d2d_ctx_->SetTarget(nullptr);
+    target_bitmap_.Reset();
+    swap_chain_.Reset();
+    dcomp_visual_.Reset();
+    dcomp_target_.Reset();
+    dcomp_device_.Reset();
+    d2d_ctx_.Reset();
+    d2d_device_.Reset();
+    d2d_factory_.Reset();
+    dxgi_factory_.Reset();
+    dxgi_device_.Reset();
+    d3d_device_.Reset();
+
     UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
 #ifdef _DEBUG
     flags |= D3D11_CREATE_DEVICE_DEBUG;
@@ -113,7 +129,7 @@ bool DCompWindow::InitDeviceResources() {
     D2D1_FACTORY_OPTIONS d2d_opts{};
     if (FAILED(D2D1CreateFactory(
             D2D1_FACTORY_TYPE_SINGLE_THREADED,
-            __uuidof(ID2D1Factory3),
+            __uuidof(ID2D1Factory6),
             &d2d_opts,
             &d2d_factory_))) {
         return false;

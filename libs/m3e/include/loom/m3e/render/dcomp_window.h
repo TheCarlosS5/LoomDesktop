@@ -83,8 +83,9 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Device> d3d_device_;
     Microsoft::WRL::ComPtr<IDXGIDevice> dxgi_device_;
     Microsoft::WRL::ComPtr<IDXGIFactory2> dxgi_factory_;
-    Microsoft::WRL::ComPtr<ID2D1Factory3> d2d_factory_;
-    Microsoft::WRL::ComPtr<ID2D1Device2> d2d_device_;
+    // ID2D1Factory6 -> ID2D1Device5 -> ID2D1DeviceContext5 (SVG + color fonts, Win10 1703+).
+    Microsoft::WRL::ComPtr<ID2D1Factory6> d2d_factory_;
+    Microsoft::WRL::ComPtr<ID2D1Device5> d2d_device_;
     Microsoft::WRL::ComPtr<ID2D1DeviceContext5> d2d_ctx_;
     Microsoft::WRL::ComPtr<IDWriteFactory5> dwrite_factory_;
 
