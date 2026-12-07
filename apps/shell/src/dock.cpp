@@ -387,7 +387,8 @@ bool Dock::Init(const ii::Colors& colors, bool taskbar_hidden) {
         }
     }
 
-    const int icon_px = std::clamp(static_cast<int>(std::lround(kIconSize * scale * 1.5f)), 48, 96);
+    // Exactly the on-screen size: drawn 1:1, no second resampling.
+    const int icon_px = std::clamp(static_cast<int>(std::lround(kIconSize * scale)), 16, 256);
     tracker_.Start(thread_, Hwnd(), pins_, icon_px);
     Reposition();
     UpdateReveal();

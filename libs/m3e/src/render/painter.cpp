@@ -173,13 +173,37 @@ void Painter::Icon(std::wstring_view name, float cx, float cy, float size, const
     ctx_->DrawTextLayout(D2D1::Point2F(box.left, box.top), layout.Get(), Brush(c));
 }
 
+namespace {
+
+/// Snap to device pixels. When the bitmap already has the destination's pixel size (icons
+/// decoded for this DPI) it is then copied 1:1 instead of being resampled at a half-pixel
+/// offset, which blurs or jags the edges.
+D2D1_RECT_F SnapBitmapRect(ID2D1DeviceContext5* ctx, ID2D1Bitmap* bitmap, D2D1_RECT_F dest) {
+    float dpi_x = 96.0f, dpi_y = 96.0f;
+    ctx->GetDpi(&dpi_x, &dpi_y);
+    const float sx = dpi_x / 96.0f, sy = dpi_y / 96.0f;
+    const D2D1_SIZE_U px = bitmap->GetPixelSize();
+    float w = std::round((dest.right - dest.left) * sx), h = std::round((dest.bottom - dest.top) * sy);
+    if (std::fabs(w - static_cast<float>(px.width)) <= 2.0f && std::fabs(h - static_cast<float>(px.height)) <= 2.0f) {
+        w = static_cast<float>(px.width);
+        h = static_cast<float>(px.height);
+    }
+    const float cx = (dest.left + dest.right) * 0.5f * sx, cy = (dest.top + dest.bottom) * 0.5f * sy;
+    const float left = std::round(cx - w * 0.5f), top = std::round(cy - h * 0.5f);
+    return D2D1::RectF(left / sx, top / sy, (left + w) / sx, (top + h) / sy);
+}
+
+} // namespace
+
 void Painter::DrawBitmap(ID2D1Bitmap* bitmap, D2D1_RECT_F dest, float opacity) {
     if (!bitmap || opacity <= 0.0f) return;
+    dest = SnapBitmapRect(ctx_, bitmap, dest);
     ctx_->DrawBitmap(bitmap, &dest, opacity, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, nullptr, nullptr);
 }
 
 void Painter::TintBitmap(ID2D1Bitmap* bitmap, D2D1_RECT_F dest, const ColorRgba& c) {
     if (!bitmap || c.a <= 0.0f) return;
+    dest = SnapBitmapRect(ctx_, bitmap, dest);
     const D2D1_SIZE_F size = bitmap->GetSize();
     const D2D1_RECT_F src = D2D1::RectF(0, 0, size.width, size.height);
     const auto previous = ctx_->GetAntialiasMode();

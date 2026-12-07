@@ -8,6 +8,32 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · Iconos con bordes dentados
+
+**Reporte:** los iconos de todas las apps (dock, buscador, mezclador) se veían «como sierras» en los
+bordes.
+
+**Investigación:** primero se sospechó de la transparencia (alfa premultiplicado o no). Medir los
+píxeles del borde antes y después del cambio lo descartó: la mezcla ya era correcta, y el halo rosa
+visible en la captura era el fondo de la fila seleccionada. La causa real era el tamaño pedido a
+Windows: Loom pedía iconos de 44, 66 o 40 px, que no son tamaños estándar de icono, y el shell los
+reescala con un filtro barato que deja escalones. Además el dock pedía 1,5× y el motor volvía a
+reducirlo al dibujar, y los iconos caían en posiciones de medio píxel.
+
+**Hecho:**
+- `ShellItemIcon`/`DecodeIcon` piden siempre el icono de 256 px y lo reducen con WIC en cúbico de
+  alta calidad, sobre píxeles premultiplicados (sin halos). Los iconos antiguos sin canal alfa se
+  reintentan como opacos en vez de quedar invisibles.
+- El dock pide el icono al tamaño exacto en pantalla (35 DIP × escala).
+- `Painter::DrawBitmap` y `TintBitmap` alinean el destino a la cuadrícula de píxeles; si el mapa de
+  bits ya tiene ese tamaño se copia 1:1 sin remuestrear.
+
+**Comprobado:** comparación ampliada antes/después en el buscador y el dock: contornos suaves en
+círculos y esquinas redondeadas. Consumo: 51,6 MB, 0,6 % de un núcleo en la medición (la variación
+entre mediciones es de unas décimas).
+
+---
+
 ## 2026-12-07 · Configuración de Loom y pulido de los paneles
 
 **Pedido:** seguir puliendo lo hecho (paneles laterales) y un panel de Configuración solo para el

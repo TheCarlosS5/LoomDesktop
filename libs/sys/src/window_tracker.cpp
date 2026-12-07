@@ -8,6 +8,7 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <cwctype>
 #include <set>
@@ -40,35 +41,63 @@ std::shared_ptr<IconPixels> DecodeIcon(IShellItem* item, int px) {
     ComPtr<IShellItemImageFactory> factory;
     if (!item || FAILED(item->QueryInterface(IID_PPV_ARGS(&factory)))) return nullptr;
     HBITMAP hbmp = nullptr;
-    if (FAILED(factory->GetImage(SIZE{px, px}, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, &hbmp)) || !hbmp) return nullptr;
+    // Ask for the large icon and downscale it ourselves: for non-standard sizes (44, 66 px...)
+    // the shell resamples with a cheap filter, which leaves stair-stepped, jagged edges.
+    constexpr int kSource = 256;
+    if (FAILED(factory->GetImage(SIZE{kSource, kSource}, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, &hbmp)) || !hbmp) return nullptr;
 
     std::shared_ptr<IconPixels> out;
     ComPtr<IWICImagingFactory> wic;
-    ComPtr<IWICBitmap> bitmap;
-    ComPtr<IWICFormatConverter> converter;
-    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))) &&
-        SUCCEEDED(wic->CreateBitmapFromHBITMAP(hbmp, nullptr, WICBitmapUsePremultipliedAlpha, &bitmap)) &&
-        SUCCEEDED(wic->CreateFormatConverter(&converter)) &&
-        SUCCEEDED(converter->Initialize(bitmap.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone,
-                                        nullptr, 0.0, WICBitmapPaletteTypeCustom))) {
-        UINT w = 0, h = 0;
-        converter->GetSize(&w, &h);
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic)))) {
+        DeleteObject(hbmp);
+        return nullptr;
+    }
+    // The shell's bitmap is premultiplied. Old icons without an alpha channel come back
+    // fully transparent that way; retry those as opaque.
+    for (const WICBitmapAlphaChannelOption mode : {WICBitmapUsePremultipliedAlpha, WICBitmapIgnoreAlpha}) {
+        ComPtr<IWICBitmap> bitmap;
+        ComPtr<IWICFormatConverter> converter;
+        if (FAILED(wic->CreateBitmapFromHBITMAP(hbmp, nullptr, mode, &bitmap)) || FAILED(wic->CreateFormatConverter(&converter)) ||
+            FAILED(converter->Initialize(bitmap.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0.0,
+                                         WICBitmapPaletteTypeCustom))) {
+            continue;
+        }
+        UINT sw = 0, sh = 0;
+        converter->GetSize(&sw, &sh);
+        // High-quality downscale of premultiplied pixels (no dark or light halos).
+        ComPtr<IWICBitmapSource> source = converter;
+        UINT w = sw, h = sh;
+        if (sw > static_cast<UINT>(px) && sw > 0 && sh > 0) {
+            w = static_cast<UINT>(px);
+            h = std::max<UINT>(1, static_cast<UINT>(std::lround(static_cast<double>(sh) * px / sw)));
+            ComPtr<IWICBitmapScaler> scaler;
+            if (SUCCEEDED(wic->CreateBitmapScaler(&scaler)) &&
+                SUCCEEDED(scaler->Initialize(converter.Get(), w, h, WICBitmapInterpolationModeHighQualityCubic))) {
+                source = scaler;
+            } else {
+                w = sw;
+                h = sh;
+            }
+        }
         auto icon = std::make_shared<IconPixels>();
         icon->width = static_cast<int>(w);
         icon->height = static_cast<int>(h);
         icon->color.resize(static_cast<size_t>(w) * h * 4);
-        if (SUCCEEDED(converter->CopyPixels(nullptr, w * 4, static_cast<UINT>(icon->color.size()), icon->color.data()))) {
-            // ii's dock: Desaturate { desaturation: 0.8 } (premultiplied values stay valid).
-            icon->mono = icon->color;
-            for (size_t i = 0; i + 3 < icon->mono.size(); i += 4) {
-                const float b = icon->mono[i], g = icon->mono[i + 1], r = icon->mono[i + 2];
-                const float lum = 0.299f * r + 0.587f * g + 0.114f * b;
-                icon->mono[i] = static_cast<uint8_t>(b * 0.2f + lum * 0.8f);
-                icon->mono[i + 1] = static_cast<uint8_t>(g * 0.2f + lum * 0.8f);
-                icon->mono[i + 2] = static_cast<uint8_t>(r * 0.2f + lum * 0.8f);
-            }
-            out = std::move(icon);
+        if (FAILED(source->CopyPixels(nullptr, w * 4, static_cast<UINT>(icon->color.size()), icon->color.data()))) continue;
+        bool any_alpha = false;
+        for (size_t i = 3; i < icon->color.size() && !any_alpha; i += 4) any_alpha = icon->color[i] != 0;
+        if (!any_alpha && mode == WICBitmapUseAlpha) continue;
+        // ii's dock: Desaturate { desaturation: 0.8 } (premultiplied values stay valid).
+        icon->mono = icon->color;
+        for (size_t i = 0; i + 3 < icon->mono.size(); i += 4) {
+            const float b = icon->mono[i], g = icon->mono[i + 1], r = icon->mono[i + 2];
+            const float lum = 0.299f * r + 0.587f * g + 0.114f * b;
+            icon->mono[i] = static_cast<uint8_t>(b * 0.2f + lum * 0.8f);
+            icon->mono[i + 1] = static_cast<uint8_t>(g * 0.2f + lum * 0.8f);
+            icon->mono[i + 2] = static_cast<uint8_t>(r * 0.2f + lum * 0.8f);
         }
+        out = std::move(icon);
+        break;
     }
     DeleteObject(hbmp);
     return out;
