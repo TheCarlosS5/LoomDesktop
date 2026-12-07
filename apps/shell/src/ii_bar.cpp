@@ -33,6 +33,11 @@ constexpr float kWsPadding = 4.0f;
 constexpr float kMiddleSpacing = 4.0f;
 constexpr float kRing = 20.0f;
 constexpr float kUtilButton = 26.0f;
+// ii's SysTray: 20 px items, 15 px column spacing, a 24 px overflow button, "•" separator.
+constexpr float kTrayIcon = 20.0f;
+constexpr float kTraySpacing = 15.0f;
+constexpr float kTrayMore = 24.0f;
+constexpr float kTrayToIndicators = 6.0f;
 constexpr int kMinWorkspaceSlots = 5;
 constexpr int kMaxWorkspaceSlots = 10;
 
@@ -153,6 +158,29 @@ void IiBar::OnCreated() {
     services_.network.Start(services_.thread, Hwnd());
     services_.resources.Start(services_.thread, Hwnd());
 
+    tray_overflow_ = std::make_unique<TrayOverflow>();
+    if (tray_overflow_->Init(colors_)) {
+        tray_overflow_->SetMonochrome(tray_mono_);
+        tray_overflow_->on_click = [this](const std::wstring& key, sys::TrayHost::Click click) { SendTrayClick(key, click); };
+        tray_overflow_->on_hover = [this](const std::wstring& key, const std::wstring& tip, int x, int top) {
+            if (key.empty()) {
+                HideTrayTip();
+                return;
+            }
+            if (tray_tip_) tray_tip_->ShowText(tip, x, top);
+            if (tray_host_) {
+                POINT pt{};
+                GetCursorPos(&pt);
+                tray_host_->Send(key, sys::TrayHost::Click::Hover, pt);
+            }
+        };
+        tray_overflow_->on_closed = [this] { RequestFrame(); };
+    } else {
+        tray_overflow_.reset();
+    }
+    tray_tip_ = std::make_unique<TrayTooltip>();
+    if (!tray_tip_->Init(colors_)) tray_tip_.reset();
+
     foreground_.Start([this](const sys::ActiveWindowInfo& info) {
         active_ = info;
         services_.desktops.RequestRefresh();
@@ -217,7 +245,10 @@ void IiBar::ApplySettings(const LoomSettings& s, bool animate) {
         if (on_theme) on_theme(colors_);
         if (corner_left_) corner_left_->SetColor(colors_.layer0);
         if (corner_right_) corner_right_->SetColor(colors_.layer0);
+        ThemePopups();
     }
+    tray_mono_ = s.tray_monochrome;
+    if (tray_overflow_) tray_overflow_->SetMonochrome(tray_mono_);
 
     if (clock_24h_ != s.clock_24h) {
         clock_24h_ = s.clock_24h;
@@ -247,6 +278,8 @@ void IiBar::SetFullscreenHidden(bool hidden) {
     if (on_fullscreen) on_fullscreen(hidden);
     // Step aside for full-screen apps and games, as ii-windows did, without fighting them.
     if (hidden) {
+        HideTrayTip();
+        if (tray_overflow_) tray_overflow_->Dismiss();
         Hide();
         corner_left_->Hide();
         corner_right_->Hide();
@@ -395,8 +428,9 @@ bool IiBar::OnTick(float dt) {
         if (corner_left_) corner_left_->SetColor(colors_.layer0);
         if (corner_right_) corner_right_->SetColor(colors_.layer0);
         if (on_theme) on_theme(colors_);
+        ThemePopups();
     }
-    for (SpringValue* s : {&left_hover_, &right_hover_, &media_hover_, &clock_hover_, &ws_lead_, &ws_trail_,
+    for (SpringValue* s : {&tray_more_hover_, &left_hover_, &right_hover_, &media_hover_, &clock_hover_, &ws_lead_, &ws_trail_,
                            &hover_lead_, &hover_trail_, &hover_alpha_, &swap_shown_, &cpu_shown_,
                            &mute_reveal_, &mic_reveal_, &util_hover_[0], &util_hover_[1]}) {
         active |= s->Step(dt);
@@ -472,6 +506,30 @@ IiBar::Layout IiBar::ComputeLayout(float width, float height) const {
     // Right side: the indicators button hugs the right edge.
     const float iw = IndicatorsContentWidth() + 20.0f;
     l.indicators = D2D1::RectF(width - rs - iw, height * 0.5f - 15.0f, width - rs, height * 0.5f + 15.0f);
+
+    // System tray (ii's SysTray, only in the full form): [overflow][icons][•] left of the
+    // indicators. What does not fit goes to the overflow popup.
+    const int count = static_cast<int>(tray_items_.size());
+    if (count > 0 && l.form == 0) {
+        const float dot_w = Painter::TextWidth(L"•", Font(iis::font_size::kLarger));
+        l.tray_dot_x = l.indicators.left - kTrayToIndicators - dot_w;
+        const float right = l.tray_dot_x - kTraySpacing;
+        const float avail = right - (l.middle.right + rs);
+        const float step = kTrayIcon + kTraySpacing;
+        int fit = static_cast<int>(std::floor((avail + kTraySpacing) / step));
+        if (fit < count) fit = static_cast<int>(std::floor((avail - kTrayMore) / step));
+        fit = std::clamp(fit, 0, count);
+        float x = right - (fit > 0 ? fit * step - kTraySpacing : 0.0f);
+        const float cy = height * 0.5f;
+        if (fit < count) {
+            const float mx = x - (fit > 0 ? kTraySpacing : 0.0f) - kTrayMore;
+            l.tray_more = D2D1::RectF(mx, cy - kTrayMore * 0.5f, mx + kTrayMore, cy + kTrayMore * 0.5f);
+        }
+        for (int i = 0; i < fit; ++i) {
+            l.tray.push_back(D2D1::RectF(x, cy - kTrayIcon * 0.5f, x + kTrayIcon, cy + kTrayIcon * 0.5f));
+            x += step;
+        }
+    }
     return l;
 }
 
@@ -479,6 +537,13 @@ IiBar::Target IiBar::HitTest(float x, float y, int* slot) const {
     const Layout& l = layout_;
     if (slot) *slot = -1;
     if (x < l.middle.left) return Target::LeftSide;
+    for (size_t i = 0; i < l.tray.size(); ++i) {
+        if (x >= l.tray[i].left - kTraySpacing * 0.5f && x < l.tray[i].right + kTraySpacing * 0.5f) {
+            if (slot) *slot = static_cast<int>(i);
+            return Target::Tray;
+        }
+    }
+    if (l.tray_more.right > l.tray_more.left && x >= l.tray_more.left - 4.0f && x < l.tray_more.right + 4.0f) return Target::TrayMore;
     if (x >= l.middle.right) return Target::RightSide;
     if (Contains(l.ws_group, x, y) || (x >= l.ws_group.left && x < l.ws_group.right)) {
         const int s = static_cast<int>(std::floor((x - l.ws_x0) / kSlot));
@@ -506,6 +571,12 @@ void IiBar::OnPointerMove(float x, float y) {
     clock_hover_.SetTarget(t == Target::Clock ? 1.0f : 0.0f);
     util_hover_[0].SetTarget(t == Target::UtilSnip ? 1.0f : 0.0f);
     util_hover_[1].SetTarget(t == Target::UtilTheme ? 1.0f : 0.0f);
+    tray_more_hover_.SetTarget(t == Target::TrayMore ? 1.0f : 0.0f);
+    if (t == Target::Tray) {
+        if (slot != tray_hover_) ShowTrayTip(slot);
+    } else if (tray_hover_ >= 0) {
+        HideTrayTip();
+    }
 
     if (t == Target::Workspaces) {
         if (hover_slot_ < 0) {
@@ -526,7 +597,8 @@ void IiBar::OnPointerMove(float x, float y) {
 void IiBar::OnPointerLeave() {
     hover_ = Target::None;
     hover_slot_ = -1;
-    for (SpringValue* s : {&left_hover_, &right_hover_, &media_hover_, &clock_hover_, &hover_alpha_,
+    HideTrayTip();
+    for (SpringValue* s : {&tray_more_hover_, &left_hover_, &right_hover_, &media_hover_, &clock_hover_, &hover_alpha_,
                            &util_hover_[0], &util_hover_[1]}) {
         s->SetTarget(0.0f);
     }
@@ -535,6 +607,7 @@ void IiBar::OnPointerLeave() {
 
 void IiBar::OnPointerDown(PointerButton, float x, float y) {
     pressed_ = HitTest(x, y, &pressed_slot_);
+    if (pressed_ != Target::TrayMore && tray_overflow_ && tray_overflow_->IsOpen()) tray_overflow_->Dismiss();
     RequestFrame();
 }
 
@@ -547,6 +620,24 @@ void IiBar::OnPointerUp(PointerButton button, float x, float y) {
     if (t != pressed) return;
 
     switch (t) {
+        case Target::Tray:
+            if (slot >= 0 && slot == pressed_slot_ && slot < static_cast<int>(tray_items_.size())) {
+                const std::wstring key = tray_items_[static_cast<size_t>(slot)].key;
+                HideTrayTip();
+                if (button == PointerButton::Left) {
+                    const ULONGLONG now = GetTickCount64();
+                    const bool dbl = key == tray_last_click_ && now - tray_last_click_at_ <= GetDoubleClickTime();
+                    tray_last_click_ = dbl ? std::wstring() : key;
+                    tray_last_click_at_ = now;
+                    SendTrayClick(key, dbl ? sys::TrayHost::Click::Double : sys::TrayHost::Click::Left);
+                } else if (button == PointerButton::Right) {
+                    SendTrayClick(key, sys::TrayHost::Click::Right);
+                }
+            }
+            break;
+        case Target::TrayMore:
+            if (button == PointerButton::Left) ToggleTrayOverflow();
+            break;
         case Target::Workspaces:
             if (button == PointerButton::Left && slot >= 0) {
                 sys::VirtualDesktopService::SwitchTo(desktops_.current, slot, desktops_.count);
@@ -614,6 +705,8 @@ void IiBar::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     DrawWorkspaces(p, layout_);
     DrawClockGroup(p, layout_);
     DrawRightSide(p, layout_);
+    DrawTray(p, layout_);
+    PublishTrayRects();
 }
 
 void IiBar::DrawProgressIcon(Painter& p, float cx, float cy, float fraction, const wchar_t* icon,
@@ -808,6 +901,117 @@ void IiBar::DrawRightSide(Painter& p, const Layout& l) {
     revealed(L"volume_off", mute_reveal_.value);
     revealed(L"mic_off", mic_reveal_.value);
     p.Icon(network_.Icon(), x + kIcon * 0.5f, cy, kIcon, colors_.on_layer0);
+}
+
+// --------------------------------------------------------------------------------------
+// System tray
+
+void IiBar::SetTrayHost(sys::TrayHost* host) {
+    tray_host_ = host;
+    OnTrayChanged();
+}
+
+void IiBar::OnTrayChanged() {
+    tray_items_ = tray_host_ && tray_host_->running() ? tray_host_->Items() : std::vector<sys::TrayItem>{};
+    tray_icons_.Retain(tray_items_);
+    if (tray_hover_ >= static_cast<int>(tray_items_.size())) HideTrayTip();
+    if (tray_items_.empty() && tray_overflow_) tray_overflow_->Dismiss();
+    RequestFrame();
+}
+
+std::vector<sys::TrayItem> IiBar::OverflowItems() const {
+    const size_t in_bar = std::min(layout_.tray.size(), tray_items_.size());
+    return std::vector<sys::TrayItem>(tray_items_.begin() + static_cast<std::ptrdiff_t>(in_bar), tray_items_.end());
+}
+
+void IiBar::ThemePopups() {
+    if (tray_tip_) tray_tip_->SetColors(colors_);
+    if (tray_overflow_) tray_overflow_->SetColors(colors_);
+}
+
+void IiBar::SendTrayClick(const std::wstring& key, sys::TrayHost::Click click) {
+    if (!tray_host_) return;
+    POINT pt{};
+    GetCursorPos(&pt);
+    tray_host_->Send(key, click, pt);
+}
+
+void IiBar::ShowTrayTip(int slot) {
+    tray_hover_ = slot;
+    if (slot < 0 || slot >= static_cast<int>(layout_.tray.size()) || slot >= static_cast<int>(tray_items_.size())) return;
+    const sys::TrayItem& item = tray_items_[static_cast<size_t>(slot)];
+    RECT wr{};
+    GetWindowRect(Hwnd(), &wr);
+    const float s = DpiScale();
+    const D2D1_RECT_F r = layout_.tray[static_cast<size_t>(slot)];
+    if (tray_tip_) tray_tip_->ShowText(item.tip, wr.left + static_cast<int>(std::lround((r.left + r.right) * 0.5f * s)), wr.bottom);
+    if (tray_host_) {
+        POINT pt{};
+        GetCursorPos(&pt);
+        tray_host_->Send(item.key, sys::TrayHost::Click::Hover, pt);
+    }
+}
+
+void IiBar::HideTrayTip() {
+    tray_hover_ = -1;
+    if (tray_tip_) tray_tip_->Dismiss();
+}
+
+void IiBar::ToggleTrayOverflow() {
+    if (!tray_overflow_) return;
+    HideTrayTip();
+    if (tray_overflow_->IsOpen()) {
+        tray_overflow_->Dismiss();
+        RequestFrame();
+        return;
+    }
+    RECT wr{};
+    GetWindowRect(Hwnd(), &wr);
+    const float s = DpiScale();
+    const D2D1_RECT_F r = layout_.tray_more;
+    tray_overflow_->Open(OverflowItems(), wr.left + static_cast<int>(std::lround((r.left + r.right) * 0.5f * s)), wr.bottom);
+    RequestFrame();
+}
+
+void IiBar::PublishTrayRects() {
+    if (tray_items_.empty()) return;
+    if (tray_overflow_ && tray_overflow_->IsOpen()) tray_overflow_->SetItems(OverflowItems());
+    if (!tray_host_) return;
+    RECT wr{};
+    GetWindowRect(Hwnd(), &wr);
+    const float s = DpiScale();
+    const auto to_screen = [&](D2D1_RECT_F r) {
+        return RECT{wr.left + static_cast<LONG>(std::lround(r.left * s)), wr.top + static_cast<LONG>(std::lround(r.top * s)),
+                    wr.left + static_cast<LONG>(std::lround(r.right * s)), wr.top + static_cast<LONG>(std::lround(r.bottom * s))};
+    };
+    // Icons in the overflow answer with the overflow button's place (as Windows does).
+    const RECT more = layout_.tray_more.right > layout_.tray_more.left ? to_screen(layout_.tray_more) : RECT{};
+    for (size_t i = 0; i < tray_items_.size(); ++i) {
+        tray_host_->SetIconRect(tray_items_[i].key, i < layout_.tray.size() ? to_screen(layout_.tray[i]) : more);
+    }
+}
+
+void IiBar::DrawTray(Painter& p, const Layout& l) {
+    if (l.tray_dot_x <= 0.0f) return;
+    const float cy = l.height * 0.5f;
+    for (size_t i = 0; i < l.tray.size() && i < tray_items_.size(); ++i) {
+        DrawTrayIcon(p, tray_icons_.Get(p.Ctx(), tray_items_[i], tray_mono_), l.tray[i], tray_mono_, colors_);
+    }
+    if (l.tray_more.right > l.tray_more.left) {
+        // ii: RippleButton toggled while the overflow is open (secondary container).
+        const bool open = tray_overflow_ && tray_overflow_->IsOpen();
+        const D2D1_RECT_F b = l.tray_more;
+        if (open) {
+            p.FillRoundRect(b, iis::rounding::kFull, colors_.secondary_container);
+        } else {
+            const ColorRgba bg = pressed_ == Target::TrayMore ? colors_.layer0_active : colors_.layer0_hover;
+            p.FillRoundRect(b, iis::rounding::kFull, bg.WithAlpha(bg.a * std::max(tray_more_hover_.value, pressed_ == Target::TrayMore ? 1.0f : 0.0f)));
+        }
+        p.Icon(open ? L"expand_less" : L"expand_more", (b.left + b.right) * 0.5f, cy, iis::font_size::kLarger,
+               open ? colors_.on_secondary_container : colors_.on_layer2);
+    }
+    const float dot_w = Painter::TextWidth(L"•", Font(iis::font_size::kLarger));
+    p.Text(L"•", D2D1::RectF(l.tray_dot_x, 0, l.tray_dot_x + dot_w + 1.0f, l.height), colors_.subtext, Font(iis::font_size::kLarger));
 }
 
 } // namespace loom::shell

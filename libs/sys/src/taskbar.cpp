@@ -51,10 +51,17 @@ bool IsTaskbarClass(HWND hwnd) {
     return cls == L"Shell_TrayWnd" || cls == L"Shell_SecondaryTrayWnd";
 }
 
+bool IsOwnWindow(HWND hwnd) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    return pid == GetCurrentProcessId();
+}
+
+/// Explorer's taskbars (Loom's tray host shares the class name; it is skipped).
 std::vector<HWND> TaskbarWindows() {
     std::vector<HWND> out;
     EnumWindows([](HWND hwnd, LPARAM lp) -> BOOL {
-        if (IsTaskbarClass(hwnd)) reinterpret_cast<std::vector<HWND>*>(lp)->push_back(hwnd);
+        if (IsTaskbarClass(hwnd) && !IsOwnWindow(hwnd)) reinterpret_cast<std::vector<HWND>*>(lp)->push_back(hwnd);
         return TRUE;
     }, reinterpret_cast<LPARAM>(&out));
     return out;
@@ -67,7 +74,7 @@ bool GetAutoHide() {
 
 void SetAutoHide(bool on) {
     APPBARDATA abd{sizeof(abd)};
-    abd.hWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
+    abd.hWnd = FindExplorerTrayWindow();
     const UINT state = static_cast<UINT>(SHAppBarMessage(ABM_GETSTATE, &abd));
     abd.lParam = on ? (state | ABS_AUTOHIDE) : (state & ~static_cast<UINT>(ABS_AUTOHIDE));
     SHAppBarMessage(ABM_SETSTATE, &abd);
@@ -83,6 +90,18 @@ std::wstring Lower(std::wstring s) {
 }
 
 } // namespace
+
+HWND FindExplorerTrayWindow() {
+    HWND found = nullptr;
+    EnumWindows([](HWND hwnd, LPARAM lp) -> BOOL {
+        if (ClassNameOf(hwnd) == L"Shell_TrayWnd" && !IsOwnWindow(hwnd)) {
+            *reinterpret_cast<HWND*>(lp) = hwnd;
+            return FALSE;
+        }
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&found));
+    return found;
+}
 
 // ---------------------------------------------------------------------------- hider
 
@@ -100,7 +119,7 @@ void TaskbarHider::RestorePending() {
 
 bool TaskbarHider::Hide() {
     if (hiding_) return true;
-    if (!FindWindowW(L"Shell_TrayWnd", nullptr)) return false;  // Explorer is not the shell
+    if (!FindExplorerTrayWindow()) return false;  // Explorer is not the shell
 
     // A pending file means the last run did not restore: its value is the user's real setting.
     if (ReadPendingAutoHide() < 0) {
@@ -138,7 +157,7 @@ void TaskbarHider::Apply() {
 void TaskbarHider::Hook() {
     Unhook();
     DWORD pid = 0;
-    GetWindowThreadProcessId(FindWindowW(L"Shell_TrayWnd", nullptr), &pid);
+    GetWindowThreadProcessId(FindExplorerTrayWindow(), &pid);
     if (!pid) return;
     // Explorer re-shows its taskbar now and then (Start, display changes): hide it again.
     show_hook_ = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, nullptr, OnShow, pid, 0,

@@ -12,13 +12,16 @@
 #include "loom/sys/network.h"
 #include "loom/sys/service_thread.h"
 #include "loom/sys/system_info.h"
+#include "loom/sys/tray_host.h"
 #include "loom/sys/vdesk.h"
+#include "tray_popup.h"
 
 #include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace loom::shell {
 
@@ -83,6 +86,10 @@ public:
     /// Seed color taken from the current wallpaper (shown by the settings panel).
     [[nodiscard]] uint32_t WallpaperSeed() const noexcept { return wallpaper_seed_; }
     std::function<void(uint32_t seed)> on_wallpaper_seed;
+    /// Loom's notification area (ii's SysTray, left of the indicators). Null: none shown.
+    void SetTrayHost(sys::TrayHost* host);
+    /// The tray host reported a change: re-reads its icons.
+    void OnTrayChanged();
     [[nodiscard]] const sys::AudioState& Audio() const noexcept { return audio_; }
     [[nodiscard]] const sys::NetworkState& Network() const noexcept { return network_; }
 
@@ -100,7 +107,7 @@ protected:
     bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
 
 private:
-    enum class Target { None, LeftSide, Media, Workspaces, Clock, UtilSnip, UtilTheme, RightSide };
+    enum class Target { None, LeftSide, Media, Workspaces, Clock, UtilSnip, UtilTheme, RightSide, Tray, TrayMore };
 
     struct Layout {
         float width = 0, height = 0;
@@ -110,6 +117,9 @@ private:
         D2D1_RECT_F media{}, clock{}, battery{};
         std::array<D2D1_RECT_F, 2> util{};
         D2D1_RECT_F indicators{};
+        std::vector<D2D1_RECT_F> tray;  // icons shown in the bar (the first tray_items_)
+        D2D1_RECT_F tray_more{};        // overflow button (empty: everything fits)
+        float tray_dot_x = 0;           // ii's "•" separator (0: none)
         float ws_x0 = 0;
         int ws_slots = 1;
         float resources_left = 0;
@@ -131,6 +141,14 @@ private:
     void DrawProgressIcon(m3e::Painter& p, float cx, float cy, float fraction, const wchar_t* icon,
                           const m3e::ColorRgba& fg, const m3e::ColorRgba& bg);
     [[nodiscard]] float IndicatorsContentWidth() const;
+    void DrawTray(m3e::Painter& p, const Layout& l);
+    void PublishTrayRects();
+    void ToggleTrayOverflow();
+    void SendTrayClick(const std::wstring& key, sys::TrayHost::Click click);
+    void ShowTrayTip(int slot);
+    void HideTrayTip();
+    void ThemePopups();
+    [[nodiscard]] std::vector<sys::TrayItem> OverflowItems() const;
 
     Services& services_;
     sys::AppBar appbar_;
@@ -163,6 +181,18 @@ private:
     sys::ResourceState resources_;
     sys::BatteryState battery_;
     std::wstring time_text_, date_text_;
+
+    // System tray
+    sys::TrayHost* tray_host_ = nullptr;
+    std::vector<sys::TrayItem> tray_items_;
+    TrayIconCache tray_icons_;
+    bool tray_mono_ = true;
+    int tray_hover_ = -1;
+    std::wstring tray_last_click_;
+    ULONGLONG tray_last_click_at_ = 0;
+    std::unique_ptr<TrayTooltip> tray_tip_;
+    std::unique_ptr<TrayOverflow> tray_overflow_;
+    m3e::SpringValue tray_more_hover_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
 
     // Interaction
     Target hover_ = Target::None;

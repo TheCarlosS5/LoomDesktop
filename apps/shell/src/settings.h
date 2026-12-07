@@ -20,6 +20,8 @@ struct LoomSettings {
     bool clock_24h = true;
     bool screen_corners = true;
     bool utility_buttons = true;
+    bool tray_enabled = true;         // Loom's own notification area in the bar
+    bool tray_monochrome = true;      // ii: tray.monochromeIcons
 
     // Dock
     bool dock_enabled = true;

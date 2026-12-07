@@ -14,6 +14,7 @@
 #include "loom/m3e/render/gpu.h"
 #include "loom/m3e/text/type_engine.h"
 #include "loom/sys/start_blocker.h"
+#include "loom/sys/tray_host.h"
 #include "loom/sys/taskbar.h"
 #include "loom/sys/wallpaper.h"
 
@@ -21,6 +22,7 @@
 #include <objbase.h>
 
 #include <filesystem>
+#include <cmath>
 #include <string>
 
 namespace {
@@ -131,6 +133,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 if (on && start_ok && hotkeys.Registered(kHotkeyStartWin)) start_blocker.Start();
                 else start_blocker.Stop();
             };
+            // Loom's own notification area: apps' background icons in the bar (everything is also
+            // forwarded to Explorer's, so nothing is lost when Loom exits).
+            loom::sys::TrayHost tray;
+            const auto apply_tray = [&](bool on) {
+                if (on && !tray.running()) {
+                    tray.Start(static_cast<int>(std::lround(20.0f * bar.DpiScale())), [&bar] { bar.OnTrayChanged(); });
+                } else if (!on && tray.running()) {
+                    tray.Stop();
+                }
+                bar.OnTrayChanged();
+            };
+            bar.SetTrayHost(&tray);
+            apply_tray(settings.tray_enabled);
             loom::sys::WindowTracker tracker;
             loom::shell::Dock dock(tracker, services.thread);
             const bool dock_ok = dock.Init(bar.CurrentColors(), taskbar.IsHiding());
@@ -153,6 +168,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     }
                     hotkeys.SetEnabled(loom::shell::kHotkeyLauncher, settings.launcher_hotkey);
                     apply_start(settings.replace_start);
+                    apply_tray(settings.tray_enabled);
                 };
             }
             bar.on_dark_changed = [&](bool dark) {
@@ -231,6 +247,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             code = loom::m3e::DCompWindow::RunMessageLoop();
             start_blocker.Stop();
             hotkeys.Clear();
+            tray.Stop();
+            bar.SetTrayHost(nullptr);
             // Service tasks point into the tracker: stop them before it goes out of scope.
             bar.on_theme = nullptr;
             bar.on_fullscreen = nullptr;

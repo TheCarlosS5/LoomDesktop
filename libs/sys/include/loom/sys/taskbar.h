@@ -47,4 +47,7 @@ private:
 /// in "User Pinned\TaskBar", ordered as the Taskband "Favorites" value lists them.
 std::vector<PinnedApp> ReadTaskbarPins();
 
+/// Explorer's own "Shell_TrayWnd" (Loom's tray host uses that class too: never this process's).
+HWND FindExplorerTrayWindow();
+
 } // namespace loom::sys

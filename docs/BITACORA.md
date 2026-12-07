@@ -8,6 +8,50 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · Bandeja del sistema propia y los iconos dentados, otra vez
+
+**Pedido:** la bandeja del sistema de Loom (los iconos de las apps en segundo plano) y arreglar los
+iconos de apps, que volvían a verse «como sierras».
+
+**Iconos dentados (regresión):** el arreglo de los iconos diminutos pedía al Shell su imagen de 48 px
+para los tamaños pequeños, y para muchas apps esa imagen sale de reescalar barato la suya: bordes en
+escalera. Ahora `DecodeIcon` pide las dos (256 y 48 px), encoge la de 256 a 48 con filtro cúbico y
+compara el canal alfa con la de 48. Si se parecen, usa la de 256 (bordes suaves); si no, es un programa
+antiguo cuyo icono pequeño el Shell dibuja enmarcado a 256, y se usa la de 48. Umbral calibrado con un
+registro temporal sobre 146 apps: las modernas difieren ≤ 0,08 y las antiguas (psql, Laragon,
+Spreadsheet Compare, PowerToys Preview, Ubuntu...) entre 0,4 y 0,93; se fijó en 0,2. Comprobado con
+capturas ampliadas del buscador frente a la versión buena.
+
+**Bandeja** (`libs/sys/.../tray_host.*`): Windows entrega los iconos de bandeja (`Shell_NotifyIcon`) a la
+primera ventana de clase `Shell_TrayWnd`. Loom crea una oculta, siempre encima de la del Explorador, y
+manda el aviso `TaskbarCreated` (el mismo que tras reiniciar el Explorador) para que cada app vuelva a
+registrar sus iconos, ahora en Loom.
+- Todo lo que llega se reenvía también al Explorador: su bandeja sigue completa y, si Loom se cierra o
+  falla, no se pierde nada. Los mensajes de AppBar y los privados de la barra de tareas van al Explorador
+  tal cual (comprobado: estado y posición de la barra de tareas, y el dock fijado reserva su espacio con
+  la bandeja activa).
+- Las funciones de Loom que buscaban `Shell_TrayWnd` (ocultar la barra de tareas) ahora saltan la
+  ventana propia (`FindExplorerTrayWindow`).
+- Algunas apps no responden a `TaskbarCreated` (Seguridad de Windows, iconos del propio Explorador) y
+  solo mandan «modificar»: Loom adopta el icono en ese momento. El de Seguridad de Windows no dice cómo
+  avisar a su app, así que su clic abre `windowsdefender:`. Los de volumen, red y batería del Explorador
+  se ocultan porque la barra ya los muestra.
+- Si el Explorador se reinicia con Loom abierto, Loom vuelve a ponerse delante y repite el aviso.
+- Clics como los da el Explorador: versión 4 (posición en `wParam`, evento e id en `lParam`) o antigua,
+  con `NIN_SELECT` / `WM_CONTEXTMENU`, doble clic propio, y `AllowSetForegroundWindow` para que los menús
+  de las apps tomen el foco. Probado: clic derecho en ZoomIt abre su menú junto al icono; clic en
+  PowerToys abre su acceso rápido.
+
+**Interfaz** (`apps/shell/src/tray_popup.*` y la barra): copia el `SysTray` de ii: iconos de 20 px con
+15 de separación a la izquierda de los indicadores, separador «•», grises (desaturados al 80 % con un
+velo del 10 %) o a color, desplegable con la flecha `expand_more` (cuadrícula de `ceil(√n)` columnas)
+cuando no caben, y tooltips con el estilo de ii (superficie inversa). Ajustes nuevos en **Barra**:
+bandeja de Loom (sí/no, en vivo) e iconos monocromos.
+
+**Consumo:** reposo 0,07 % de CPU, 37 MB privados (antes 32 MB; dos ventanas nuevas y los iconos).
+
+---
+
 ## 2026-12-07 · Inicio propio de Loom (el de Windows, bloqueado)
 
 **Pedido:** como el Inicio de Windows no se puede mover ni achicar sin inyectar código, el usuario

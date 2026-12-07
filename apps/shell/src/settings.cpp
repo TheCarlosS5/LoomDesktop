@@ -38,6 +38,8 @@ LoomSettings LoadSettings() {
     ReadBool(j, "clock24h", s.clock_24h);
     ReadBool(j, "screenCorners", s.screen_corners);
     ReadBool(j, "utilityButtons", s.utility_buttons);
+    ReadBool(j, "trayEnabled", s.tray_enabled);
+    ReadBool(j, "trayMonochrome", s.tray_monochrome);
     ReadBool(j, "dockEnabled", s.dock_enabled);
     ReadBool(j, "dockMonochrome", s.dock_monochrome);
     ReadBool(j, "dockPinned", s.dock_pinned);
@@ -57,6 +59,8 @@ void SaveSettings(const LoomSettings& s) {
     out += "  \"clock24h\": " + Bool(s.clock_24h) + ",\n";
     out += "  \"screenCorners\": " + Bool(s.screen_corners) + ",\n";
     out += "  \"utilityButtons\": " + Bool(s.utility_buttons) + ",\n";
+    out += "  \"trayEnabled\": " + Bool(s.tray_enabled) + ",\n";
+    out += "  \"trayMonochrome\": " + Bool(s.tray_monochrome) + ",\n";
     out += "  \"dockEnabled\": " + Bool(s.dock_enabled) + ",\n";
     out += "  \"dockMonochrome\": " + Bool(s.dock_monochrome) + ",\n";
     out += "  \"dockPinned\": " + Bool(s.dock_pinned) + ",\n";

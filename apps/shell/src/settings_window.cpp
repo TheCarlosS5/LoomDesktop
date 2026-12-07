@@ -32,7 +32,7 @@ constexpr float kSwatch = 40.0f;
 
 // Control keys
 constexpr int kChoiceMode = 1, kChoiceSource = 2, kChoiceVariant = 3, kChoiceContrast = 4;
-constexpr int kSwClock = 10, kSwCorners = 11, kSwUtil = 12;
+constexpr int kSwClock = 10, kSwCorners = 11, kSwUtil = 12, kSwTray = 13, kSwTrayMono = 14;
 constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22;
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32;
 constexpr int kLinkSystem = 40, kLinkAbout = 50;
@@ -243,6 +243,8 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kSwClock: s.clock_24h = !s.clock_24h; break;
                     case kSwCorners: s.screen_corners = !s.screen_corners; break;
                     case kSwUtil: s.utility_buttons = !s.utility_buttons; break;
+                    case kSwTray: s.tray_enabled = !s.tray_enabled; break;
+                    case kSwTrayMono: s.tray_monochrome = !s.tray_monochrome; break;
                     case kSwDock: s.dock_enabled = !s.dock_enabled; break;
                     case kSwDockMono: s.dock_monochrome = !s.dock_monochrome; break;
                     case kSwDockPin: s.dock_pinned = !s.dock_pinned; break;
@@ -537,6 +539,14 @@ void SettingsWindow::DrawBar(Painter& p, float& y) {
     y = SwitchRow(p, y, kSwUtil, T(L"Utility buttons", L"Botones de utilidad"),
                   T(L"Screen snip and light/dark mode next to the clock", L"Recorte de pantalla y modo claro/oscuro junto al reloj"),
                   settings_.utility_buttons);
+    y = Section(p, y + 12.0f, L"apps", T(L"System tray", L"Bandeja del sistema"));
+    y = SwitchRow(p, y, kSwTray, T(L"Loom's system tray", L"Bandeja del sistema de Loom"),
+                  T(L"Icons of apps running in the background, in the bar. Off: they stay in Windows' (hidden) tray",
+                    L"Los iconos de las apps en segundo plano, en la barra. Desactivado: quedan en la de Windows (oculta)"),
+                  settings_.tray_enabled);
+    y = SwitchRow(p, y, kSwTrayMono, T(L"Monochrome icons", L"Iconos monocromos"),
+                  T(L"As in ii; turn off for full-color icons", L"Como en ii; desactívalo para ver los iconos a color"), settings_.tray_monochrome,
+                  settings_.tray_enabled);
 }
 
 void SettingsWindow::DrawDock(Painter& p, float& y) {

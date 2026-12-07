@@ -80,10 +80,25 @@ Aparece centrado encima del dock, con el estilo de ii:
 | Escritorios (puntos) | Cambia al escritorio virtual | Rueda: escritorio anterior/siguiente; clic derecho: Vista de tareas |
 | Botones de utilidad | Recorte de pantalla / modo claro-oscuro | |
 | Reloj | Barra lateral derecha | |
+| Bandeja del sistema (iconos de apps en segundo plano) | Lo que haga la app (abrir su ventana o panel) | Clic derecho: menú de la app; doble clic: lo mismo que en Windows; al pasar el ratón: su descripción |
+| Flecha `⌄` de la bandeja | Muestra los iconos que no caben | |
 | Lado derecho (sonido, Wi-Fi, batería) | Barra lateral derecha | Rueda: volumen |
 
 Al cambiar el volumen o el brillo con la rueda aparece bajo la barra el indicador de ii (OSD) durante
 un segundo. Con las teclas de volumen del teclado aparece el de Windows, como siempre.
+
+### Bandeja del sistema
+
+Como en ii, los iconos de las apps que corren en segundo plano (PowerToys, Discord, Seguridad de
+Windows...) aparecen en la barra, a la izquierda del sonido y el Wi-Fi, separados por un «•». Por
+defecto se ven en gris, como en ii; se pueden ver a color en **Configuración de Loom → Barra**. Los que
+no caben pasan a un desplegable que se abre con la flecha.
+
+- La bandeja de Windows sigue completa por detrás: al cerrar Loom (o si fallara), todos los iconos
+  siguen en la barra de tareas de Windows.
+- Los iconos de volumen, red y batería de Windows no se repiten: Loom ya los muestra a la derecha.
+- Algunas apps abren su menú o panel donde estaría la barra de tareas de Windows (abajo a la derecha),
+  porque así se lo dice Windows.
 
 El color de todo Loom sale del fondo de pantalla (o de un color fijo) y cambia con animación; se elige
 en [Configuración de Loom](#configuración-de-loom).
@@ -176,7 +191,7 @@ La ventana se mueve arrastrando su cabecera.
 | Página | Opciones |
 | --- | --- |
 | Estilo | Modo oscuro/claro; color del fondo de pantalla o uno de 12 colores fijos; esquema de colores de Material (Expresivo, Tonal, Vibrante, Neutro, Contenido, Fidelidad, Macedonia, Monocromo, Arcoíris); contraste (estándar, medio, alto); vista previa de la paleta |
-| Barra | Reloj de 24 h o de 12 h; esquinas de pantalla redondeadas; botones de utilidad junto al reloj |
+| Barra | Reloj de 24 h o de 12 h; esquinas de pantalla redondeadas; botones de utilidad junto al reloj; bandeja del sistema de Loom y sus iconos en gris o a color |
 | Dock | Mostrar el dock; iconos monocromos (como ii) o a color; dock fijado |
 | Sistema | Ocultar la barra de tareas de Windows (se aplica al volver a iniciar Loom); usar el Inicio de Loom en lugar del de Windows; abrir el buscador con Alt+Espacio; lista de atajos de teclado y si alguno lo usa otra app; accesos a la Configuración de Windows, al fondo, a los colores y a la carpeta de datos |
 | Acerca de | Versión, créditos y enlaces a esta guía y a la bitácora |
@@ -201,7 +216,9 @@ Todo vive en `%LOCALAPPDATA%\LoomDesktop\`:
 ## Límites conocidos
 
 - Un solo monitor (el principal).
-- Sin bandeja del sistema mientras la barra de tareas está oculta.
+- Bandeja: los iconos se piden a cada app al arrancar Loom (igual que cuando se reinicia el Explorador).
+  Si una app no responde a ese aviso, su icono aparece la próxima vez que lo actualice; mientras tanto
+  solo está en la bandeja de Windows. Los iconos no se pueden reordenar ni fijar todavía.
 - Sin lista de notificaciones de Windows (necesita identidad de paquete).
 - El Inicio de Windows no se puede mover ni achicar desde fuera (Windows acepta mover su ventana pero
   lo sigue dibujando en el mismo sitio); por eso Loom lo sustituye por el suyo. La búsqueda de Windows

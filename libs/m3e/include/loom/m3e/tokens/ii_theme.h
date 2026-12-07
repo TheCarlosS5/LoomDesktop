@@ -61,6 +61,7 @@ struct Colors {
     ColorRgba secondary_container_hover, secondary_container_active;
     ColorRgba error, on_error;
     ColorRgba outline_variant;
+    ColorRgba tooltip, on_tooltip;  // ii: colTooltip / colOnTooltip (inverse surface)
 };
 
 /// background_transparency: 0 = opaque bar (ii's default).
@@ -97,6 +98,8 @@ inline Colors DeriveColors(const ColorScheme& m3, float background_transparency 
     c.error = m3.error;
     c.on_error = m3.on_error;
     c.outline_variant = m3.outline_variant;
+    c.tooltip = m3.inverse_surface;
+    c.on_tooltip = m3.inverse_on_surface;
     return c;
 }
 
@@ -131,6 +134,8 @@ inline Colors Lerp(const Colors& a, const Colors& b, float t) {
     out.error = ColorRgba::Lerp(a.error, b.error, t);
     out.on_error = ColorRgba::Lerp(a.on_error, b.on_error, t);
     out.outline_variant = ColorRgba::Lerp(a.outline_variant, b.outline_variant, t);
+    out.tooltip = ColorRgba::Lerp(a.tooltip, b.tooltip, t);
+    out.on_tooltip = ColorRgba::Lerp(a.on_tooltip, b.on_tooltip, t);
     return out;
 }
 

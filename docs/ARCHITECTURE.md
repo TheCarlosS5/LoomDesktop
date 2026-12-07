@@ -62,6 +62,7 @@ does not replace or patch Windows' shell:
 | Radios | `Windows.Devices.Radios` (Wi-Fi, Bluetooth switches) | `StateChanged` events |
 | App catalog | `shell:AppsFolder` via `IEnumShellItems`, icons via `IShellItemImageFactory` | own STA thread; refreshed when the launcher opens (at most every 10 min), icons on demand |
 | Start replacement | `WH_KEYBOARD_LL` hook thread (`sys::StartBlocker`) + Win/Ctrl+0x97 hotkeys | unhooked on exit, crash (dies with the process) or when turned off in settings; Win+key combinations untouched |
+| System tray | `sys::TrayHost`: a hidden top-most window of class `Shell_TrayWnd` above Explorer's receives `Shell_NotifyIcon`'s `WM_COPYDATA` (`NOTIFYICONDATA` with 32-bit handles), then the `TaskbarCreated` broadcast makes apps re-add their icons | every message is also forwarded to Explorer's tray (it stays complete if Loom exits or crashes); app-bar and private taskbar messages go to Explorer unchanged; icons adopted from `NIM_MODIFY` when an app ignores `TaskbarCreated`; z-order re-checked every 10 s and after Explorer restarts |
 | Global shortcuts | `RegisterHotKey` on a message-only window (`apps/shell/src/hotkeys.*`): Alt+Space, Win+Alt+A/N/I, Ctrl+Win+Shift+D | unregistered while `ABN_FULLSCREENAPP` says a full-screen app is in front, and on exit; never forced if another app owns a combination; Alt+Space can be turned off in settings |
 | Settings | `%LOCALAPPDATA%\LoomDesktop\settings.json` (`LoomSettings`) | written on every change; applied live by `main.cpp` |
 | Network | `NotifyNetworkConnectivityHintChange`, WLAN notifications | connectivity/signal events |
@@ -110,4 +111,11 @@ thread through `StateMailbox<T>` + `PostMessageW(kWmStateDirty)`.
   elevated foreground windows (UIPI hides their keys from the hook): when `start_overlay` appears without
   a recent Win combination, Loom injects Win+0x97 and takes the foreground. Start shares the launcher's
   `AppCatalog` and icon cache; pins in `start-pins.tsv`.
+- Loom's system tray (`libs/sys/.../tray_host.*`, `apps/shell/src/tray_popup.*`): ii's SysTray in the
+  bar (20 px icons, desaturated with a 10% overlay when monochrome, "•" separator, `expand_more` overflow
+  popup with a `ceil(sqrt(n))` grid, inverse-surface tooltips). Clicks are posted to the app's callback
+  message as Explorer does (`NOTIFYICON_VERSION_4`: anchor in `wParam`, event + id in `lParam`; older:
+  id/event), with `AllowSetForegroundWindow` so menus take focus; `Shell_NotifyIconGetRect` answers with
+  the icon's place in the bar. Loom's own `FindWindow("Shell_TrayWnd")` calls go through
+  `FindExplorerTrayWindow()`, which skips its own window.
 - **Phase 5:** Desktop widgets, `loom-settings.exe`, long-run RAM/VRAM stress suite.

@@ -38,22 +38,16 @@ ComPtr<IShellItem> ItemFor(const std::wstring& parsing_name) {
     return item;
 }
 
-std::shared_ptr<IconPixels> DecodeIcon(IShellItem* item, int px) {
-    ComPtr<IShellItemImageFactory> factory;
-    if (!item || FAILED(item->QueryInterface(IID_PPV_ARGS(&factory)))) return nullptr;
-    HBITMAP hbmp = nullptr;
-    // Ask for a standard icon size and resample it ourselves: for non-standard sizes (44, 66 px...)
-    // the shell resamples with a cheap filter, which leaves stair-stepped, jagged edges. Prefer 48:
-    // programs without a 256 px icon get their small icon drawn inside a frame at 256 (tiny).
-    const int source_px = px <= 64 ? 48 : 256;
-    if (FAILED(factory->GetImage(SIZE{source_px, source_px}, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, &hbmp)) || !hbmp) return nullptr;
+/// One shell icon image: premultiplied BGRA.
+struct RawIcon {
+    UINT w = 0, h = 0;
+    std::vector<uint8_t> px;
+};
 
-    std::shared_ptr<IconPixels> out;
-    ComPtr<IWICImagingFactory> wic;
-    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic)))) {
-        DeleteObject(hbmp);
-        return nullptr;
-    }
+bool GrabShellImage(IShellItemImageFactory* factory, IWICImagingFactory* wic, int size, RawIcon& out) {
+    HBITMAP hbmp = nullptr;
+    if (FAILED(factory->GetImage(SIZE{size, size}, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, &hbmp)) || !hbmp) return false;
+    bool ok = false;
     // The shell's bitmap is premultiplied. Old icons without an alpha channel come back
     // fully transparent that way; retry those as opaque.
     for (const WICBitmapAlphaChannelOption mode : {WICBitmapUsePremultipliedAlpha, WICBitmapIgnoreAlpha}) {
@@ -64,85 +58,120 @@ std::shared_ptr<IconPixels> DecodeIcon(IShellItem* item, int px) {
                                          WICBitmapPaletteTypeCustom))) {
             continue;
         }
-        UINT sw = 0, sh = 0;
-        converter->GetSize(&sw, &sh);
-        if (sw == 0 || sh == 0) continue;
-        std::vector<uint8_t> full(static_cast<size_t>(sw) * sh * 4);
-        if (FAILED(converter->CopyPixels(nullptr, sw * 4, static_cast<UINT>(full.size()), full.data()))) continue;
-
-        // Content bounds. Apps without a large icon come back as their 32/48 px icon centred
-        // in the 256 px frame, which looks tiny next to the others: crop to the content.
-        UINT min_x = sw, min_y = sh, max_x = 0, max_y = 0;
-        for (UINT y = 0; y < sh; ++y) {
-            const uint8_t* row = full.data() + static_cast<size_t>(y) * sw * 4;
-            for (UINT x = 0; x < sw; ++x) {
-                if (row[x * 4 + 3] <= 8) continue;
-                min_x = std::min(min_x, x);
-                max_x = std::max(max_x, x);
-                min_y = std::min(min_y, y);
-                max_y = std::max(max_y, y);
-            }
-        }
-        if (min_x > max_x) {
-            if (mode == WICBitmapUsePremultipliedAlpha) continue;  // no alpha at all: retry as opaque
-            min_x = min_y = 0;
-            max_x = sw - 1;
-            max_y = sh - 1;
-        }
-        WICRect crop{0, 0, static_cast<INT>(sw), static_cast<INT>(sh)};
-        const UINT content = std::max(max_x - min_x + 1, max_y - min_y + 1);
-        if (content * 10 <= std::min(sw, sh) * 6) {
-            // Square around the content (keeps its proportions), clamped to the frame.
-            const INT side = static_cast<INT>(content);
-            const INT cx = static_cast<INT>((min_x + max_x + 1) / 2), cy = static_cast<INT>((min_y + max_y + 1) / 2);
-            crop.X = std::clamp(cx - side / 2, 0, static_cast<INT>(sw) - side);
-            crop.Y = std::clamp(cy - side / 2, 0, static_cast<INT>(sh) - side);
-            crop.Width = crop.Height = side;
-        }
-
-        ComPtr<IWICBitmap> pixels;
-        if (FAILED(wic->CreateBitmapFromMemory(sw, sh, GUID_WICPixelFormat32bppPBGRA, sw * 4, static_cast<UINT>(full.size()),
-                                               full.data(), &pixels))) {
-            continue;
-        }
-        ComPtr<IWICBitmapSource> source = pixels;
-        ComPtr<IWICBitmapClipper> clipper;
-        if (crop.Width != static_cast<INT>(sw) || crop.Height != static_cast<INT>(sh)) {
-            if (FAILED(wic->CreateBitmapClipper(&clipper)) || FAILED(clipper->Initialize(pixels.Get(), &crop))) continue;
-            source = clipper;
-        }
-        // High-quality resample of premultiplied pixels to the requested size (no halos).
-        UINT w = static_cast<UINT>(crop.Width), h = static_cast<UINT>(crop.Height);
-        if (px > 0 && w != static_cast<UINT>(px)) {
-            const UINT tw = static_cast<UINT>(px);
-            const UINT th = std::max<UINT>(1, static_cast<UINT>(std::lround(static_cast<double>(h) * px / w)));
-            ComPtr<IWICBitmapScaler> scaler;
-            if (SUCCEEDED(wic->CreateBitmapScaler(&scaler)) &&
-                SUCCEEDED(scaler->Initialize(source.Get(), tw, th, WICBitmapInterpolationModeHighQualityCubic))) {
-                source = scaler;
-                w = tw;
-                h = th;
-            }
-        }
-        auto icon = std::make_shared<IconPixels>();
-        icon->width = static_cast<int>(w);
-        icon->height = static_cast<int>(h);
-        icon->color.resize(static_cast<size_t>(w) * h * 4);
-        if (FAILED(source->CopyPixels(nullptr, w * 4, static_cast<UINT>(icon->color.size()), icon->color.data()))) continue;
-        // ii's dock: Desaturate { desaturation: 0.8 } (premultiplied values stay valid).
-        icon->mono = icon->color;
-        for (size_t i = 0; i + 3 < icon->mono.size(); i += 4) {
-            const float b = icon->mono[i], g = icon->mono[i + 1], r = icon->mono[i + 2];
-            const float lum = 0.299f * r + 0.587f * g + 0.114f * b;
-            icon->mono[i] = static_cast<uint8_t>(b * 0.2f + lum * 0.8f);
-            icon->mono[i + 1] = static_cast<uint8_t>(g * 0.2f + lum * 0.8f);
-            icon->mono[i + 2] = static_cast<uint8_t>(r * 0.2f + lum * 0.8f);
-        }
-        out = std::move(icon);
+        UINT w = 0, h = 0;
+        converter->GetSize(&w, &h);
+        if (w == 0 || h == 0) continue;
+        out.w = w;
+        out.h = h;
+        out.px.assign(static_cast<size_t>(w) * h * 4, 0);
+        if (FAILED(converter->CopyPixels(nullptr, w * 4, static_cast<UINT>(out.px.size()), out.px.data()))) continue;
+        bool any_alpha = false;
+        for (size_t i = 3; i < out.px.size() && !any_alpha; i += 4) any_alpha = out.px[i] != 0;
+        if (!any_alpha && mode == WICBitmapUsePremultipliedAlpha) continue;
+        ok = true;
         break;
     }
     DeleteObject(hbmp);
-    return out;
+    return ok;
+}
+
+/// High-quality cubic resample of premultiplied pixels (no halos) to tw x th, optionally from a
+/// sub-rectangle.
+bool Resample(IWICImagingFactory* wic, const RawIcon& src, const WICRect* crop, UINT tw, UINT th, std::vector<uint8_t>& out) {
+    ComPtr<IWICBitmap> pixels;
+    if (FAILED(wic->CreateBitmapFromMemory(src.w, src.h, GUID_WICPixelFormat32bppPBGRA, src.w * 4, static_cast<UINT>(src.px.size()),
+                                           const_cast<BYTE*>(src.px.data()), &pixels))) {
+        return false;
+    }
+    ComPtr<IWICBitmapSource> source = pixels;
+    UINT sw = src.w, sh = src.h;
+    ComPtr<IWICBitmapClipper> clipper;
+    if (crop) {
+        if (FAILED(wic->CreateBitmapClipper(&clipper)) || FAILED(clipper->Initialize(pixels.Get(), crop))) return false;
+        source = clipper;
+        sw = static_cast<UINT>(crop->Width);
+        sh = static_cast<UINT>(crop->Height);
+    }
+    ComPtr<IWICBitmapScaler> scaler;
+    if (tw != sw || th != sh) {
+        if (FAILED(wic->CreateBitmapScaler(&scaler)) ||
+            FAILED(scaler->Initialize(source.Get(), tw, th, WICBitmapInterpolationModeHighQualityCubic))) {
+            return false;
+        }
+        source = scaler;
+    }
+    out.assign(static_cast<size_t>(tw) * th * 4, 0);
+    return SUCCEEDED(source->CopyPixels(nullptr, tw * 4, static_cast<UINT>(out.size()), out.data()));
+}
+
+/// How different two renditions of an icon are (mean alpha difference, 0..1) once the large
+/// one is shrunk to the little one's size.
+float AlphaDistance(IWICImagingFactory* wic, const RawIcon& big, const RawIcon& little) {
+    std::vector<uint8_t> shrunk;
+    if (!Resample(wic, big, nullptr, little.w, little.h, shrunk)) return 1.0f;
+    double sum = 0.0;
+    for (size_t i = 3; i < shrunk.size(); i += 4) sum += std::abs(static_cast<int>(shrunk[i]) - static_cast<int>(little.px[i]));
+    return static_cast<float>(sum / (255.0 * little.w * little.h));
+}
+
+std::shared_ptr<IconPixels> DecodeIcon(IShellItem* item, int px) {
+    ComPtr<IShellItemImageFactory> factory;
+    if (!item || FAILED(item->QueryInterface(IID_PPV_ARGS(&factory)))) return nullptr;
+    ComPtr<IWICImagingFactory> wic;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic)))) return nullptr;
+
+    // Never ask the shell for the final size: for non-standard sizes (44, 66 px...) it
+    // resamples with a cheap filter and the edges come out stair-stepped. Take its large
+    // (256 px) rendition and shrink it here. Programs without a 256 px icon get their little
+    // icon drawn inside a frame at that size instead; their 48 px rendition then looks
+    // nothing like the 256 one, and that one is used.
+    RawIcon big, little;
+    const bool has_big = GrabShellImage(factory.Get(), wic.Get(), 256, big);
+    const bool has_small = px <= 96 && GrabShellImage(factory.Get(), wic.Get(), 48, little);
+    const RawIcon* src = has_big ? &big : has_small ? &little : nullptr;
+    if (!src) return nullptr;
+    // Measured: modern icons differ by <= 0.08, framed legacy ones by 0.4 to 0.93.
+    if (has_big && has_small && AlphaDistance(wic.Get(), big, little) > 0.2f) src = &little;
+
+    // Content bounds: if it still fills under 60% of the canvas, crop to it.
+    UINT min_x = src->w, min_y = src->h, max_x = 0, max_y = 0;
+    for (UINT y = 0; y < src->h; ++y) {
+        const uint8_t* row = src->px.data() + static_cast<size_t>(y) * src->w * 4;
+        for (UINT x = 0; x < src->w; ++x) {
+            if (row[x * 4 + 3] <= 8) continue;
+            min_x = std::min(min_x, x);
+            max_x = std::max(max_x, x);
+            min_y = std::min(min_y, y);
+            max_y = std::max(max_y, y);
+        }
+    }
+    WICRect crop{0, 0, static_cast<INT>(src->w), static_cast<INT>(src->h)};
+    if (min_x <= max_x) {
+        const UINT content = std::max(max_x - min_x + 1, max_y - min_y + 1);
+        if (content * 10 <= std::min(src->w, src->h) * 6) {
+            const INT side = static_cast<INT>(content);
+            const INT cx = static_cast<INT>((min_x + max_x + 1) / 2), cy = static_cast<INT>((min_y + max_y + 1) / 2);
+            crop.X = std::clamp(cx - side / 2, 0, static_cast<INT>(src->w) - side);
+            crop.Y = std::clamp(cy - side / 2, 0, static_cast<INT>(src->h) - side);
+            crop.Width = crop.Height = side;
+        }
+    }
+    const UINT tw = px > 0 ? static_cast<UINT>(px) : static_cast<UINT>(crop.Width);
+    const UINT th = std::max<UINT>(1, static_cast<UINT>(std::lround(static_cast<double>(crop.Height) * tw / crop.Width)));
+    auto icon = std::make_shared<IconPixels>();
+    if (!Resample(wic.Get(), *src, &crop, tw, th, icon->color)) return nullptr;
+    icon->width = static_cast<int>(tw);
+    icon->height = static_cast<int>(th);
+    // ii's dock: Desaturate { desaturation: 0.8 } (premultiplied values stay valid).
+    icon->mono = icon->color;
+    for (size_t i = 0; i + 3 < icon->mono.size(); i += 4) {
+        const float b = icon->mono[i], g = icon->mono[i + 1], r = icon->mono[i + 2];
+        const float lum = 0.299f * r + 0.587f * g + 0.114f * b;
+        icon->mono[i] = static_cast<uint8_t>(b * 0.2f + lum * 0.8f);
+        icon->mono[i + 1] = static_cast<uint8_t>(g * 0.2f + lum * 0.8f);
+        icon->mono[i + 2] = static_cast<uint8_t>(r * 0.2f + lum * 0.8f);
+    }
+    return icon;
 }
 
 } // namespace

@@ -69,6 +69,7 @@ add_library(loom_sys STATIC
     libs/sys/src/display.cpp
     libs/sys/src/foreground.cpp
     libs/sys/src/start_blocker.cpp
+    libs/sys/src/tray_host.cpp
     libs/sys/src/power.cpp
     libs/sys/src/http.cpp
     libs/sys/src/image_decode.cpp
@@ -130,6 +131,7 @@ add_executable(loom-shell WIN32
     apps/shell/src/launcher.cpp
     apps/shell/src/hotkeys.cpp
     apps/shell/src/start_menu.cpp
+    apps/shell/src/tray_popup.cpp
     apps/shell/src/settings.cpp
     apps/shell/src/settings_window.cpp
     apps/shell/src/osd.cpp
