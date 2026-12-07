@@ -2,7 +2,12 @@
 
 Native **Material 3 Expressive (M3E)** desktop environment for Windows 11, written from scratch in **C++20 + Direct2D 1.3 + DirectWrite + DirectComposition**.
 
-> Born from the lessons of `ii-windows` and inspired by Material 3 Expressive and the Linux desktop customization community; rewritten from scratch natively for Windows.
+> Born from the lessons of `ii-windows`. The visual design follows end-4's
+> [illogical-impulse](https://github.com/end-4/dots-hyprland) (ii); the engine and code are LoomDesktop's own,
+> written from scratch for Windows. LoomDesktop is not affiliated with end-4 or dots-hyprland.
+>
+> LoomDesktop **coexists** with Windows: the taskbar, Start, Alt+Tab and notifications stay, and the bar
+> reserves its space through the official AppBar API. Quit the shell with `Ctrl+Alt+Shift+Q`.
 
 ## Architecture Targets
 
@@ -36,7 +41,8 @@ LoomDesktop/
    ```powershell
    powershell -ExecutionPolicy Bypass -File tools\dev\setup-toolchain.ps1
    ```
-2. **Fetch pinned third-party dependencies** (`material-color-utilities` and `yoga`):
+2. **Fetch pinned third-party dependencies** (`material-color-utilities`, `yoga`, and the fonts
+   Google Sans Flex (OFL) and Material Symbols Rounded (Apache-2.0)):
    ```powershell
    powershell -ExecutionPolicy Bypass -File tools\dev\fetch-deps.ps1
    ```

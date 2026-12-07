@@ -1,0 +1,194 @@
+#include "loom/m3e/render/painter.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+namespace loom::m3e {
+namespace {
+
+D2D1_POINT_2F PointOnCircle(float cx, float cy, float radius, float fraction) {
+    const float angle = fraction * 2.0f * std::numbers::pi_v<float>;
+    return D2D1::Point2F(cx + radius * std::sin(angle), cy - radius * std::cos(angle));
+}
+
+} // namespace
+
+Painter::Painter(ID2D1DeviceContext5* ctx) : ctx_(ctx) {
+    ctx_->GetFactory(&factory_);
+}
+
+ID2D1SolidColorBrush* Painter::Brush(const ColorRgba& c) {
+    if (!brush_) {
+        ctx_->CreateSolidColorBrush(c.ToD2D(), &brush_);
+    } else {
+        brush_->SetColor(c.ToD2D());
+    }
+    return brush_.Get();
+}
+
+ID2D1StrokeStyle* Painter::RoundCaps() {
+    if (!round_caps_ && factory_) {
+        const auto props = D2D1::StrokeStyleProperties(
+            D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND);
+        factory_->CreateStrokeStyle(props, nullptr, 0, &round_caps_);
+    }
+    return round_caps_.Get();
+}
+
+void Painter::FillRect(D2D1_RECT_F r, const ColorRgba& c) {
+    if (c.a <= 0.0f) return;
+    ctx_->FillRectangle(r, Brush(c));
+}
+
+void Painter::FillRoundRect(D2D1_RECT_F r, float radius, const ColorRgba& c) {
+    if (c.a <= 0.0f || r.right <= r.left || r.bottom <= r.top) return;
+    const float rad = std::min({radius, (r.right - r.left) * 0.5f, (r.bottom - r.top) * 0.5f});
+    ctx_->FillRoundedRectangle(D2D1::RoundedRect(r, rad, rad), Brush(c));
+}
+
+void Painter::StrokeRoundRect(D2D1_RECT_F r, float radius, const ColorRgba& c, float width) {
+    if (c.a <= 0.0f || width <= 0.0f) return;
+    const float half = width * 0.5f;
+    const D2D1_RECT_F inner = Inset(r, half, half);
+    const float rad = std::max(0.0f, std::min({radius - half, (inner.right - inner.left) * 0.5f, (inner.bottom - inner.top) * 0.5f}));
+    ctx_->DrawRoundedRectangle(D2D1::RoundedRect(inner, rad, rad), Brush(c), width);
+}
+
+void Painter::FillCircle(float cx, float cy, float radius, const ColorRgba& c) {
+    if (c.a <= 0.0f || radius <= 0.0f) return;
+    ctx_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius, radius), Brush(c));
+}
+
+void Painter::Arc(float cx, float cy, float radius, float fraction, const ColorRgba& c, float width) {
+    fraction = std::clamp(fraction, 0.0f, 1.0f);
+    if (c.a <= 0.0f || fraction <= 0.0f || !factory_) return;
+    if (fraction >= 0.999f) {
+        ctx_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius, radius), Brush(c), width);
+        return;
+    }
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> path;
+    Microsoft::WRL::ComPtr<ID2D1GeometrySink> sink;
+    if (FAILED(factory_->CreatePathGeometry(&path)) || FAILED(path->Open(&sink))) return;
+    sink->BeginFigure(PointOnCircle(cx, cy, radius, 0.0f), D2D1_FIGURE_BEGIN_HOLLOW);
+    sink->AddArc(D2D1::ArcSegment(
+        PointOnCircle(cx, cy, radius, fraction), D2D1::SizeF(radius, radius), 0.0f,
+        D2D1_SWEEP_DIRECTION_CLOCKWISE, fraction > 0.5f ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
+    sink->EndFigure(D2D1_FIGURE_END_OPEN);
+    sink->Close();
+    ctx_->DrawGeometry(path.Get(), Brush(c), width, RoundCaps());
+}
+
+Microsoft::WRL::ComPtr<ID2D1PathGeometry> Painter::PieGeometry(float cx, float cy, float radius, float fraction) {
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> path;
+    Microsoft::WRL::ComPtr<ID2D1GeometrySink> sink;
+    if (!factory_ || FAILED(factory_->CreatePathGeometry(&path)) || FAILED(path->Open(&sink))) return nullptr;
+    fraction = std::clamp(fraction, 0.0f, 0.9999f);
+    sink->BeginFigure(D2D1::Point2F(cx, cy), D2D1_FIGURE_BEGIN_FILLED);
+    sink->AddLine(PointOnCircle(cx, cy, radius, 0.0f));
+    sink->AddArc(D2D1::ArcSegment(
+        PointOnCircle(cx, cy, radius, fraction), D2D1::SizeF(radius, radius), 0.0f,
+        D2D1_SWEEP_DIRECTION_CLOCKWISE, fraction > 0.5f ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
+    sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+    sink->Close();
+    return path;
+}
+
+void Painter::Pie(float cx, float cy, float radius, float fraction, const ColorRgba& c) {
+    fraction = std::clamp(fraction, 0.0f, 1.0f);
+    if (c.a <= 0.0f || fraction <= 0.0f) return;
+    if (fraction >= 0.999f) {
+        FillCircle(cx, cy, radius, c);
+        return;
+    }
+    if (auto path = PieGeometry(cx, cy, radius, fraction)) ctx_->FillGeometry(path.Get(), Brush(c));
+}
+
+void Painter::PushPieMask(float cx, float cy, float radius, float fraction) {
+    if (fraction >= 0.999f) {
+        Microsoft::WRL::ComPtr<ID2D1EllipseGeometry> circle;
+        factory_->CreateEllipseGeometry(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius, radius), &circle);
+        ctx_->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), circle.Get()), nullptr);
+        return;
+    }
+    auto path = PieGeometry(cx, cy, radius, std::max(0.0f, fraction));
+    ctx_->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), path.Get()), nullptr);
+}
+
+void Painter::ScreenCorner(D2D1_RECT_F sq, Corner corner, const ColorRgba& c) {
+    if (c.a <= 0.0f || !factory_) return;
+    const float size = std::min(sq.right - sq.left, sq.bottom - sq.top);
+    // The filled point is the screen corner itself; the arc bulges away from it.
+    D2D1_POINT_2F tip{}, a{}, b{};
+    D2D1_SWEEP_DIRECTION sweep = D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE;
+    switch (corner) {
+        case Corner::TopLeft:
+            tip = {sq.left, sq.top}; a = {sq.left + size, sq.top}; b = {sq.left, sq.top + size};
+            break;
+        case Corner::TopRight:
+            tip = {sq.right, sq.top}; a = {sq.right, sq.top + size}; b = {sq.right - size, sq.top};
+            break;
+        case Corner::BottomLeft:
+            tip = {sq.left, sq.bottom}; a = {sq.left, sq.bottom - size}; b = {sq.left + size, sq.bottom};
+            break;
+        case Corner::BottomRight:
+            tip = {sq.right, sq.bottom}; a = {sq.right - size, sq.bottom}; b = {sq.right, sq.bottom - size};
+            break;
+    }
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> path;
+    Microsoft::WRL::ComPtr<ID2D1GeometrySink> sink;
+    if (FAILED(factory_->CreatePathGeometry(&path)) || FAILED(path->Open(&sink))) return;
+    sink->BeginFigure(tip, D2D1_FIGURE_BEGIN_FILLED);
+    sink->AddLine(a);
+    sink->AddArc(D2D1::ArcSegment(b, D2D1::SizeF(size, size), 0.0f, sweep, D2D1_ARC_SIZE_SMALL));
+    sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+    sink->Close();
+    ctx_->FillGeometry(path.Get(), Brush(c));
+}
+
+void Painter::Text(std::wstring_view text, D2D1_RECT_F box, const ColorRgba& c, const FontSpec& font,
+                   DWRITE_TEXT_ALIGNMENT align) {
+    if (text.empty() || c.a <= 0.0f || box.right <= box.left) return;
+    auto layout = TypeEngine::Get().Layout(text, font, box.right - box.left, box.bottom - box.top, align);
+    if (!layout) return;
+    ctx_->DrawTextLayout(D2D1::Point2F(box.left, box.top), layout.Get(), Brush(c),
+                         D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT | D2D1_DRAW_TEXT_OPTIONS_CLIP);
+}
+
+void Painter::Icon(std::wstring_view name, float cx, float cy, float size, const ColorRgba& c,
+                   float fill, float weight) {
+    if (name.empty() || c.a <= 0.0f) return;
+    const FontSpec font{fonts::kIcons, size, weight, fill};
+    // Generous box: the glyph is one em square, centered by the format's alignment.
+    const float half = size;
+    const D2D1_RECT_F box = D2D1::RectF(cx - half, cy - half, cx + half, cy + half);
+    auto layout = TypeEngine::Get().Layout(name, font, box.right - box.left, box.bottom - box.top,
+                                           DWRITE_TEXT_ALIGNMENT_CENTER);
+    if (!layout) return;
+    ctx_->DrawTextLayout(D2D1::Point2F(box.left, box.top), layout.Get(), Brush(c));
+}
+
+float Painter::TextWidth(std::wstring_view text, const FontSpec& font) {
+    return TypeEngine::Get().MeasureWidth(text, font);
+}
+
+void Painter::PushRoundMask(D2D1_RECT_F r, float radius) {
+    if (!factory_) return;
+    const float rad = std::min({radius, (r.right - r.left) * 0.5f, (r.bottom - r.top) * 0.5f});
+    Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> geometry;
+    factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(r, rad, rad), &geometry);
+    ctx_->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), geometry.Get()), nullptr);
+}
+
+void Painter::PushOpacity(float opacity) {
+    ctx_->PushLayer(D2D1::LayerParameters1(
+                        D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                        D2D1::IdentityMatrix(), std::clamp(opacity, 0.0f, 1.0f)),
+                    nullptr);
+}
+
+void Painter::PopLayer() {
+    ctx_->PopLayer();
+}
+
+} // namespace loom::m3e

@@ -1,20 +1,28 @@
 #pragma once
 
+#include "loom/m3e/render/gpu.h"
+
 #include <windows.h>
 #include <d2d1_3.h>
-#include <d3d11.h>
-#include <dcomp.h>
-#include <dwrite_3.h>
-#include <dxgi1_3.h>
 #include <wrl/client.h>
 
 #include <cstdint>
-#include <string>
 
 namespace loom::m3e {
 
-/// Base class for transparent, GPU-accelerated DirectComposition + Direct2D 1.3 windows.
-/// Sleeps at 0.0% CPU when idle and wakes on input, timers, or active M3E spring animations.
+struct WindowOptions {
+    bool topmost = true;
+    /// Clicking never activates the window, so the app the user was in keeps focus
+    /// (the bar must not become "the active window" it is reporting).
+    bool no_activate = true;
+    /// Input passes through to whatever is below (decorative surfaces such as screen corners).
+    bool click_through = false;
+};
+
+enum class PointerButton { Left, Right, Middle, Back, Forward };
+
+/// Base class for transparent, GPU-accelerated DirectComposition + Direct2D windows.
+/// Sleeps at 0% CPU when idle and only ticks while OnTick() reports running springs.
 class DCompWindow {
 public:
     DCompWindow() = default;
@@ -23,73 +31,75 @@ public:
     DCompWindow(const DCompWindow&) = delete;
     DCompWindow& operator=(const DCompWindow&) = delete;
 
-    /// Creates the Win32 window and initializes D3D11/D2D1/DirectWrite/DirectComposition.
-    /// Coordinates (x, y, width, height) are in physical screen pixels.
-    bool Create(const wchar_t* title, int x, int y, int width, int height, UINT initial_dpi = 96);
+    /// Creates the window and its composition surface. Coordinates are physical pixels.
+    bool Create(const wchar_t* title, int x, int y, int width, int height, UINT dpi, const WindowOptions& options = {});
 
     void Show();
     void Hide();
     void Close();
+    [[nodiscard]] bool IsVisible() const noexcept { return visible_; }
 
-    /// Drops the swapchain and D2D target to release VRAM when a lazy overlay is hidden.
+    /// Moves/resizes the window (physical pixels) and its swapchain.
+    void SetBounds(int x, int y, int width, int height);
+    void SetDpi(UINT dpi);
+
+    /// Drops the swapchain to release VRAM while a lazy overlay is hidden.
     void ReleaseGpuSurface();
 
-    /// Requests at least one frame render (and starts VSync ticking if OnTick returns true).
+    /// Renders at least one more frame (and keeps ticking while OnTick returns true).
     void RequestFrame();
 
-    /// Runs the idle-sleep message loop until WM_QUIT.
-    int RunMessageLoop();
+    /// Runs the shared idle-sleep message loop until WM_QUIT (drives every DCompWindow).
+    static int RunMessageLoop();
 
     [[nodiscard]] HWND Hwnd() const noexcept { return hwnd_; }
+    [[nodiscard]] UINT Dpi() const noexcept { return dpi_; }
     [[nodiscard]] float DpiScale() const noexcept { return static_cast<float>(dpi_) / 96.0f; }
     [[nodiscard]] float LogicalWidth() const noexcept { return static_cast<float>(width_px_) / DpiScale(); }
     [[nodiscard]] float LogicalHeight() const noexcept { return static_cast<float>(height_px_) / DpiScale(); }
 
 protected:
-    [[nodiscard]] ID2D1DeviceContext5* D2DContext() const noexcept { return d2d_ctx_.Get(); }
-    [[nodiscard]] IDWriteFactory5* DWriteFactory() const noexcept { return dwrite_factory_.Get(); }
-
     virtual void OnCreated() {}
-    /// Advance spring physics by dt seconds. Return true to keep ticking at VSync.
+    /// Advance animations by dt seconds. Return true to keep ticking at VSync.
     virtual bool OnTick(float /*dt*/) { return false; }
-    /// Render UI in logical DIPs (D2D transform is pre-scaled to monitor DPI).
+    /// Render in DIPs: the context DPI already matches the monitor.
     virtual void OnRender(ID2D1DeviceContext5* ctx, float width_dip, float height_dip) = 0;
 
     virtual void OnPointerMove(float /*x_dip*/, float /*y_dip*/) {}
     virtual void OnPointerLeave() {}
-    virtual void OnPointerDown(float /*x_dip*/, float /*y_dip*/) {}
-    virtual void OnPointerUp(float /*x_dip*/, float /*y_dip*/) {}
+    virtual void OnPointerDown(PointerButton /*button*/, float /*x_dip*/, float /*y_dip*/) {}
+    virtual void OnPointerUp(PointerButton /*button*/, float /*x_dip*/, float /*y_dip*/) {}
+    /// delta > 0 scrolls up/away from the user (one notch = 1.0).
+    virtual void OnWheel(float /*delta*/, float /*x_dip*/, float /*y_dip*/) {}
     virtual void OnKeyDown(UINT /*vk*/) {}
     virtual void OnTimer(UINT_PTR /*id*/) {}
     virtual void OnSystemStateDirty() {}
+    /// Sees every message first. Return true (and set result) to consume it.
+    virtual bool OnMessage(UINT /*msg*/, WPARAM /*wp*/, LPARAM /*lp*/, LRESULT& /*result*/) { return false; }
 
 private:
     static LRESULT CALLBACK WndProcStatic(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     LRESULT HandleMessage(UINT msg, WPARAM wp, LPARAM lp);
 
-    bool InitDeviceResources();
-    bool CreateSwapChainAndTarget();
+    bool BuildSurface();
+    void DropSurface();
     void ResizeSurface(int width_px, int height_px);
+    /// Returns true while this window wants more frames.
+    bool TickAndRender(float dt);
     void RenderFrame();
+    void HandleDeviceLoss();
+    void PointerEvent(UINT msg, WPARAM wp, LPARAM lp);
 
     HWND hwnd_ = nullptr;
     UINT dpi_ = 96;
-    int width_px_ = 100;
-    int height_px_ = 44;
+    int width_px_ = 1;
+    int height_px_ = 1;
     bool visible_ = false;
     bool animating_ = false;
     bool tracking_mouse_ = false;
+    uint64_t gpu_generation_ = 0;
 
-    Microsoft::WRL::ComPtr<ID3D11Device> d3d_device_;
-    Microsoft::WRL::ComPtr<IDXGIDevice> dxgi_device_;
-    Microsoft::WRL::ComPtr<IDXGIFactory2> dxgi_factory_;
-    // ID2D1Factory6 -> ID2D1Device5 -> ID2D1DeviceContext5 (SVG + color fonts, Win10 1703+).
-    Microsoft::WRL::ComPtr<ID2D1Factory6> d2d_factory_;
-    Microsoft::WRL::ComPtr<ID2D1Device5> d2d_device_;
     Microsoft::WRL::ComPtr<ID2D1DeviceContext5> d2d_ctx_;
-    Microsoft::WRL::ComPtr<IDWriteFactory5> dwrite_factory_;
-
-    Microsoft::WRL::ComPtr<IDCompositionDevice> dcomp_device_;
     Microsoft::WRL::ComPtr<IDCompositionTarget> dcomp_target_;
     Microsoft::WRL::ComPtr<IDCompositionVisual> dcomp_visual_;
     Microsoft::WRL::ComPtr<IDXGISwapChain1> swap_chain_;

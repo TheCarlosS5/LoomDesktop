@@ -109,6 +109,16 @@ struct ColorRgba {
         return D2D1::ColorF(r, g, b, a);
     }
 
+    /// ii's ColorUtils.mix: `amount` of *this plus (1 - amount) of `other`.
+    [[nodiscard]] constexpr ColorRgba Mix(const ColorRgba& other, float amount) const noexcept {
+        return Lerp(other, *this, amount);
+    }
+
+    /// ii's ColorUtils.transparentize: removes `amount` (0..1) of the alpha.
+    [[nodiscard]] constexpr ColorRgba Transparentize(float amount) const noexcept {
+        return ColorRgba{r, g, b, a * (1.0f - std::clamp(amount, 0.0f, 1.0f))};
+    }
+
     static constexpr ColorRgba Lerp(const ColorRgba& x, const ColorRgba& y, float t) noexcept {
         const float u = std::clamp(t, 0.0f, 1.0f);
         return ColorRgba{

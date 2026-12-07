@@ -24,6 +24,8 @@ ColorScheme ExtractFromDynamicScheme(const DynamicScheme& ds, uint32_t seed_argb
     out.is_dark = is_dark;
     out.seed_argb = seed_argb;
 
+    out.background = get(MaterialDynamicColors::Background());
+    out.on_background = get(MaterialDynamicColors::OnBackground());
     out.surface = get(MaterialDynamicColors::Surface());
     out.surface_dim = get(MaterialDynamicColors::SurfaceDim());
     out.surface_bright = get(MaterialDynamicColors::SurfaceBright());
@@ -54,6 +56,10 @@ ColorScheme ExtractFromDynamicScheme(const DynamicScheme& ds, uint32_t seed_argb
     out.outline_variant = get(MaterialDynamicColors::OutlineVariant());
     out.error = get(MaterialDynamicColors::Error());
     out.on_error = get(MaterialDynamicColors::OnError());
+    out.error_container = get(MaterialDynamicColors::ErrorContainer());
+    out.on_error_container = get(MaterialDynamicColors::OnErrorContainer());
+    out.inverse_surface = get(MaterialDynamicColors::InverseSurface());
+    out.inverse_on_surface = get(MaterialDynamicColors::InverseOnSurface());
 
     return out;
 }

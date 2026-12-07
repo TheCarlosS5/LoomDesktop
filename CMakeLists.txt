@@ -60,16 +60,32 @@ target_link_libraries(loom_core PUBLIC user32 dbghelp)
 
 # 4. loom_sys (monitors, DPI, WIC wallpaper + MCU seed extraction)
 add_library(loom_sys STATIC
+    libs/sys/src/appbar.cpp
+    libs/sys/src/audio.cpp
     libs/sys/src/display.cpp
+    libs/sys/src/foreground.cpp
+    libs/sys/src/media.cpp
+    libs/sys/src/network.cpp
+    libs/sys/src/service_thread.cpp
+    libs/sys/src/system_info.cpp
+    libs/sys/src/vdesk.cpp
     libs/sys/src/wallpaper.cpp
 )
 target_include_directories(loom_sys PUBLIC libs/sys/include)
-target_link_libraries(loom_sys PUBLIC loom_core loom_mcu user32 shcore windowscodecs ole32)
+target_link_libraries(loom_sys PUBLIC
+    loom_core loom_mcu
+    user32 shell32 shcore windowscodecs ole32 oleaut32 dwmapi version
+    iphlpapi wlanapi pdh
+    windowsapp  # C++/WinRT (media sessions)
+)
 
 # 5. loom_m3e (DirectComposition + Direct2D 1.3 + DirectWrite + M3E springs/palette/widgets)
 add_library(loom_m3e STATIC
     libs/m3e/src/tokens/palette.cpp
+    libs/m3e/src/render/gpu.cpp
     libs/m3e/src/render/dcomp_window.cpp
+    libs/m3e/src/render/painter.cpp
+    libs/m3e/src/text/type_engine.cpp
     libs/m3e/src/widgets/primitives.cpp
 )
 target_include_directories(loom_m3e PUBLIC libs/m3e/include)
@@ -90,8 +106,25 @@ target_link_libraries(loom_m3e PUBLIC
 # 6. Applications
 add_executable(loom-shell WIN32
     apps/shell/src/main.cpp
+    apps/shell/src/ii_bar.cpp
 )
-target_link_libraries(loom-shell PRIVATE loom_m3e loom_sys loom_core ole32)
+target_link_libraries(loom-shell PRIVATE loom_m3e loom_sys loom_core ole32 shcore)
+
+# Bundled fonts (fetched by tools/dev/fetch-deps.ps1) next to the executable.
+set(LOOM_FONTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts")
+if(EXISTS "${LOOM_FONTS_DIR}/GoogleSansFlex.ttf")
+    add_custom_command(TARGET loom-shell POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:loom-shell>/assets/fonts"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${LOOM_FONTS_DIR}/GoogleSansFlex.ttf"
+            "${LOOM_FONTS_DIR}/GoogleSansFlex-OFL.txt"
+            "${LOOM_FONTS_DIR}/MaterialSymbolsRounded.ttf"
+            "${LOOM_FONTS_DIR}/MaterialSymbols-LICENSE.txt"
+            "$<TARGET_FILE_DIR:loom-shell>/assets/fonts"
+        VERBATIM)
+else()
+    message(WARNING "Bundled fonts missing: run tools/dev/fetch-deps.ps1 (the bar falls back to Segoe UI)")
+endif()
 
 add_executable(loom-host WIN32
     apps/host/src/main.cpp

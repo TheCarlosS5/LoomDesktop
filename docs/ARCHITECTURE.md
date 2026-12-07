@@ -26,11 +26,45 @@
 - `InstallCrashHandler()` registers `SetUnhandledExceptionFilter` to write `.dmp` minidumps into `%LOCALAPPDATA%\LoomDesktop\crashes\` alongside Release PDBs (`/Zi` + `/DEBUG:FULL`).
 - No `CreateProcess` in runtime hot paths: all system helpers are statically linked via `loom_sys`.
 
-## 4. Roadmap
+## 4. Coexisting with Windows
+
+LoomDesktop takes the *look* of end-4's illogical-impulse (ii) and draws it with its own engine; it
+does not replace or patch Windows' shell:
+
+- The Windows taskbar, Start, Alt+Tab, Task View and toasts stay. The bar reserves its edge with the
+  documented AppBar API (`SHAppBarMessage`), so maximized windows end below it.
+- No Explorer internals: virtual desktops are read from Explorer's registry values (watched with
+  `RegNotifyChangeKeyValue`) plus `IVirtualDesktopManager`; switching sends Windows' own Ctrl+Win+Arrow.
+- No system hotkey is intercepted. Loom's own shortcut: `Ctrl+Alt+Shift+Q` quits the shell.
+- Until Loom has its own panels, the bar opens Windows' equivalents (quick settings, notification
+  center, Task View, Snipping Tool).
+- If the shell exits or crashes, nothing stays hidden or broken: Explorer drops the AppBar
+  reservation with the window.
+
+## 5. Event-driven services (`loom_sys`)
+
+| Service | Source | Wakes on |
+| --- | --- | --- |
+| Active window | `SetWinEventHook` (foreground, restore, title of the focused process) | events |
+| Virtual desktops | registry + `IVirtualDesktopManager` | registry change, focus change |
+| Media | WinRT `GlobalSystemMediaTransportControlsSessionManager` | session/property events |
+| Audio | Core Audio `IAudioEndpointVolumeCallback`, `IMMNotificationClient` | volume/mute/device events |
+| Network | `NotifyNetworkConnectivityHintChange`, WLAN notifications | connectivity/signal events |
+| Battery | `RegisterPowerSettingNotification` | power events |
+| CPU / RAM / page file | `GetSystemTimes`, `GlobalMemoryStatusEx`, PDH | 3 s coalescable timer (as ii) |
+
+All blocking or cross-process COM work runs on one MTA `ServiceThread`; snapshots reach the UI
+thread through `StateMailbox<T>` + `PostMessageW(kWmStateDirty)`.
+
+## 6. Roadmap
 
 - **Phase 0 (Done):** Repository scaffold, CMake/Ninja/CI, `loom_core`, `loom-host` Job Object supervisor.
-- **Phase 1 (Done):** DirectComposition + Direct2D 1.3 + DirectWrite + Yoga + M3E spring/palette engine + interactive Pixel M3E status bar prototype.
-- **Phase 2:** Multi-monitor `SHAppBarMessage` top bar, audio/brightness/virtual-desktops/keyrouter migrated from `ii-windows` `host/src/` into `loom_sys`.
-- **Phase 3:** Lazy Quick Settings (morphing tiles, sliders, safe SMTC media card, WinRT notifications) + OSD.
-- **Phase 4:** Floating Dock with cached DWM thumbnails + instant Pixel Search Launcher.
-- **Phase 5:** Desktop M3E widgets (`WorkerW` layer), `loom-settings.exe`, and 2-hour SMTC churn / RAM-VRAM stress suite.
+- **Phase 1 (Done):** DirectComposition + Direct2D + DirectWrite engine, springs, M3 palette.
+- **Phase 2 (In progress):** ii top bar on the primary monitor: AppBar, screen corners, active window,
+  resources, media, virtual desktops, clock, utility buttons, battery, audio/network indicators,
+  wallpaper-driven theme with animated transitions. Next: multi-monitor, popups/tooltips, brightness
+  scroll, Bluetooth indicator, workspace app icons.
+- **Phase 3:** Right sidebar (quick toggles, sliders, notifications) and OSD, replacing the interim
+  links to Windows' panels.
+- **Phase 4:** Overview/launcher and dock.
+- **Phase 5:** Desktop widgets, `loom-settings.exe`, long-run RAM/VRAM stress suite.

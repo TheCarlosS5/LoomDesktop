@@ -1,0 +1,146 @@
+#include "loom/sys/media.h"
+#include "loom/core/log.h"
+
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Media.Control.h>
+
+#include <algorithm>
+
+namespace loom::sys {
+
+using namespace winrt::Windows::Media::Control;
+
+struct MediaService::Impl {
+    ServiceThread* thread = nullptr;
+    HWND notify = nullptr;
+    MediaService* owner = nullptr;
+
+    GlobalSystemMediaTransportControlsSessionManager manager{nullptr};
+    GlobalSystemMediaTransportControlsSession session{nullptr};
+    winrt::event_token sessions_changed{}, current_changed{};
+    winrt::event_token props_changed{}, playback_changed{}, timeline_changed{};
+
+    void PostRefresh() {
+        if (thread) thread->Post([this] { Refresh(); });
+    }
+
+    void Unbind() {
+        if (!session) return;
+        try {
+            session.MediaPropertiesChanged(props_changed);
+            session.PlaybackInfoChanged(playback_changed);
+            session.TimelinePropertiesChanged(timeline_changed);
+        } catch (...) {
+        }
+        session = nullptr;
+    }
+
+    void Bind() {
+        Unbind();
+        session = manager ? manager.GetCurrentSession() : nullptr;
+        if (!session) return;
+        // Handlers run on WinRT thread-pool threads: only hand the work to our thread.
+        props_changed = session.MediaPropertiesChanged([this](auto&&, auto&&) { PostRefresh(); });
+        playback_changed = session.PlaybackInfoChanged([this](auto&&, auto&&) { PostRefresh(); });
+        timeline_changed = session.TimelinePropertiesChanged([this](auto&&, auto&&) { PostRefresh(); });
+    }
+
+    void Refresh() {
+        MediaState s;
+        s.stamp = std::chrono::steady_clock::now();
+        try {
+            if (!session) Bind();
+            if (session) {
+                s.has_session = true;
+                const auto playback = session.GetPlaybackInfo();
+                s.playing = playback && playback.PlaybackStatus() ==
+                                            GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+
+                const auto props = session.TryGetMediaPropertiesAsync().get();
+                if (props) {
+                    s.title = std::wstring(props.Title());
+                    s.artist = std::wstring(props.Artist());
+                }
+
+                const auto timeline = session.GetTimelineProperties();
+                if (timeline) {
+                    using seconds = std::chrono::duration<double>;
+                    const double start = std::chrono::duration_cast<seconds>(timeline.StartTime()).count();
+                    const double end = std::chrono::duration_cast<seconds>(timeline.EndTime()).count();
+                    double position = std::chrono::duration_cast<seconds>(timeline.Position()).count() - start;
+                    s.duration_s = std::max(0.0, end - start);
+                    if (s.playing) {
+                        // Apps report the position only now and then: add the time since.
+                        const auto updated = timeline.LastUpdatedTime();
+                        const auto now = winrt::clock::now();
+                        if (updated.time_since_epoch().count() > 0 && updated <= now) {
+                            position += std::chrono::duration_cast<seconds>(now - updated).count();
+                        }
+                    }
+                    s.position_s = std::clamp(position, 0.0, s.duration_s > 0.0 ? s.duration_s : position);
+                }
+            }
+        } catch (const winrt::hresult_error& e) {
+            loom::core::LogWarn(L"Media refresh failed: " + std::wstring(e.message()));
+            session = nullptr;
+            s.has_session = false;
+        } catch (...) {
+            session = nullptr;
+            s.has_session = false;
+        }
+        owner->state.Publish(std::move(s), notify);
+    }
+
+    template <typename Fn>
+    void Command(Fn&& fn) {
+        if (!thread) return;
+        thread->Post([this, fn = std::forward<Fn>(fn)] {
+            try {
+                if (!session) Bind();
+                if (session) fn(session);
+            } catch (...) {
+            }
+        });
+    }
+};
+
+MediaService::MediaService() : impl_(std::make_unique<Impl>()) {
+    impl_->owner = this;
+}
+
+MediaService::~MediaService() = default;
+
+void MediaService::Start(ServiceThread& thread, HWND notify) {
+    impl_->thread = &thread;
+    impl_->notify = notify;
+    thread.Post([impl = impl_.get()] {
+        try {
+            impl->manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
+            impl->sessions_changed = impl->manager.SessionsChanged([impl](auto&&, auto&&) {
+                impl->thread->Post([impl] { impl->Bind(); impl->Refresh(); });
+            });
+            impl->current_changed = impl->manager.CurrentSessionChanged([impl](auto&&, auto&&) {
+                impl->thread->Post([impl] { impl->Bind(); impl->Refresh(); });
+            });
+            impl->Bind();
+        } catch (...) {
+            loom::core::LogWarn(L"Media session manager unavailable");
+        }
+        impl->Refresh();
+    });
+}
+
+void MediaService::TogglePlayPause() {
+    impl_->Command([](auto& s) { s.TryTogglePlayPauseAsync(); });
+}
+
+void MediaService::Next() {
+    impl_->Command([](auto& s) { s.TrySkipNextAsync(); });
+}
+
+void MediaService::Previous() {
+    impl_->Command([](auto& s) { s.TrySkipPreviousAsync(); });
+}
+
+} // namespace loom::sys

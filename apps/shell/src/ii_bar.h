@@ -1,0 +1,151 @@
+#pragma once
+
+#include "loom/m3e/motion/spring.h"
+#include "loom/m3e/render/dcomp_window.h"
+#include "loom/m3e/render/painter.h"
+#include "loom/m3e/tokens/ii_theme.h"
+#include "loom/sys/appbar.h"
+#include "loom/sys/audio.h"
+#include "loom/sys/foreground.h"
+#include "loom/sys/media.h"
+#include "loom/sys/network.h"
+#include "loom/sys/service_thread.h"
+#include "loom/sys/system_info.h"
+#include "loom/sys/vdesk.h"
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <string>
+
+namespace loom::shell {
+
+/// Click-through rounded screen corner under the bar (ii's "hug" style).
+class ScreenCornerWindow final : public m3e::DCompWindow {
+public:
+    explicit ScreenCornerWindow(m3e::Corner corner) : corner_(corner) {}
+    void SetColor(const m3e::ColorRgba& c);
+
+protected:
+    void OnRender(ID2D1DeviceContext5* ctx, float width_dip, float height_dip) override;
+
+private:
+    m3e::Corner corner_;
+    m3e::ColorRgba color_{0, 0, 0, 1};
+};
+
+/// Background services the bar listens to. They post kWmStateDirty to the bar window.
+struct Services {
+    sys::ServiceThread thread;
+    sys::VirtualDesktopService desktops;
+    sys::MediaService media;
+    sys::AudioService audio;
+    sys::NetworkService network;
+    sys::ResourceService resources;
+};
+
+/// The ii top bar, drawn by LoomDesktop's own engine and docked with the AppBar API.
+class IiBar final : public m3e::DCompWindow {
+public:
+    IiBar(Services& services, uint32_t seed_argb);
+    ~IiBar() override;
+
+    /// Creates the bar on the primary monitor, reserves its edge and starts the services.
+    bool Init();
+
+protected:
+    void OnCreated() override;
+    bool OnTick(float dt) override;
+    void OnRender(ID2D1DeviceContext5* ctx, float width_dip, float height_dip) override;
+    void OnPointerMove(float x, float y) override;
+    void OnPointerLeave() override;
+    void OnPointerDown(m3e::PointerButton button, float x, float y) override;
+    void OnPointerUp(m3e::PointerButton button, float x, float y) override;
+    void OnWheel(float delta, float x, float y) override;
+    void OnTimer(UINT_PTR id) override;
+    void OnSystemStateDirty() override;
+    bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
+
+private:
+    enum class Target { None, LeftSide, Media, Workspaces, Clock, UtilSnip, UtilTheme, RightSide };
+
+    struct Layout {
+        float width = 0, height = 0;
+        int form = 0;  // ii's useShortenedForm: 0 full, 1 shortened, 2 hella shortened
+        D2D1_RECT_F middle{}, left_group{}, ws_group{}, right_group{};
+        D2D1_RECT_F left_button{}, active_window{};
+        D2D1_RECT_F media{}, clock{}, battery{};
+        std::array<D2D1_RECT_F, 2> util{};
+        D2D1_RECT_F indicators{};
+        float ws_x0 = 0;
+        int ws_slots = 1;
+        float resources_left = 0;
+    };
+
+    void Reposition();
+    void SetTheme(uint32_t seed, bool dark);
+    [[nodiscard]] Layout ComputeLayout(float width, float height) const;
+    [[nodiscard]] Target HitTest(float x, float y, int* slot) const;
+    void ArmClockTimer();
+    void UpdateMediaTimer();
+    void SetFullscreenHidden(bool hidden);
+
+    void DrawLeftSide(m3e::Painter& p, const Layout& l);
+    void DrawResourcesAndMedia(m3e::Painter& p, const Layout& l);
+    void DrawWorkspaces(m3e::Painter& p, const Layout& l);
+    void DrawClockGroup(m3e::Painter& p, const Layout& l);
+    void DrawRightSide(m3e::Painter& p, const Layout& l);
+    void DrawProgressIcon(m3e::Painter& p, float cx, float cy, float fraction, const wchar_t* icon,
+                          const m3e::ColorRgba& fg, const m3e::ColorRgba& bg);
+    [[nodiscard]] float IndicatorsContentWidth() const;
+
+    Services& services_;
+    sys::AppBar appbar_;
+    sys::ForegroundWatcher foreground_;
+    std::unique_ptr<ScreenCornerWindow> corner_left_;
+    std::unique_ptr<ScreenCornerWindow> corner_right_;
+    RECT monitor_{};
+    bool hidden_for_fullscreen_ = false;
+
+    // Theme
+    uint32_t seed_ = 0xFF6750A4;
+    bool dark_ = true;
+    m3e::ii::Colors colors_{}, colors_from_{}, colors_to_{};
+    m3e::SpringValue theme_t_{1.0f, m3e::springs::kDefaultEffects, 0.002f};
+
+    // Model
+    sys::ActiveWindowInfo active_;
+    sys::DesktopsState desktops_;
+    sys::MediaState media_;
+    sys::AudioState audio_;
+    sys::NetworkState network_;
+    sys::ResourceState resources_;
+    sys::BatteryState battery_;
+    std::wstring time_text_, date_text_;
+
+    // Interaction
+    Target hover_ = Target::None;
+    Target pressed_ = Target::None;
+    int hover_slot_ = -1;
+    int pressed_slot_ = -1;
+    Layout layout_{};
+
+    // Motion
+    m3e::SpringValue left_hover_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+    m3e::SpringValue right_hover_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+    std::array<m3e::SpringValue, 2> util_hover_{m3e::SpringValue{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f},
+                                                m3e::SpringValue{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f}};
+    m3e::SpringValue media_hover_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+    m3e::SpringValue clock_hover_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+    m3e::SpringValue ws_lead_{0.0f, m3e::ii::motion::kElementMoveSmall, 0.001f};
+    m3e::SpringValue ws_trail_{0.0f, m3e::ii::motion::kTrail, 0.001f};
+    m3e::SpringValue hover_lead_{0.0f, m3e::ii::motion::kElementMoveSmall, 0.001f};
+    m3e::SpringValue hover_trail_{0.0f, m3e::ii::motion::kTrail, 0.001f};
+    m3e::SpringValue hover_alpha_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+    m3e::SpringValue swap_shown_{1.0f, m3e::ii::motion::kElementMove, 0.002f};
+    m3e::SpringValue cpu_shown_{1.0f, m3e::ii::motion::kElementMove, 0.002f};
+    m3e::SpringValue mute_reveal_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+    m3e::SpringValue mic_reveal_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+};
+
+} // namespace loom::shell

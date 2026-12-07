@@ -16,6 +16,8 @@ struct ColorScheme {
     bool is_dark = true;
     uint32_t seed_argb = 0xFF6750A4;
 
+    ColorRgba background;
+    ColorRgba on_background;
     ColorRgba surface;
     ColorRgba surface_dim;
     ColorRgba surface_bright;
@@ -46,6 +48,10 @@ struct ColorScheme {
     ColorRgba outline_variant;
     ColorRgba error;
     ColorRgba on_error;
+    ColorRgba error_container;
+    ColorRgba on_error_container;
+    ColorRgba inverse_surface;
+    ColorRgba inverse_on_surface;
 };
 
 /// Generates a Material 3 Expressive tonal palette using Google's material-color-utilities.

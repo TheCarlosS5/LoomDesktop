@@ -7,6 +7,7 @@ out/
 # Fetched third-party dependencies (use tools/dev/fetch-deps.ps1)
 third_party/material-color-utilities/
 third_party/yoga/
+third_party/fonts/
 
 # Binaries, symbols, dumps, logs
 *.exe

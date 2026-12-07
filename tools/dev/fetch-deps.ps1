@@ -62,3 +62,35 @@ if ($yogaHave -eq $yogaTag) {
     Invoke-GitChecked @('clone', '-q', '--depth', '1', '--branch', $yogaTag, $yogaUrl, $yogaDest)
     Write-Output "Fetched yoga ($yogaTag) -> $yogaDest"
 }
+
+# 3. Fonts used by the ii-style UI, pinned by commit and SHA-256:
+#    Google Sans Flex (SIL OFL 1.1) and Material Symbols Rounded (Apache-2.0).
+$fontsDest = Join-Path $thirdParty 'fonts'
+New-Item -ItemType Directory -Force $fontsDest | Out-Null
+$mdiCommit = '10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7'
+$gfCommit = '4662aa00aa3cbe69de11428b65ead922c2ab9683'
+$fonts = @(
+    @{ Name = 'MaterialSymbolsRounded.ttf'; Sha = '7E74E36533CCEE12C2B81E75BFCF3CCF123D3BB7E7E46D65D94445F23DB0C97C'
+       Url = "https://raw.githubusercontent.com/google/material-design-icons/$mdiCommit/variablefont/MaterialSymbolsRounded%5BFILL,GRAD,opsz,wght%5D.ttf" },
+    @{ Name = 'MaterialSymbols-LICENSE.txt'; Sha = '58D1E17FFE5109A7AE296CAAFCADFDBE6A7D176F0BC4AB01E12A689B0499D8BD'
+       Url = "https://raw.githubusercontent.com/google/material-design-icons/$mdiCommit/LICENSE" },
+    @{ Name = 'GoogleSansFlex.ttf'; Sha = 'A9AC770798857D5E8AC593CED42B22E40A7C08CEC98319F92B0ECCC2783A77BA'
+       Url = "https://raw.githubusercontent.com/google/fonts/$gfCommit/ofl/googlesansflex/GoogleSansFlex%5BROND,opsz,slnt,wdth,wght%5D.ttf" },
+    @{ Name = 'GoogleSansFlex-OFL.txt'; Sha = 'FC13D69F63E36D284B6E383D4D1463D8AD404F0AA065E57CF961252D51063137'
+       Url = "https://raw.githubusercontent.com/google/fonts/$gfCommit/ofl/googlesansflex/OFL.txt" }
+)
+$ProgressPreference = 'SilentlyContinue'
+foreach ($f in $fonts) {
+    $out = Join-Path $fontsDest $f.Name
+    if ((Test-Path $out) -and ((Get-FileHash $out -Algorithm SHA256).Hash -eq $f.Sha)) {
+        Write-Output "$($f.Name) already present"
+        continue
+    }
+    Invoke-WebRequest -UseBasicParsing $f.Url -OutFile $out
+    $have = (Get-FileHash $out -Algorithm SHA256).Hash
+    if ($have -ne $f.Sha) {
+        Remove-Item $out -Force
+        throw "Hash mismatch for $($f.Name): $have"
+    }
+    Write-Output "Fetched $($f.Name)"
+}
