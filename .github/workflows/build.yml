@@ -1,0 +1,41 @@
+name: Build & Test (Windows)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch pinned dependencies
+        shell: pwsh
+        run: ./tools/dev/fetch-deps.ps1
+
+      - name: Setup MSVC + Windows SDK environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure (clang-release)
+        run: cmake --preset clang-release
+
+      - name: Build (clang-release)
+        run: cmake --build --preset clang-release
+
+      - name: Run unit tests
+        run: ctest --preset clang-release --output-on-failure
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: LoomDesktop-win64
+          path: |
+            build/clang-release/loom-shell.exe
+            build/clang-release/loom-host.exe
+            build/clang-release/loom-shell.pdb
+            build/clang-release/loom-host.pdb

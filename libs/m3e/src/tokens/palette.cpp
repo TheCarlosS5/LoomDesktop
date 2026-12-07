@@ -1,0 +1,88 @@
+#include "loom/m3e/tokens/palette.h"
+
+#include "cpp/cam/hct.h"
+#include "cpp/dynamiccolor/material_dynamic_colors.h"
+#include "cpp/scheme/scheme_expressive.h"
+#include "cpp/scheme/scheme_neutral.h"
+#include "cpp/scheme/scheme_tonal_spot.h"
+#include "cpp/scheme/scheme_vibrant.h"
+
+#include <memory>
+
+namespace loom::m3e {
+namespace {
+
+using namespace material_color_utilities;
+
+ColorScheme ExtractFromDynamicScheme(const DynamicScheme& ds, uint32_t seed_argb, bool is_dark) {
+    auto get = [&ds](const DynamicColor& dc) -> ColorRgba {
+        return ColorRgba::FromArgb(static_cast<uint32_t>(dc.GetArgb(ds)));
+    };
+
+    ColorScheme out;
+    out.is_dark = is_dark;
+    out.seed_argb = seed_argb;
+
+    out.surface = get(MaterialDynamicColors::Surface());
+    out.surface_dim = get(MaterialDynamicColors::SurfaceDim());
+    out.surface_bright = get(MaterialDynamicColors::SurfaceBright());
+    out.surface_container_lowest = get(MaterialDynamicColors::SurfaceContainerLowest());
+    out.surface_container_low = get(MaterialDynamicColors::SurfaceContainerLow());
+    out.surface_container = get(MaterialDynamicColors::SurfaceContainer());
+    out.surface_container_high = get(MaterialDynamicColors::SurfaceContainerHigh());
+    out.surface_container_highest = get(MaterialDynamicColors::SurfaceContainerHighest());
+    out.on_surface = get(MaterialDynamicColors::OnSurface());
+    out.on_surface_variant = get(MaterialDynamicColors::OnSurfaceVariant());
+
+    out.primary = get(MaterialDynamicColors::Primary());
+    out.on_primary = get(MaterialDynamicColors::OnPrimary());
+    out.primary_container = get(MaterialDynamicColors::PrimaryContainer());
+    out.on_primary_container = get(MaterialDynamicColors::OnPrimaryContainer());
+
+    out.secondary = get(MaterialDynamicColors::Secondary());
+    out.on_secondary = get(MaterialDynamicColors::OnSecondary());
+    out.secondary_container = get(MaterialDynamicColors::SecondaryContainer());
+    out.on_secondary_container = get(MaterialDynamicColors::OnSecondaryContainer());
+
+    out.tertiary = get(MaterialDynamicColors::Tertiary());
+    out.on_tertiary = get(MaterialDynamicColors::OnTertiary());
+    out.tertiary_container = get(MaterialDynamicColors::TertiaryContainer());
+    out.on_tertiary_container = get(MaterialDynamicColors::OnTertiaryContainer());
+
+    out.outline = get(MaterialDynamicColors::Outline());
+    out.outline_variant = get(MaterialDynamicColors::OutlineVariant());
+    out.error = get(MaterialDynamicColors::Error());
+    out.on_error = get(MaterialDynamicColors::OnError());
+
+    return out;
+}
+
+} // namespace
+
+ColorScheme GenerateColorScheme(
+    uint32_t seed_argb,
+    bool is_dark,
+    SchemeVariant variant,
+    double contrast_level) {
+    Hct source_hct(static_cast<Argb>(seed_argb));
+
+    std::unique_ptr<DynamicScheme> ds;
+    switch (variant) {
+        case SchemeVariant::Expressive:
+            ds = std::make_unique<SchemeExpressive>(source_hct, is_dark, contrast_level);
+            break;
+        case SchemeVariant::TonalSpot:
+            ds = std::make_unique<SchemeTonalSpot>(source_hct, is_dark, contrast_level);
+            break;
+        case SchemeVariant::Vibrant:
+            ds = std::make_unique<SchemeVibrant>(source_hct, is_dark, contrast_level);
+            break;
+        case SchemeVariant::Neutral:
+            ds = std::make_unique<SchemeNeutral>(source_hct, is_dark, contrast_level);
+            break;
+    }
+
+    return ExtractFromDynamicScheme(*ds, seed_argb, is_dark);
+}
+
+} // namespace loom::m3e

@@ -1,0 +1,20 @@
+# Build artifacts
+build/
+out/
+.vs/
+.vscode/
+
+# Fetched third-party dependencies (use tools/dev/fetch-deps.ps1)
+third_party/material-color-utilities/
+third_party/yoga/
+
+# Binaries, symbols, dumps, logs
+*.exe
+*.dll
+*.lib
+*.pdb
+*.dmp
+*.log
+*.user
+*.ilk
+*.exp

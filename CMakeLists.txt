@@ -1,0 +1,110 @@
+cmake_minimum_required(VERSION 3.21)
+project(LoomDesktop VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Static CRT so loom-host.exe and loom-shell.exe run without external VCRedist DLLs.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+if(MSVC)
+    add_compile_options(/utf-8 /EHsc)
+    if(CMAKE_BUILD_TYPE STREQUAL "Release")
+        add_compile_options(/Zi)
+        add_link_options(/DEBUG:FULL /OPT:REF /OPT:ICF "/PDBALTPATH:%_PDB%")
+    endif()
+endif()
+
+# Verify fetched dependencies
+set(MCU_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/material-color-utilities")
+set(YOGA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/yoga")
+
+if(NOT EXISTS "${MCU_DIR}/cpp/dynamiccolor/material_dynamic_colors.h")
+    message(FATAL_ERROR "Missing third_party/material-color-utilities. Run: powershell -ExecutionPolicy Bypass -File tools/dev/fetch-deps.ps1")
+endif()
+if(NOT EXISTS "${YOGA_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR "Missing third_party/yoga. Run: powershell -ExecutionPolicy Bypass -File tools/dev/fetch-deps.ps1")
+endif()
+
+# 1. Google material-color-utilities (Apache-2.0)
+file(GLOB_RECURSE MCU_SOURCES CONFIGURE_DEPENDS "${MCU_DIR}/cpp/*.cc")
+list(FILTER MCU_SOURCES EXCLUDE REGEX "_test\\.cc$")
+
+add_library(loom_mcu STATIC ${MCU_SOURCES})
+target_include_directories(loom_mcu
+    PUBLIC  "${MCU_DIR}"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/compat"
+)
+target_compile_definitions(loom_mcu PRIVATE _USE_MATH_DEFINES)
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(loom_mcu PRIVATE -Wno-everything /FIoptional)
+elseif(MSVC)
+    target_compile_options(loom_mcu PRIVATE /w /FIoptional)
+endif()
+
+# 2. Meta Yoga Flexbox (MIT)
+set(BUILD_TESTING_SAVED ${BUILD_TESTING})
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+add_subdirectory("${YOGA_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/yoga" EXCLUDE_FROM_ALL)
+set(BUILD_TESTING ${BUILD_TESTING_SAVED} CACHE BOOL "" FORCE)
+
+# 3. loom_core (logging, minidumps, StateMailbox, WinRT safety)
+add_library(loom_core STATIC
+    libs/core/src/log.cpp
+    libs/core/src/crash.cpp
+)
+target_include_directories(loom_core PUBLIC libs/core/include)
+target_compile_definitions(loom_core PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(loom_core PUBLIC user32 dbghelp)
+
+# 4. loom_sys (monitors, DPI, WIC wallpaper + MCU seed extraction)
+add_library(loom_sys STATIC
+    libs/sys/src/display.cpp
+    libs/sys/src/wallpaper.cpp
+)
+target_include_directories(loom_sys PUBLIC libs/sys/include)
+target_link_libraries(loom_sys PUBLIC loom_core loom_mcu user32 shcore windowscodecs ole32)
+
+# 5. loom_m3e (DirectComposition + Direct2D 1.3 + DirectWrite + M3E springs/palette/widgets)
+add_library(loom_m3e STATIC
+    libs/m3e/src/tokens/palette.cpp
+    libs/m3e/src/render/dcomp_window.cpp
+    libs/m3e/src/widgets/primitives.cpp
+)
+target_include_directories(loom_m3e PUBLIC libs/m3e/include)
+target_link_libraries(loom_m3e PUBLIC
+    loom_core
+    loom_mcu
+    yogacore
+    d3d11
+    dxgi
+    d2d1
+    dwrite
+    dcomp
+    dwmapi
+    user32
+    gdi32
+)
+
+# 6. Applications
+add_executable(loom-shell WIN32
+    apps/shell/src/main.cpp
+)
+target_link_libraries(loom-shell PRIVATE loom_m3e loom_sys loom_core ole32)
+
+add_executable(loom-host WIN32
+    apps/host/src/main.cpp
+)
+target_link_libraries(loom-host PRIVATE loom_core user32)
+
+# 7. Unit tests (CTest)
+enable_testing()
+
+add_executable(loom_spring_test tests/spring_test.cpp)
+target_link_libraries(loom_spring_test PRIVATE loom_m3e)
+add_test(NAME loom_spring_test COMMAND loom_spring_test)
+
+add_executable(loom_palette_test tests/palette_test.cpp)
+target_link_libraries(loom_palette_test PRIVATE loom_m3e)
+add_test(NAME loom_palette_test COMMAND loom_palette_test)

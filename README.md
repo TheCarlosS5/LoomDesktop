@@ -1,0 +1,49 @@
+# LoomDesktop
+
+Native **Material 3 Expressive (M3E)** desktop environment for Windows 11, written from scratch in **C++20 + Direct2D 1.3 + DirectWrite + DirectComposition**.
+
+> Born from the lessons of `ii-windows` and inspired by Material 3 Expressive and the Linux desktop customization community; rewritten from scratch natively for Windows.
+
+## Architecture Targets
+
+- **Memory:** ~25–50 MB resident RAM, < 30 MB VRAM in idle (lazy GPU surfaces freed when panels close).
+- **Startup:** < 400 ms cold start (native binary, zero QML/JS runtime or shader precompilation).
+- **Idle CPU:** 0.0% (message-loop sleep via `MsgWaitForMultipleObjects` / `GetMessageW` whenever all M3E springs settle).
+- **Motion & Color:** Interruptible M3E damped harmonic springs (`Spatial` & `Effects`), variable fonts via DirectWrite, and live wallpaper-driven HCT palettes via Google's `material-color-utilities`.
+
+## Repository Layout
+
+```text
+LoomDesktop/
+├── third_party/
+│   ├── compat/                   # Minimal Abseil stand-ins for material-color-utilities
+│   ├── material-color-utilities/ # Fetched by tools/dev/fetch-deps.ps1 (Apache-2.0)
+│   └── yoga/                     # Fetched by tools/dev/fetch-deps.ps1 (MIT)
+├── libs/
+│   ├── core/                     # Structured logging, minidumps, StateMailbox, WinRT guards
+│   ├── sys/                      # Native Windows services (monitors, DPI, WIC wallpaper + MCU)
+│   └── m3e/                      # DirectComposition window, M3E springs, palette, Yoga, widgets
+├── apps/
+│   ├── host/                     # loom-host.exe (Job Object supervisor, panic hotkey)
+│   └── shell/                    # loom-shell.exe (Pixel M3E status bar & desktop surfaces)
+├── tests/                        # CTest unit tests (springs, M3E palette)
+└── tools/dev/                    # Dependency fetcher & toolchain installer
+```
+
+## Building on Windows
+
+1. **Install the C++20 toolchain** (Visual Studio 2022 Build Tools, LLVM/clang-cl, CMake, Ninja):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools\dev\setup-toolchain.ps1
+   ```
+2. **Fetch pinned third-party dependencies** (`material-color-utilities` and `yoga`):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools\dev\fetch-deps.ps1
+   ```
+3. **Configure, build, and test:**
+   ```powershell
+   cmake --preset clang-release
+   cmake --build --preset clang-release
+   ctest --preset clang-release --output-on-failure
+   ```
+   Or push to GitHub to build automatically via `.github/workflows/build.yml`.
