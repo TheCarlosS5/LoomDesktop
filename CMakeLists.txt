@@ -54,6 +54,7 @@ add_library(loom_core STATIC
     libs/core/src/log.cpp
     libs/core/src/crash.cpp
     libs/core/src/json.cpp
+    libs/core/src/calc.cpp
 )
 target_include_directories(loom_core PUBLIC libs/core/include)
 target_compile_definitions(loom_core PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
@@ -64,6 +65,7 @@ add_library(loom_sys STATIC
     libs/sys/src/appbar.cpp
     libs/sys/src/audio.cpp
     libs/sys/src/brightness.cpp
+    libs/sys/src/app_catalog.cpp
     libs/sys/src/display.cpp
     libs/sys/src/foreground.cpp
     libs/sys/src/http.cpp
@@ -123,6 +125,7 @@ add_executable(loom-shell WIN32
     apps/shell/src/booru.cpp
     apps/shell/src/sidebar_left.cpp
     apps/shell/src/sidebar_right.cpp
+    apps/shell/src/launcher.cpp
 )
 target_link_libraries(loom-shell PRIVATE loom_m3e loom_sys loom_core ole32 shcore)
 
@@ -157,3 +160,7 @@ add_test(NAME loom_spring_test COMMAND loom_spring_test)
 add_executable(loom_palette_test tests/palette_test.cpp)
 target_link_libraries(loom_palette_test PRIVATE loom_m3e)
 add_test(NAME loom_palette_test COMMAND loom_palette_test)
+
+add_executable(loom_calc_test tests/calc_test.cpp)
+target_link_libraries(loom_calc_test PRIVATE loom_core)
+add_test(NAME loom_calc_test COMMAND loom_calc_test)

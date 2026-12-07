@@ -14,6 +14,9 @@ struct ActiveWindowInfo {
     std::wstring app_name;   // file description of the process, e.g. "Firefox"
     std::wstring title;
     bool is_desktop = true;  // nothing focused, or the desktop/taskbar
+    /// Windows' Start menu, search or notification center has the focus. The other fields
+    /// keep describing the last real window (the bar keeps its title).
+    bool shell_overlay = false;
 };
 
 /// Follows the foreground window through WinEvents (no polling): focus changes,

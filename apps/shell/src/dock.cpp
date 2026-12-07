@@ -406,6 +406,17 @@ void Dock::SetColors(const ii::Colors& colors) {
 }
 
 void Dock::SetForeground(const sys::ActiveWindowInfo& info) {
+    if (info.shell_overlay != shell_overlay_) {
+        shell_overlay_ = info.shell_overlay;
+        if (shell_overlay_ && preview_) preview_->Dismiss();
+    }
+    if (shell_overlay_) {
+        // Start opens where the taskbar would be, right over the dock: slide away until it closes.
+        KillTimer(Hwnd(), kHideTimer);
+        reveal_.SetTarget(0.0f);
+        if (IsVisible()) RequestFrame();
+        return;
+    }
     desktop_focused_ = info.is_desktop;
     if (info.hwnd) foreground_ = info.hwnd;
     UpdateReveal();
@@ -497,7 +508,7 @@ void Dock::Reposition() {
 // ------------------------------------------------------------------------------ reveal
 
 void Dock::UpdateReveal() {
-    if (fullscreen_hidden_) return;
+    if (fullscreen_hidden_ || shell_overlay_) return;
     const bool want = pinned_ || hovered_ || preview_hovered_ || edge_hovered_ || desktop_focused_ ||
                       (preview_ && preview_->IsOpen());
     if (want) {
@@ -714,7 +725,8 @@ void Dock::OnPointerUp(PointerButton button, float x, float y) {
             else if (button == PointerButton::Right) TogglePin(index);
             break;
         case Hit::Apps:
-            TapKey(VK_LWIN);  // ii opens its overview; Windows' Start until Loom has one
+            if (on_apps) on_apps();
+            else TapKey(VK_LWIN);
             break;
         case Hit::None:
             break;

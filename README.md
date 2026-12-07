@@ -10,7 +10,13 @@ Native **Material 3 Expressive (M3E)** desktop environment for Windows 11, writt
 > space through the official AppBar API. While it runs, the Windows taskbar is hidden and the ii dock
 > replaces it (start with `--keep-taskbar` to keep it); the taskbar comes back on exit, even after a
 > crash. Quit the shell with `Ctrl+Alt+Shift+Q`; if the taskbar is ever missing, run
-> `loom-shell --restore-taskbar`.
+> `loom-shell --restore-taskbar`. `Alt+Space` opens Loom's search (the Win key stays with Start).
+
+## Documentation
+
+- [docs/GUIA.md](docs/GUIA.md): user guide (Spanish): shortcuts, panels, launcher prefixes, files.
+- [docs/BITACORA.md](docs/BITACORA.md): development log (Spanish): what changed, why, how it was verified.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): engine, services and roadmap.
 
 ## Architecture Targets
 
@@ -34,7 +40,7 @@ LoomDesktop/
 ├── apps/
 │   ├── host/                     # loom-host.exe (Job Object supervisor, panic hotkey)
 │   └── shell/                    # loom-shell.exe (Pixel M3E status bar & desktop surfaces)
-├── tests/                        # CTest unit tests (springs, M3E palette)
+├── tests/                        # CTest unit tests (springs, M3E palette, calculator)
 └── tools/dev/                    # Dependency fetcher & toolchain installer
 ```
 

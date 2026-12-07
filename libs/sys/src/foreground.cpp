@@ -18,6 +18,15 @@ bool IsShellSurface(HWND hwnd) {
            cls == L"Shell_SecondaryTrayWnd";
 }
 
+/// Start, search and the notification center are XAML windows hosted by these processes.
+bool IsShellOverlayProcess(const std::wstring& image_path) {
+    const size_t slash = image_path.find_last_of(L'\\');
+    std::wstring exe = slash == std::wstring::npos ? image_path : image_path.substr(slash + 1);
+    for (auto& c : exe) c = static_cast<wchar_t>(towlower(c));
+    return exe == L"startmenuexperiencehost.exe" || exe == L"searchhost.exe" || exe == L"searchapp.exe" ||
+           exe == L"shellexperiencehost.exe";
+}
+
 } // namespace
 
 ForegroundWatcher::~ForegroundWatcher() {
@@ -74,6 +83,16 @@ std::wstring ForegroundWatcher::AppNameFor(DWORD pid) {
 void ForegroundWatcher::OnForeground(HWND hwnd) {
     if (hwnd) hwnd = GetAncestor(hwnd, GA_ROOT);
     ActiveWindowInfo info;
+    if (hwnd) {
+        DWORD overlay_pid = 0;
+        GetWindowThreadProcessId(hwnd, &overlay_pid);
+        if (overlay_pid != GetCurrentProcessId() && IsShellOverlayProcess(ImagePathOf(overlay_pid))) {
+            ActiveWindowInfo overlay = current_;
+            overlay.shell_overlay = true;
+            if (callback_) callback_(overlay);
+            return;
+        }
+    }
     if (IsShellSurface(hwnd)) {
         info.is_desktop = true;
     } else {

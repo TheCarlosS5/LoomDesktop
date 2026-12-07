@@ -56,6 +56,7 @@ struct Colors {
     ColorRgba layer2, on_layer2, layer2_hover, layer2_active;
     ColorRgba subtext;
     ColorRgba primary, on_primary;
+    ColorRgba primary_container, on_primary_container, primary_container_hover, primary_container_active;
     ColorRgba secondary_container, on_secondary_container;
     ColorRgba secondary_container_hover, secondary_container_active;
     ColorRgba error, on_error;
@@ -85,6 +86,10 @@ inline Colors DeriveColors(const ColorScheme& m3, float background_transparency 
     c.subtext = m3.outline;
     c.primary = m3.primary;
     c.on_primary = m3.on_primary;
+    c.primary_container = m3.primary_container;
+    c.on_primary_container = m3.on_primary_container;
+    c.primary_container_hover = m3.primary_container.Mix(m3.on_primary_container, 0.90f);
+    c.primary_container_active = m3.primary_container.Mix(m3.on_primary_container, 0.80f);
     c.secondary_container = m3.secondary_container;
     c.on_secondary_container = m3.on_secondary_container;
     c.secondary_container_hover = m3.secondary_container.Mix(m3.on_secondary_container, 0.90f);
@@ -117,6 +122,10 @@ inline Colors Lerp(const Colors& a, const Colors& b, float t) {
     out.on_primary = ColorRgba::Lerp(a.on_primary, b.on_primary, t);
     out.secondary_container = ColorRgba::Lerp(a.secondary_container, b.secondary_container, t);
     out.on_secondary_container = ColorRgba::Lerp(a.on_secondary_container, b.on_secondary_container, t);
+    out.primary_container = ColorRgba::Lerp(a.primary_container, b.primary_container, t);
+    out.on_primary_container = ColorRgba::Lerp(a.on_primary_container, b.on_primary_container, t);
+    out.primary_container_hover = ColorRgba::Lerp(a.primary_container_hover, b.primary_container_hover, t);
+    out.primary_container_active = ColorRgba::Lerp(a.primary_container_active, b.primary_container_active, t);
     out.secondary_container_hover = ColorRgba::Lerp(a.secondary_container_hover, b.secondary_container_hover, t);
     out.secondary_container_active = ColorRgba::Lerp(a.secondary_container_active, b.secondary_container_active, t);
     out.error = ColorRgba::Lerp(a.error, b.error, t);

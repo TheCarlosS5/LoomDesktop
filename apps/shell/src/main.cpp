@@ -2,6 +2,7 @@
 #include "ii_bar.h"
 #include "sidebar_left.h"
 #include "sidebar_right.h"
+#include "launcher.h"
 
 #include "loom/core/crash.h"
 #include "loom/core/log.h"
@@ -84,15 +85,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 bar.on_network = [&right](const loom::sys::NetworkState& n) { right.SetNetwork(n); };
                 bar.on_brightness_step = [&right](float d) { right.StepBrightness(d); };
             }
+            // Alt+Space search (ii's overview search); the Win key stays with Start.
+            loom::shell::Launcher launcher(bar);
+            const bool launcher_ok = launcher.Init(bar.CurrentColors());
+            if (launcher_ok) launcher.on_right_sidebar = [&right] { right.OpenTodo(); };
             loom::sys::WindowTracker tracker;
             loom::shell::Dock dock(tracker, services.thread);
             const bool dock_ok = dock.Init(bar.CurrentColors(), taskbar.IsHiding());
-            bar.on_theme = [&dock, &left, &right, dock_ok](const loom::m3e::ii::Colors& c) {
+            bar.on_theme = [&dock, &left, &right, &launcher, dock_ok](const loom::m3e::ii::Colors& c) {
                 if (dock_ok) dock.SetColors(c);
                 left.SetColors(c);
                 right.SetColors(c);
+                launcher.SetColors(c);
             };
             if (dock_ok) {
+                if (launcher_ok) dock.on_apps = [&launcher] { launcher.Toggle(); };
                 bar.on_fullscreen = [&dock](bool hidden) { dock.SetFullscreenHidden(hidden); };
                 bar.on_foreground = [&dock](const loom::sys::ActiveWindowInfo& info) { dock.SetForeground(info); };
                 dock.SetForeground(bar.ActiveWindow());

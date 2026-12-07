@@ -30,6 +30,8 @@ public:
     bool Init(const m3e::ii::Colors& colors);
     void Toggle();
     void Open();
+    /// Opens on the to-do list, expanded even on a short screen (launcher's "/todo").
+    void OpenTodo();
     void Dismiss();
     void SetColors(const m3e::ii::Colors& colors);
     void SetAudio(const sys::AudioState& audio);

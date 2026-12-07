@@ -165,6 +165,16 @@ void SidebarRight::Open() {
     RequestFrame();
 }
 
+void SidebarRight::OpenTodo() {
+    bottom_tab_ = 1;
+    user_collapsed_ = false;
+    force_expand_ = true;
+    todo_focused_ = true;
+    Open();
+    column_scroll_.SetTarget(1e6f);
+    RequestFrame();
+}
+
 void SidebarRight::Dismiss() {
     if (!open_) return;
     open_ = false;

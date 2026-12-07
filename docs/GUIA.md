@@ -1,0 +1,151 @@
+# Guía de uso de LoomDesktop
+
+LoomDesktop (Loom) es un escritorio para Windows 11 con el aspecto de *illogical-impulse* (ii, de
+end-4) sobre un motor propio en C++ (Direct2D + DirectComposition). Convive con Windows: Inicio,
+Alt+Tab y las notificaciones siguen siendo los de Windows.
+
+Esta guía describe lo que hay **hoy**. El historial de cambios, con el porqué de cada decisión, está en
+[BITACORA.md](BITACORA.md); los detalles técnicos, en [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Arrancar y salir
+
+| Acción | Cómo |
+| --- | --- |
+| Arrancar | `build\clang-release\loom-shell.exe` (o `loom-host.exe`, que lo supervisa y lo reinicia si se cae) |
+| Salir | `Ctrl+Alt+Shift+Q` |
+| Matar Loom de emergencia (con `loom-host`) | `Ctrl+Alt+Shift+R` |
+| Mantener la barra de tareas de Windows | arrancar con `--keep-taskbar` |
+| Recuperar la barra de tareas si alguna vez no vuelve | `loom-shell --restore-taskbar` |
+
+Mientras Loom corre, **la barra de tareas de Windows se oculta** y el dock la reemplaza. Al salir (o si
+Loom se cae, o en el siguiente arranque) se restaura tal como estaba. Los iconos de la bandeja del
+sistema no se ven mientras tanto (Loom aún no tiene bandeja propia).
+
+## Atajos de teclado
+
+| Atajo | Qué hace |
+| --- | --- |
+| `Alt+Espacio` | Abre/cierra el buscador (lanzador de apps, calculadora, comandos) |
+| `Win` | El Inicio de Windows, sin cambios (el dock se aparta mientras está abierto) |
+| `Escape` | Cierra el panel abierto (buscador, barras laterales) |
+| `Ctrl+O` | Barra izquierda: ensanchar / estrechar |
+| `Ctrl+RePág` / `Ctrl+AvPág` | Barra izquierda: cambiar de pestaña |
+| `Ctrl+Alt+Shift+Q` | Salir de Loom |
+
+> `Alt+Espacio` sustituye, mientras Loom corre, al menú de sistema de la ventana (Restaurar, Mover,
+> Cerrar...) que Windows abre con ese atajo. Si otra app ya lo usa (por ejemplo PowerToys Run), Loom no
+> se lo quita: lo anota en el registro y el buscador se abre desde el botón de apps del dock.
+
+## Barra superior
+
+| Zona | Clic izquierdo | Otros |
+| --- | --- | --- |
+| Lado izquierdo (ventana activa) | Barra lateral izquierda (IA y anime) | Rueda: brillo |
+| Recursos / música | Pausa o reanuda | Clic derecho o botón «adelante»: siguiente; botón «atrás»: anterior |
+| Escritorios (puntos) | Cambia al escritorio virtual | Rueda: escritorio anterior/siguiente; clic derecho: Vista de tareas |
+| Botones de utilidad | Recorte de pantalla / modo claro-oscuro | |
+| Reloj | Barra lateral derecha | |
+| Lado derecho (sonido, Wi-Fi, batería) | Barra lateral derecha | Rueda: volumen |
+
+El color de todo Loom sale del fondo de pantalla y cambia con animación cuando cambias el fondo.
+
+## Dock
+
+- Muestra las apps fijadas y las abiertas, agrupadas como las agrupa la barra de tareas.
+- Las apps fijadas vienen de la barra de tareas de Windows la primera vez; después se guardan en
+  `dock-pins.tsv`.
+- Aparece al pasar el ratón por el borde inferior o con el escritorio vacío; el botón del alfiler lo
+  deja fijo (reserva su espacio en pantalla).
+- Clic: abrir o enfocar la app. Clic central: nueva ventana. Clic derecho: fijar o quitar.
+- Al pasar sobre una app abierta se ven miniaturas en vivo de sus ventanas (con botón de cerrar).
+- El botón de apps (cuadrícula) abre el buscador de Loom.
+- Se aparta solo cuando hay una app a pantalla completa y **mientras el Inicio, la búsqueda o el
+  centro de notificaciones de Windows están abiertos** (Windows los dibuja justo donde está el dock).
+
+## Buscador (`Alt+Espacio`)
+
+Escribe y pulsa `Enter` para ejecutar el resultado marcado; `↑`/`↓` cambian la selección, `Tab`
+completa con el nombre de la primera app y `Escape` cierra.
+
+Sin prefijo busca en todo a la vez: apps, calculadora, comando y búsqueda web. Con prefijo (los
+mismos que ii) busca solo en una cosa:
+
+| Prefijo | Busca | Ejemplo |
+| --- | --- | --- |
+| *(ninguno)* | Todo | `code`, `2+2` |
+| `>` | Solo apps | `>vsc` |
+| `=` | Calculadora | `=sqrt(2)*10` |
+| `$` | Ejecutar un comando, como `Win+R` | `$cmd /k ipconfig` |
+| `?` | Buscar en la web (Google, en tu navegador) | `?clima lima` |
+| `/` | Acciones de Loom | `/dark`, `/todo` |
+
+- **Apps:** las mismas que «Todas las apps» de Inicio. Coincide por inicio del nombre, por palabra,
+  por texto contenido o por iniciales (`vsc` → *Visual Studio Code*); no distingue tildes
+  (`camara` → *Cámara*). Las apps que más abres suben en la lista.
+- **Calculadora:** `+ - * / % ^`, paréntesis, `2(3+4)`, `2pi`, `50%`, `sqrt`, `sin`, `cos`, `tan`,
+  `log`, `ln`, `exp`, `abs`, `round`... Acepta `x`/`×`/`÷` y coma decimal (`1,5*2`). `Enter` copia el
+  resultado.
+- **Acciones:** `/dark` (`/oscuro`), `/light` (`/claro`), `/wallpaper` (`/fondo`), `/settings`
+  (`/ajustes`), `/todo` (`/tareas`, abre la lista de tareas), `/lock` (`/bloquear`).
+
+## Barra lateral izquierda (IA y anime)
+
+Se abre con clic en el lado izquierdo de la barra. Se cierra con `Escape` o al hacer clic fuera.
+
+**Inteligencia (Gemini):**
+
+| Comando | Qué hace |
+| --- | --- |
+| `/key TU_CLAVE` | Guarda la clave de la API de Google (cifrada con DPAPI, solo tu usuario puede leerla) |
+| `/model` | Lista los modelos; `/model NOMBRE` elige uno |
+| `/temp 0.7` | Temperatura de las respuestas |
+| `/prompt TEXTO` | Instrucción de sistema |
+| `/clear` | Borra la conversación |
+
+Las respuestas llegan en vivo y se muestran con Markdown (código, listas, enlaces).
+
+**Anime (boorus):** busca imágenes por etiquetas en yande.re, Konachan o Danbooru. Solo se piden
+imágenes clasificadas como aptas (*safe/general*).
+
+## Barra lateral derecha (ajustes rápidos)
+
+Se abre con clic en el reloj o en el lado derecho de la barra. Sustituye a los paneles de Wi-Fi y
+sonido de Windows, que con la barra de tareas oculta se quedaban abiertos sin poder cerrarse.
+
+- **Arriba:** tiempo encendido; Configuración, Bloquear y Energía (Suspender, Reiniciar, Apagar,
+  Salir de la sesión).
+- **Deslizadores:** brillo (pantalla del portátil por WMI, monitores externos por DDC/CI), volumen y
+  micrófono. Arrastrar o usar la rueda.
+- **Interruptores:** Wi-Fi (muestra la red), Bluetooth, silencio, micrófono, mantener despierto
+  (impide que la pantalla se apague mientras Loom corre) y modo oscuro. Clic derecho en Wi-Fi o
+  Bluetooth abre su página de Configuración.
+- **Centro:** mezclador de volumen por app (silencio y volumen de cada una) y Notificaciones
+  (todavía vacía: leer las notificaciones de Windows requiere que Loom esté instalado como paquete).
+- **Abajo:** calendario (flechas para cambiar de mes, clic en el título para volver a hoy) y lista
+  de tareas (escribe y `Enter`; casilla para completar; papelera para borrar).
+
+Si la pantalla es baja, el calendario se pliega a una fila («fecha • N tareas»); si lo despliegas
+igualmente, la columna se desplaza con la rueda. Nada se superpone.
+
+## Archivos de Loom
+
+Todo vive en `%LOCALAPPDATA%\LoomDesktop\`:
+
+| Archivo | Contenido |
+| --- | --- |
+| `logs\` | Registro de cada sesión (útil si algo falla) |
+| `dock-pins.tsv` | Apps fijadas en el dock |
+| `taskbar-restore` | Estado original de la barra de tareas (existe solo mientras está oculta) |
+| `secrets\*.bin` | Clave de Gemini, cifrada con DPAPI |
+| `ai.json` | Modelo, temperatura e instrucción de sistema de la IA |
+| `booru-provider.txt` | Último booru elegido |
+| `todo.json` | Lista de tareas |
+| `launcher-usage.tsv` | Cuántas veces abriste cada app desde el buscador (para ordenar) |
+
+## Límites conocidos
+
+- Un solo monitor (el principal).
+- Sin bandeja del sistema mientras la barra de tareas está oculta.
+- Sin lista de notificaciones de Windows (necesita identidad de paquete).
+- No se puede mover el Inicio de Windows: Windows lo coloca donde iría la barra de tareas. Por eso el
+  dock se aparta mientras está abierto.

@@ -60,6 +60,8 @@ does not replace or patch Windows' shell:
 | Volume mixer | `IAudioSessionManager2` sessions on the default speaker | re-read every 2 s only while the right sidebar shows it |
 | Brightness | WMI `WmiMonitorBrightness(Methods)` (built-in panel), DDC/CI VCP 0x10 (external monitor) | own thread, newest value wins; read when the sidebar opens |
 | Radios | `Windows.Devices.Radios` (Wi-Fi, Bluetooth switches) | `StateChanged` events |
+| App catalog | `shell:AppsFolder` via `IEnumShellItems`, icons via `IShellItemImageFactory` | own STA thread; refreshed when the launcher opens (at most every 10 min), icons on demand |
+| Launcher hotkey | `RegisterHotKey(Alt+Space)` | released on exit; never forced if another app owns it |
 | Network | `NotifyNetworkConnectivityHintChange`, WLAN notifications | connectivity/signal events |
 | Battery | `RegisterPowerSettingNotification` | power events |
 | CPU / RAM / page file | `GetSystemTimes`, `GlobalMemoryStatusEx`, PDH | 3 s coalescable timer (as ii) |
@@ -88,6 +90,10 @@ thread through `StateMailbox<T>` + `PostMessageW(kWmStateDirty)`.
 - **Phase 4 (dock done):** ii dock floating above the Windows taskbar: pinned + running apps grouped by
   AppUserModelID (as the taskbar groups them), monochrome icons, window-count dots, live DWM thumbnail
   previews with close buttons, pin mode reserving its own AppBar, hover/empty-desktop reveal, pins in
-  `%LOCALAPPDATA%\LoomDesktop\dock-pins.tsv`. Next: overview/launcher (the dock's "apps" button opens
-  Start until then), drag to reorder.
+  `%LOCALAPPDATA%\LoomDesktop\dock-pins.tsv`. The dock slides away while Windows' Start, search or
+  notification center has the focus (`ActiveWindowInfo::shell_overlay`), since Windows places them where
+  the taskbar would be. Launcher done: ii's overview search on Alt+Space (the Win key stays with
+  Start) and on the dock's "apps" button: All-apps entries, calculator (`loom_core` `calc`, unit
+  tested), run command, web search and `/` actions, with ii's prefixes. Next: the overview's window and
+  workspace grid, drag to reorder.
 - **Phase 5:** Desktop widgets, `loom-settings.exe`, long-run RAM/VRAM stress suite.

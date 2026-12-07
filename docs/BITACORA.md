@@ -1,0 +1,103 @@
+# Bitácora de desarrollo
+
+Qué se hizo en cada etapa, por qué y cómo se comprobó. Lo más reciente va arriba. La guía de uso está en
+[GUIA.md](GUIA.md); la arquitectura, en [ARCHITECTURE.md](ARCHITECTURE.md).
+
+Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria privada del proceso
+`loom-shell` y CPU de un núcleo durante 10 s.
+
+---
+
+## 2026-12-07 · Buscador con Alt+Espacio; el dock se aparta del Inicio
+
+**Pedido:** un menú propio con otro atajo (Alt+Espacio, como Spotlight en Mac) en lugar de quitarle la
+tecla Windows al Inicio; que el Inicio de Windows no quede encima del dock; documentar todo.
+
+**Hecho:**
+- **Buscador** (`apps/shell/src/launcher.*`), copia del buscador del *overview* de ii: barra en forma de
+  píldora que se ensancha al escribir (210 → 360 px, como `searchWidthCollapsed/searchWidth` de ii),
+  lista de hasta 15 resultados con el seleccionado en `primaryContainer`, prefijos de ii
+  (`> = $ ? /`).
+- **Atajo** con `RegisterHotKey(Alt+Espacio)`: es la vía documentada, no intercepta el teclado y se
+  libera al salir. Si otra app lo tiene registrado, Loom no lo fuerza.
+- **Catálogo de apps** (`libs/sys/app_catalog.*`): enumera `shell:AppsFolder` (las mismas apps que
+  «Todas las apps» de Inicio) en un hilo STA propio; los iconos se decodifican bajo demanda solo para
+  los resultados visibles, con un tope de caché para no crecer en memoria.
+- **Calculadora** (`libs/core/calc.*`) con prueba unitaria `loom_calc_test` (32 comprobaciones).
+- **Dock e Inicio:** el Inicio de Windows se abre donde iría la barra de tareas y no se puede mover con
+  APIs documentadas. En su lugar, `ForegroundWatcher` marca como `shell_overlay` cuando el foco lo
+  tienen Inicio, la búsqueda o el centro de notificaciones (`StartMenuExperienceHost`, `SearchHost`,
+  `ShellExperienceHost`), y el dock se desliza fuera hasta que se cierran. La barra superior mantiene el
+  título de la ventana anterior.
+- El botón de apps del dock abre el buscador en vez del Inicio.
+- Documentación en español: esta bitácora y [GUIA.md](GUIA.md).
+
+**Comprobado:** Alt+Espacio abre y cierra; «code» y «vsc» encuentran Visual Studio Code; `(2+3)*4^2`
+da 50; `/` lista las acciones y `/todo` abre la lista de tareas; el dock visible desaparece al pulsar
+Win y vuelve al cerrar Inicio. Consumo: 49 MB, 0,16 % de un núcleo.
+
+**Ajuste durante la prueba:** la coincidencia difusa inicial aceptaba letras sueltas en orden, y
+«code» encontraba «**Co**nfiguración **de**l sistema». Ahora solo acepta iniciales de palabras.
+
+**Pendiente:** el color del Inicio de Windows según el fondo (se puede hacer con el ajuste de Windows
+«color de énfasis automático»; queda para más adelante); vista de ventanas y escritorios del overview.
+
+---
+
+## 2026-12-07 · Barra lateral derecha (`75e4997`)
+
+**Pedido:** la barra derecha de ii cuidando que los elementos no se amontonen; además, los paneles de
+Wi-Fi y sonido de Windows se quedaban abiertos («atravesados») al abrirlos desde la barra.
+
+**Causa del fallo:** la barra abría `ms-actioncenter:`; esos paneles se cierran con la barra de tareas
+real, que Loom oculta, así que no había forma de cerrarlos.
+
+**Hecho:** el reloj y el lado derecho abren la barra derecha propia: tiempo encendido, energía,
+deslizadores (brillo por WMI o DDC/CI en su propio hilo; volumen y micrófono directos), interruptores
+(Wi-Fi y Bluetooth con `Windows.Devices.Radios`), mezclador por app, calendario y tareas.
+Diseño medido: alturas calculadas en cada fotograma; si falta sitio el grupo inferior se pliega y, si se
+fuerza a desplegar, la columna se desplaza.
+
+**Comprobado:** Bluetooth encendido y apagado de vuelta; tareas guardadas; plegado automático al abrir
+el menú de energía; cierre con Escape y al hacer clic fuera. Consumo: 48 MB, 0,31 %.
+
+---
+
+## 2026-12-07 · Barra lateral izquierda: IA y anime (`70d9e88`)
+
+Chat con Gemini (respuestas en vivo por SSE sobre WinHTTP, clave cifrada con DPAPI, comandos `/key
+/model /temp /prompt /clear`, Markdown) y buscador de imágenes de boorus solo con contenido apto.
+Piezas nuevas del motor: JSON, cliente HTTP, almacén de secretos, decodificación WIC, campo de texto
+multilínea y texto enriquecido. También se corrigió un cierre con error al salir (servicios que
+liberaban COM después de desinicializarlo).
+
+---
+
+## 2026-12-07 · Ocultar la barra de tareas; el dock copia sus anclajes (`71fd0e8`)
+
+**Decisión del usuario:** ocultar del todo la barra de tareas mientras Loom corre, siempre
+restaurándola. Se guarda el estado original antes de tocar nada y se restaura al salir, desde el
+manejador de fallos, desde `loom-host`, en el siguiente arranque o con `--restore-taskbar`. El dock lee
+las apps ancladas a la barra de tareas en su mismo orden.
+
+---
+
+## 2026-12-07 · Dock de ii (`57ca8f4`)
+
+Apps fijadas y abiertas agrupadas por AppUserModelID, iconos monocromos, puntos por ventana, vistas
+previas en vivo con DWM y modo fijado que reserva espacio con la API AppBar.
+
+---
+
+## 2026-12-07 · Barra superior de ii sobre motor propio (`8124f5d`)
+
+Motor compartido (un dispositivo D3D11/D2D/DComp para todas las ventanas), fuentes variables incluidas,
+servicios del sistema por eventos en un único hilo (ventana activa, escritorios virtuales, multimedia,
+audio, red, batería, recursos) y tema derivado del fondo de pantalla.
+
+---
+
+## 2026-12-07 · Inicio del proyecto (`c6cf6a4`, `88238f5`)
+
+Estructura del repositorio, bibliotecas `loom_core`, `loom_sys`, `loom_m3e`, supervisor `loom-host`,
+pruebas y CI.

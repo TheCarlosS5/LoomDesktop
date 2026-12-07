@@ -22,6 +22,10 @@ struct IconPixels {
     std::vector<uint8_t> mono;
 };
 
+/// Icon of a shell item by parsing name (a path, or "shell:AppsFolder\<AUMID>").
+/// Needs COM on the calling thread; nullptr when the item has none.
+std::shared_ptr<IconPixels> ShellItemIcon(const std::wstring& parsing_name, int px);
+
 struct PinnedApp {
     std::wstring id;      // grouping key (see AppIdentity)
     std::wstring launch;  // ShellExecute target (a .lnk keeps its arguments and AUMID)

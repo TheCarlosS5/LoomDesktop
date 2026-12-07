@@ -76,6 +76,10 @@ std::shared_ptr<IconPixels> DecodeIcon(IShellItem* item, int px) {
 
 } // namespace
 
+std::shared_ptr<IconPixels> ShellItemIcon(const std::wstring& parsing_name, int px) {
+    return DecodeIcon(ItemFor(parsing_name).Get(), px);
+}
+
 WindowTracker::~WindowTracker() {
     if (debounce_) CloseHandle(debounce_);
 }

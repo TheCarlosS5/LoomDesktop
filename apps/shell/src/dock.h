@@ -11,6 +11,7 @@
 #include <dwmapi.h>
 
 #include <map>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -98,6 +99,8 @@ public:
     void SetColors(const m3e::ii::Colors& colors);
     void SetForeground(const sys::ActiveWindowInfo& info);
     void SetFullscreenHidden(bool hidden);
+    /// The "apps" button (ii opens its overview/launcher); Start when unset.
+    std::function<void()> on_apps;
 
     // From the preview and edge trigger windows.
     void OnPreviewHover(bool hovered);
@@ -166,6 +169,7 @@ private:
     bool edge_hovered_ = false;
     bool desktop_focused_ = false;
     bool fullscreen_hidden_ = false;
+    bool shell_overlay_ = false;  // Windows' Start/search is open: step aside, even when pinned
     HWND foreground_ = nullptr;
 
     Hit hover_hit_ = Hit::None;
