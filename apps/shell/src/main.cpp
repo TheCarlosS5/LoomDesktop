@@ -4,6 +4,7 @@
 #include "sidebar_right.h"
 #include "hotkeys.h"
 #include "launcher.h"
+#include "start_menu.h"
 #include "osd.h"
 #include "settings.h"
 #include "settings_window.h"
@@ -12,6 +13,7 @@
 #include "loom/core/log.h"
 #include "loom/m3e/render/gpu.h"
 #include "loom/m3e/text/type_engine.h"
+#include "loom/sys/start_blocker.h"
 #include "loom/sys/taskbar.h"
 #include "loom/sys/wallpaper.h"
 
@@ -108,13 +110,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     if (osd_ok) osd.OnBrightness(v);
                 };
             }
-            // Alt+Space search (ii's overview search); the Win key stays with Start.
+            // Alt+Space search (ii's overview search).
             loom::shell::Launcher launcher(bar);
             const bool launcher_ok = launcher.Init(bar.CurrentColors());
             if (launcher_ok) launcher.on_right_sidebar = [&right] { right.OpenTodo(); };
+            // Loom's own Start, opened by Win / Ctrl+Esc instead of Windows' (user's choice; off in settings).
+            loom::shell::StartMenu start(launcher);
+            const bool start_ok = launcher_ok && start.Init(bar.CurrentColors());
+            if (start_ok) start.on_search = [&launcher](const std::wstring& text) { launcher.OpenWithText(text); };
+            loom::sys::StartBlocker start_blocker;
             // Global shortcuts: work over any app, released while a full-screen app is in front.
             loom::shell::Hotkeys hotkeys;
             const bool hotkeys_ok = hotkeys.Init();
+            const auto apply_start = [&](bool on) {
+                using namespace loom::shell;
+                hotkeys.SetEnabled(kHotkeyStartWin, on && start_ok);
+                hotkeys.SetEnabled(kHotkeyStartCtrlEsc, on && start_ok);
+                // Never block Windows' Start without a working replacement: the hook runs only
+                // while Win+0x97 is registered to Loom.
+                if (on && start_ok && hotkeys.Registered(kHotkeyStartWin)) start_blocker.Start();
+                else start_blocker.Stop();
+            };
             loom::sys::WindowTracker tracker;
             loom::shell::Dock dock(tracker, services.thread);
             const bool dock_ok = dock.Init(bar.CurrentColors(), taskbar.IsHiding());
@@ -123,6 +139,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             const bool settings_ok = settings_window.Init(bar.CurrentColors(), settings);
             if (settings_ok) {
                 right.on_loom_settings = [&settings_window] { settings_window.Open(); };
+                start.on_loom_settings = [&settings_window] { settings_window.Open(); };
                 launcher.on_settings = [&settings_window] { settings_window.Open(); };
                 settings_window.shortcut_taken = [&hotkeys](int id) { return hotkeys.Taken(id); };
                 settings_window.on_change = [&](const loom::shell::LoomSettings& s) {
@@ -135,6 +152,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                         dock.SetPinned(settings.dock_pinned);
                     }
                     hotkeys.SetEnabled(loom::shell::kHotkeyLauncher, settings.launcher_hotkey);
+                    apply_start(settings.replace_start);
                 };
             }
             bar.on_dark_changed = [&](bool dark) {
@@ -145,13 +163,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             bar.on_wallpaper_seed = [&](uint32_t seed) {
                 if (settings_ok) settings_window.SetWallpaperSeed(seed);
             };
-            bar.on_theme = [&dock, &left, &right, &launcher, &settings_window, &osd, dock_ok](const loom::m3e::ii::Colors& c) {
+            bar.on_theme = [&dock, &left, &right, &launcher, &settings_window, &osd, &start, dock_ok](const loom::m3e::ii::Colors& c) {
                 if (dock_ok) dock.SetColors(c);
                 left.SetColors(c);
                 right.SetColors(c);
                 launcher.SetColors(c);
                 settings_window.SetColors(c);
                 osd.SetColors(c);
+                start.SetColors(c);
             };
             if (dock_ok) {
                 if (launcher_ok) dock.on_apps = [&launcher] { launcher.Toggle(); };
@@ -163,7 +182,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     loom::shell::SaveSettings(settings);
                     if (settings_ok) settings_window.Sync(settings);
                 };
-                bar.on_foreground = [&dock](const loom::sys::ActiveWindowInfo& info) { dock.SetForeground(info); };
                 dock.SetForeground(bar.ActiveWindow());
             } else {
                 loom::core::LogError(L"Dock creation failed; continuing with the bar only");
@@ -184,12 +202,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 }
                 hotkeys.Add(kHotkeyDarkMode, MOD_CONTROL | MOD_WIN | MOD_SHIFT, 'D', L"Ctrl+Win+Shift+D", L"dark mode",
                             [&bar] { bar.ToggleDark(); });
+                if (start_ok) {
+                    // The hook turns a lone Win into Win+0x97 and Ctrl+Esc into Ctrl+0x97 (see StartBlocker);
+                    // these stay registered over full-screen apps, as Start does.
+                    hotkeys.Add(kHotkeyStartWin, MOD_WIN, loom::sys::StartBlocker::kTriggerVk, L"Win+0x97", L"Loom Start",
+                                [&start] { start.Toggle(); }, false, true);
+                    hotkeys.Add(kHotkeyStartCtrlEsc, MOD_CONTROL, loom::sys::StartBlocker::kTriggerVk, L"Ctrl+0x97", L"Loom Start",
+                                [&start] { start.Toggle(); }, false, true);
+                }
             }
+            apply_start(settings.replace_start);
+            // If Windows' Start opens anyway (keys typed into an admin window never reach the hook),
+            // replace it: Loom's Start takes the foreground and Windows' closes on its own.
+            ULONGLONG last_replace = 0;
+            bar.on_foreground = [&dock, &start, &start_blocker, &last_replace, dock_ok, start_ok](const loom::sys::ActiveWindowInfo& info) {
+                if (dock_ok) dock.SetForeground(info);
+                if (start_ok && info.start_overlay && start_blocker.running() && !start_blocker.RecentWinCombo() && !start.IsOpen() &&
+                    GetTickCount64() - last_replace > 1500) {
+                    last_replace = GetTickCount64();
+                    loom::core::LogInfo(L"Windows Start opened past the hook (admin window in front?); replacing it");
+                    loom::sys::StartBlocker::Trigger();
+                }
+            };
             bar.on_fullscreen = [&dock, &hotkeys, dock_ok](bool hidden) {
                 if (dock_ok) dock.SetFullscreenHidden(hidden);
                 hotkeys.SetSuspended(hidden);
             };
             code = loom::m3e::DCompWindow::RunMessageLoop();
+            start_blocker.Stop();
             hotkeys.Clear();
             // Service tasks point into the tracker: stop them before it goes out of scope.
             bar.on_theme = nullptr;

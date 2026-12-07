@@ -8,6 +8,47 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · Inicio propio de Loom (el de Windows, bloqueado)
+
+**Pedido:** como el Inicio de Windows no se puede mover ni achicar sin inyectar código, el usuario
+eligió «lo peor»: que no se abra nunca mientras Loom corre (tecla Windows, `Ctrl+Esc`...) y hacer un
+Inicio propio de Loom. Cambia la decisión anterior de dejar la tecla Win al Inicio de Windows.
+
+**Bloqueo** (`libs/sys/.../start_blocker.*`): gancho de teclado de bajo nivel (`WH_KEYBOARD_LL`) en un
+hilo propio de prioridad alta, para que Windows nunca lo descarte por lento. Windows abre su Inicio al
+soltar Win si no se pulsó otra tecla entremedias; el gancho se traga ese «soltar» y lo reinyecta
+precedido de la tecla virtual 0x97: Windows ve la combinación Win+0x97 (no abre nada) y Loom la tiene
+registrada con `RegisterHotKey`, que además le da permiso para ponerse delante (con una simple
+notificación entre hilos el Inicio de Loom se habría abierto sin foco). `Ctrl+Esc` se convierte igual en
+`Ctrl+0x97`; `Ctrl+Shift+Esc` (Administrador de tareas) no se toca. Las teclas que inyecta Loom llevan
+una marca para que el gancho las ignore; si Windows rechazara la inyección, la tecla pasa tal cual en
+vez de quedarse pegada. Todas las combinaciones `Win+tecla` pasan intactas.
+- Primer intento con `F24`: Windows reserva `Win+F21…F24` (la tecla Copilot usa `Win+Shift+F23`), y la
+  protección hizo su trabajo: como el atajo no se pudo registrar, el gancho no se activó y el Inicio de
+  Windows siguió funcionando. Se probaron otras teclas y se eligió 0x97 (sin asignar; 0xE8 está libre
+  pero AutoHotkey la usa como tecla de máscara).
+- **Plan B:** Windows oculta a un gancho normal las teclas que van a ventanas de administrador. Si el
+  Inicio de Windows aparece sin que el gancho haya visto un `Win+tecla` reciente, Loom inyecta Win+0x97,
+  abre el suyo y el de Windows se cierra al perder el foco. Sin probar: requiere una ventana elevada.
+
+**Inicio de Loom** (`apps/shell/src/start_menu.*`): centrado encima del dock, con el estilo de ii:
+búsqueda (al escribir pasa al buscador con la letra tecleada), cuadrícula de anclados (hasta 24, con
+altura que se adapta a las filas), «Todas las apps» por letras con desplazamiento, usuario y botones de
+Configuración de Loom, Explorador, Configuración de Windows y Energía. Clic derecho: anclar/desanclar y
+ejecutar como administrador. Los anclados se siembran con las apps fijadas en la barra de tareas de
+Windows, las más usadas del buscador y algunas de Windows. Comparte catálogo e iconos con el buscador
+(no duplica memoria). Las acciones de energía pasaron a `libs/sys/.../power.*`, compartidas con la barra
+derecha. Ajuste nuevo: «Usar el Inicio de Loom en lugar del de Windows» (se aplica al momento).
+
+**Comprobado:** con una ventana de prueba delante, Win y `Ctrl+Esc` abren el Inicio de Loom y la ventana
+solo recibe Win/Ctrl; `Win+S` sigue abriendo la búsqueda de Windows sin que el plan B salte; Win no queda
+pegada; escribir «calc» en el Inicio abre el buscador con la Calculadora; con una app en pantalla
+completa, Win abre el Inicio de Loom; el interruptor de ajustes devuelve el Inicio de Windows al
+momento y lo vuelve a sustituir. Se vieron «Todas las apps», el menú contextual y el de energía (sin
+ejecutar ninguna acción).
+
+---
+
 ## 2026-12-07 · Atajos globales, iconos diminutos y el Inicio de Windows
 
 **Pedido:** que los atajos del entorno funcionen en cualquier app salvo en pantalla completa (exclusiva

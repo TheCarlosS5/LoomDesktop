@@ -26,7 +26,8 @@ bool Hotkeys::Init() {
     return hwnd_ != nullptr;
 }
 
-void Hotkeys::Add(int id, UINT mods, UINT vk, std::wstring keys, std::wstring action, std::function<void()> run, bool enabled) {
+void Hotkeys::Add(int id, UINT mods, UINT vk, std::wstring keys, std::wstring action, std::function<void()> run, bool enabled,
+                  bool always) {
     Binding b;
     b.id = id;
     b.mods = mods;
@@ -35,6 +36,7 @@ void Hotkeys::Add(int id, UINT mods, UINT vk, std::wstring keys, std::wstring ac
     b.action = std::move(action);
     b.run = std::move(run);
     b.enabled = enabled;
+    b.always = always;
     bindings_.push_back(std::move(b));
     Apply(bindings_.back());
 }
@@ -70,9 +72,16 @@ bool Hotkeys::Taken(int id) const {
     return false;
 }
 
+bool Hotkeys::Registered(int id) const {
+    for (const Binding& b : bindings_) {
+        if (b.id == id) return b.registered;
+    }
+    return false;
+}
+
 void Hotkeys::Apply(Binding& b) {
     if (!hwnd_) return;
-    const bool want = b.enabled && !suspended_;
+    const bool want = b.enabled && (b.always || !suspended_);
     if (want && !b.registered) {
         b.registered = RegisterHotKey(hwnd_, b.id, b.mods | MOD_NOREPEAT, b.vk) != FALSE;
         if (!b.registered && !b.taken) {
@@ -91,9 +100,9 @@ LRESULT CALLBACK Hotkeys::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
     } else if (msg == WM_HOTKEY) {
         auto* self = reinterpret_cast<Hotkeys*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-        if (self && !self->suspended_) {
+        if (self) {
             for (const Binding& b : self->bindings_) {
-                if (b.id != static_cast<int>(wp) || !b.run) continue;
+                if (b.id != static_cast<int>(wp) || !b.run || (self->suspended_ && !b.always)) continue;
                 const auto run = b.run;  // the action may change the bindings
                 run();
                 break;

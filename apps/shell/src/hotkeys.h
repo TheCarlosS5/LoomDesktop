@@ -15,6 +15,8 @@ enum HotkeyId : int {
     kHotkeyRightSidebar,   // Win+Alt+N (ii: Super+N)
     kHotkeySettings,       // Win+Alt+I (like Win+I for Windows' settings)
     kHotkeyDarkMode,       // Ctrl+Win+Shift+D (ii's shortcut)
+    kHotkeyStartWin,       // Win+0x97: a lone Win press, turned into this by sys::StartBlocker
+    kHotkeyStartCtrlEsc,   // Ctrl+0x97: Ctrl+Esc, likewise
 };
 
 /// Loom's global shortcuts. Registered with RegisterHotKey, so they work over any app, and
@@ -31,6 +33,7 @@ public:
         std::wstring action;  // what it does
         std::function<void()> run;
         bool enabled = true;     // user setting
+        bool always = false;     // stays registered over full-screen apps (Start's replacement)
         bool registered = false;
         bool taken = false;      // another app owns the combination
     };
@@ -41,7 +44,8 @@ public:
     Hotkeys& operator=(const Hotkeys&) = delete;
 
     bool Init();
-    void Add(int id, UINT mods, UINT vk, std::wstring keys, std::wstring action, std::function<void()> run, bool enabled = true);
+    void Add(int id, UINT mods, UINT vk, std::wstring keys, std::wstring action, std::function<void()> run, bool enabled = true,
+             bool always = false);
     void SetEnabled(int id, bool enabled);
     /// A full-screen app is in front: release every shortcut until it leaves.
     void SetSuspended(bool suspended);
@@ -49,6 +53,7 @@ public:
     void Clear();
 
     [[nodiscard]] bool Taken(int id) const;
+    [[nodiscard]] bool Registered(int id) const;
     [[nodiscard]] bool suspended() const noexcept { return suspended_; }
     [[nodiscard]] const std::vector<Binding>& bindings() const noexcept { return bindings_; }
 

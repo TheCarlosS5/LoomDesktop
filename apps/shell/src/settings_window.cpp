@@ -34,7 +34,7 @@ constexpr float kSwatch = 40.0f;
 constexpr int kChoiceMode = 1, kChoiceSource = 2, kChoiceVariant = 3, kChoiceContrast = 4;
 constexpr int kSwClock = 10, kSwCorners = 11, kSwUtil = 12;
 constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22;
-constexpr int kSwTaskbar = 30, kSwHotkey = 31;
+constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32;
 constexpr int kLinkSystem = 40, kLinkAbout = 50;
 
 constexpr uint32_t kPresets[] = {0xFF6750A4, 0xFF1E88E5, 0xFF00ACC1, 0xFF00897B, 0xFF43A047, 0xFF9E9D24,
@@ -248,6 +248,7 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kSwDockPin: s.dock_pinned = !s.dock_pinned; break;
                     case kSwTaskbar: s.hide_taskbar = !s.hide_taskbar; break;
                     case kSwHotkey: s.launcher_hotkey = !s.launcher_hotkey; break;
+                    case kSwStart: s.replace_start = !s.replace_start; break;
                     default: break;
                 }
             });
@@ -556,11 +557,17 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
                   T(L"Applies the next time Loom starts; it always comes back when Loom exits",
                     L"Se aplica al volver a iniciar Loom; siempre vuelve al salir de Loom"),
                   settings_.hide_taskbar);
+    const bool start_taken = settings_.replace_start && shortcut_taken && shortcut_taken(kHotkeyStartWin);
+    y = SwitchRow(p, y, kSwStart, T(L"Use Loom's Start instead of Windows'", L"Usar el Inicio de Loom en lugar del de Windows"),
+                  start_taken ? T(L"Could not take the Win key; Windows' Start stays", L"No se pudo tomar la tecla Windows; sigue el Inicio de Windows")
+                              : T(L"Win and Ctrl+Esc open Loom's; Win+key shortcuts keep working. Windows' returns when Loom exits",
+                                  L"Win y Ctrl+Esc abren el de Loom; los atajos Win+tecla siguen igual. El de Windows vuelve al cerrar Loom"),
+                  settings_.replace_start);
     const bool taken = settings_.launcher_hotkey && shortcut_taken && shortcut_taken(kHotkeyLauncher);
     y = SwitchRow(p, y, kSwHotkey, T(L"Open the search with Alt+Space", L"Abrir el buscador con Alt+Espacio"),
                   taken ? T(L"Another app already uses Alt+Space; the search opens from the dock",
                             L"Otra app ya usa Alt+Espacio; el buscador se abre desde el dock")
-                        : T(L"Like Spotlight; the Win key still opens Start", L"Como Spotlight; la tecla Windows sigue abriendo Inicio"),
+                        : T(L"Like Spotlight on macOS", L"Como Spotlight en macOS"),
                   settings_.launcher_hotkey);
     y = Section(p, y + 12.0f, L"keyboard", T(L"Keyboard shortcuts", L"Atajos de teclado"));
     y = Paragraph(p, y,
@@ -571,6 +578,7 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
                     L"Loom añaden Alt."),
                   colors_.subtext, iis::font_size::kSmaller);
     const auto taken_id = [this](int id) { return shortcut_taken && shortcut_taken(id); };
+    if (settings_.replace_start) y = ShortcutRow(p, y, L"Win · Ctrl+Esc", T(L"Loom's Start", L"Inicio de Loom"), false);
     y = ShortcutRow(p, y, T(L"Alt+Space", L"Alt+Espacio"), T(L"Search", L"Buscador"),
                     settings_.launcher_hotkey && taken_id(kHotkeyLauncher));
     y = ShortcutRow(p, y, L"Win+Alt+A", T(L"Left sidebar (AI, boorus)", L"Barra izquierda (IA, boorus)"), taken_id(kHotkeyLeftSidebar));

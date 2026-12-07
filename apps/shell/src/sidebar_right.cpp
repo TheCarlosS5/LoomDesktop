@@ -3,10 +3,10 @@
 #include "loom/core/json.h"
 #include "loom/core/log.h"
 #include "loom/m3e/render/gpu.h"
+#include "loom/sys/power.h"
 #include "loom/sys/secrets.h"
 #include "loom/sys/system_info.h"
 
-#include <powrprof.h>
 #include <shellscalingapi.h>
 
 #include <algorithm>
@@ -62,18 +62,6 @@ std::wstring Uptime() {
     if (days || hours) out += std::to_wstring(hours) + (Spanish() ? L" h " : L"h ");
     out += std::to_wstring(mins) + (Spanish() ? L" min" : L"m");
     return out;
-}
-
-bool EnableShutdownPrivilege() {
-    HANDLE token = nullptr;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token)) return false;
-    TOKEN_PRIVILEGES tp{};
-    tp.PrivilegeCount = 1;
-    tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
-    const bool ok = LookupPrivilegeValueW(nullptr, SE_SHUTDOWN_NAME, &tp.Privileges[0].Luid) &&
-                    AdjustTokenPrivileges(token, FALSE, &tp, 0, nullptr, nullptr) && GetLastError() == ERROR_SUCCESS;
-    CloseHandle(token);
-    return ok;
 }
 
 std::wstring FormatDate(const SYSTEMTIME& st, const wchar_t* format) {
@@ -308,22 +296,9 @@ float SidebarRight::SliderValueAt(const D2D1_RECT_F& track, float x) const {
 
 void SidebarRight::RunPowerAction(int index) {
     Dismiss();
-    switch (index) {
-        case 0:  // sleep
-            SetSuspendState(FALSE, FALSE, FALSE);
-            break;
-        case 1:  // restart
-            if (EnableShutdownPrivilege()) ExitWindowsEx(EWX_REBOOT, SHTDN_REASON_FLAG_PLANNED);
-            break;
-        case 2:  // shut down
-            if (EnableShutdownPrivilege()) ExitWindowsEx(EWX_SHUTDOWN | EWX_POWEROFF, SHTDN_REASON_FLAG_PLANNED);
-            break;
-        case 3:  // sign out
-            ExitWindowsEx(EWX_LOGOFF, 0);
-            break;
-        default:
-            break;
-    }
+    constexpr sys::PowerAction kActions[] = {sys::PowerAction::Sleep, sys::PowerAction::Restart, sys::PowerAction::Shutdown,
+                                             sys::PowerAction::SignOut};
+    if (index >= 0 && index < 4) sys::RunPowerAction(kActions[index]);
 }
 
 // ======================================================================================

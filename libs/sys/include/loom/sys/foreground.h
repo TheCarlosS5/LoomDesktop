@@ -17,6 +17,8 @@ struct ActiveWindowInfo {
     /// Windows' Start menu, search or notification center has the focus. The other fields
     /// keep describing the last real window (the bar keeps its title).
     bool shell_overlay = false;
+    /// The overlay is Windows' Start or search (not the notification center).
+    bool start_overlay = false;
 };
 
 /// Follows the foreground window through WinEvents (no polling): focus changes,

@@ -30,7 +30,8 @@ sistema no se ven mientras tanto (Loom aún no tiene bandeja propia).
 | `Win+Alt+N` | Abre/cierra la barra derecha (ajustes rápidos) — en ii es `Super+N` |
 | `Win+Alt+I` | Abre/cierra la Configuración de Loom (como `Win+I` abre la de Windows) |
 | `Ctrl+Win+Shift+D` | Cambia entre modo oscuro y claro (el mismo atajo que ii) |
-| `Win` | El Inicio de Windows, sin cambios (el dock se aparta mientras está abierto) |
+| `Win` o `Ctrl+Esc` | Abre/cierra el [Inicio de Loom](#inicio-de-loom) (el de Windows queda bloqueado mientras Loom corre) |
+| `Win+tecla` | Los atajos de Windows (`Win+E`, `Win+D`, `Win+S`, `Win+L`...) siguen funcionando igual |
 | `Escape` o `Alt+F4` | Cierra el panel abierto (buscador, barras laterales, configuración) |
 | `Ctrl+O` | Barra izquierda: ensanchar / estrechar |
 | `Ctrl+RePág` / `Ctrl+AvPág` | Barra izquierda y Configuración: cambiar de pestaña o página |
@@ -46,9 +47,29 @@ al salir de ella. `Ctrl+Alt+Shift+Q` (salir) sigue activo siempre. Windows conse
 (`Win+A`, `Win+N`...), por eso los de Loom añaden `Alt`. Si otra app ya usa alguno, aparece como «Lo
 usa otra app» en Configuración de Loom → Sistema → Atajos de teclado.
 
-> **El Inicio de Windows** no se puede mover ni achicar desde fuera: Windows acepta mover su ventana,
-> pero el contenido se sigue dibujando en el mismo sitio (comprobado). Herramientas como Windhawk lo
-> logran inyectando código dentro del proceso del Inicio.
+## Inicio de Loom
+
+Mientras Loom corre, la tecla Windows y `Ctrl+Esc` abren el Inicio de Loom en lugar del de Windows. Al
+cerrar Loom (o si falla) el de Windows vuelve solo. Se desactiva en Configuración de Loom → Sistema →
+«Usar el Inicio de Loom en lugar del de Windows», al momento y sin reiniciar.
+
+Aparece centrado encima del dock, con el estilo de ii:
+
+- **Buscar:** escribe directamente; la primera letra abre el [buscador](#buscador-altespacio) con lo
+  que escribas (apps, calculadora, comandos, web).
+- **Anclados:** cuadrícula de hasta 24 apps. La primera vez se llena con las apps fijadas en la barra
+  de tareas de Windows, las que más abriste desde el buscador y algunas de Windows. Clic derecho en una
+  app: anclar/desanclar y, si es un programa de escritorio, ejecutar como administrador.
+- **Todas las apps:** la lista completa por orden alfabético con letras de grupo; rueda para desplazar.
+- **Abajo:** tu nombre y los botones Configuración de Loom, Explorador de archivos, Configuración de
+  Windows y Energía (Bloquear, Suspender, Reiniciar, Apagar, Cerrar sesión).
+- **Teclado:** flechas para moverte, `Enter` abre, `Escape` cierra el menú abierto, vuelve de «Todas
+  las apps» o cierra el Inicio.
+
+> Cómo funciona: un gancho de teclado convierte la pulsación sola de Win en una combinación que Windows
+> no usa (por eso su Inicio no se abre) y que Loom tiene registrada. Si tienes delante una ventana de
+> administrador, Windows no deja que el gancho vea el teclado; en ese caso el Inicio de Windows llega a
+> abrirse un instante y Loom lo sustituye por el suyo.
 
 ## Barra superior
 
@@ -157,7 +178,7 @@ La ventana se mueve arrastrando su cabecera.
 | Estilo | Modo oscuro/claro; color del fondo de pantalla o uno de 12 colores fijos; esquema de colores de Material (Expresivo, Tonal, Vibrante, Neutro, Contenido, Fidelidad, Macedonia, Monocromo, Arcoíris); contraste (estándar, medio, alto); vista previa de la paleta |
 | Barra | Reloj de 24 h o de 12 h; esquinas de pantalla redondeadas; botones de utilidad junto al reloj |
 | Dock | Mostrar el dock; iconos monocromos (como ii) o a color; dock fijado |
-| Sistema | Ocultar la barra de tareas de Windows (se aplica al volver a iniciar Loom); abrir el buscador con Alt+Espacio; lista de atajos de teclado y si alguno lo usa otra app; accesos a la Configuración de Windows, al fondo, a los colores y a la carpeta de datos |
+| Sistema | Ocultar la barra de tareas de Windows (se aplica al volver a iniciar Loom); usar el Inicio de Loom en lugar del de Windows; abrir el buscador con Alt+Espacio; lista de atajos de teclado y si alguno lo usa otra app; accesos a la Configuración de Windows, al fondo, a los colores y a la carpeta de datos |
 | Acerca de | Versión, créditos y enlaces a esta guía y a la bitácora |
 
 ## Archivos de Loom
@@ -169,6 +190,7 @@ Todo vive en `%LOCALAPPDATA%\LoomDesktop\`:
 | `logs\` | Registro de cada sesión (útil si algo falla) |
 | `settings.json` | Configuración de Loom (tema, barra, dock, sistema) |
 | `dock-pins.tsv` | Apps fijadas en el dock |
+| `start-pins.tsv` | Apps ancladas en el Inicio de Loom |
 | `taskbar-restore` | Estado original de la barra de tareas (existe solo mientras está oculta) |
 | `secrets\*.bin` | Clave de Gemini, cifrada con DPAPI |
 | `ai.json` | Modelo, temperatura e instrucción de sistema de la IA |
@@ -181,5 +203,8 @@ Todo vive en `%LOCALAPPDATA%\LoomDesktop\`:
 - Un solo monitor (el principal).
 - Sin bandeja del sistema mientras la barra de tareas está oculta.
 - Sin lista de notificaciones de Windows (necesita identidad de paquete).
-- No se puede mover el Inicio de Windows: Windows lo coloca donde iría la barra de tareas. Por eso el
-  dock se aparta mientras está abierto.
+- El Inicio de Windows no se puede mover ni achicar desde fuera (Windows acepta mover su ventana pero
+  lo sigue dibujando en el mismo sitio); por eso Loom lo sustituye por el suyo. La búsqueda de Windows
+  (`Win+S`) y el centro de notificaciones se siguen abriendo donde Windows quiere, y el dock se aparta.
+- Con una ventana de administrador delante, el Inicio de Windows puede verse un instante antes de que
+  Loom lo sustituya (sin probar todavía: requiere aceptar una ventana de UAC).

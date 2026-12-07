@@ -157,17 +157,41 @@ void Launcher::Open() {
     height_.Snap(0.0f);
     scroll_.Snap(0.0f);
     reveal_.SetTarget(1.0f);
-    if (!catalog_loading_ && (apps_.empty() || GetTickCount64() - catalog_time_ > kCatalogMaxAge)) {
-        catalog_loading_ = true;
-        catalog_.Refresh([this](std::vector<sys::CatalogApp> apps) {
-            catalog_loading_ = false;
-            catalog_time_ = GetTickCount64();
-            apps_ = std::move(apps);
-            if (open_) UpdateResults();
-        });
-    }
+    WithApps([this](const std::vector<sys::CatalogApp>&) {
+        if (open_) UpdateResults();
+    });
     ShowActivated();
     RequestFrame();
+}
+
+void Launcher::OpenWithText(const std::wstring& text) {
+    Open();
+    field_.SetText(text);
+    query_ = field_.Text();
+    UpdateResults();
+}
+
+void Launcher::WithApps(std::function<void(const std::vector<sys::CatalogApp>&)> done) {
+    // Serve what we have now; when it is stale, serve again once the refresh lands.
+    if (!apps_.empty() && done) done(apps_);
+    const bool stale = apps_.empty() || GetTickCount64() - catalog_time_ > kCatalogMaxAge;
+    if (!stale) return;
+    if (done) apps_waiting_.push_back(std::move(done));
+    if (catalog_loading_) return;
+    catalog_loading_ = true;
+    catalog_.Refresh([this](std::vector<sys::CatalogApp> apps) {
+        catalog_loading_ = false;
+        catalog_time_ = GetTickCount64();
+        apps_ = std::move(apps);
+        auto waiting = std::move(apps_waiting_);
+        apps_waiting_.clear();
+        for (auto& cb : waiting) cb(apps_);
+    });
+}
+
+void Launcher::LoadAppIcon(const std::wstring& id, std::function<void(std::shared_ptr<const sys::IconPixels>)> done) {
+    const int px = static_cast<int>(std::lround(kAppIcon * DpiScale()));
+    catalog_.LoadIcon(id, px, std::move(done));
 }
 
 void Launcher::Dismiss() {

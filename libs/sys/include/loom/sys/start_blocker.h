@@ -1,0 +1,49 @@
+#pragma once
+
+#include <windows.h>
+
+#include <atomic>
+#include <thread>
+
+namespace loom::sys {
+
+/// Keeps Windows' Start menu closed while Loom runs, so Loom's own Start takes its place.
+///
+/// A low-level keyboard hook on its own thread (never blocked by rendering) watches the Win
+/// key. A lone Win press-and-release is turned into Win+0x97, and Ctrl+Esc into Ctrl+0x97:
+/// Windows sees a key combination, so Start stays closed, and Loom receives its registered
+/// Win+0x97 / Ctrl+0x97 hotkeys, which carry the right to take the foreground. Every Win+key
+/// combination (Win+E, Win+D, Win+S...) passes untouched. The hook dies with the process,
+/// so Start comes back as soon as Loom exits or crashes.
+///
+/// Windows hides keys typed into elevated (admin) windows from a non-elevated hook; for that
+/// case `Trigger()` lets Loom replace a Windows Start that opened anyway.
+class StartBlocker {
+public:
+    /// 0x97: unassigned by Windows (F21-F24 are reserved with Win; 0xE8 is AutoHotkey's mask key).
+    static constexpr UINT kTriggerVk = 0x97;
+
+    StartBlocker() = default;
+    ~StartBlocker();
+    StartBlocker(const StartBlocker&) = delete;
+    StartBlocker& operator=(const StartBlocker&) = delete;
+
+    bool Start();
+    void Stop();
+    [[nodiscard]] bool running() const noexcept { return thread_id_ != 0; }
+
+    /// The hook let a Win+key combination through in the last 2 s (Win+S opens search on purpose).
+    [[nodiscard]] bool RecentWinCombo() const noexcept;
+
+    /// Injects Win+0x97: opens Loom's Start through its hotkey (with foreground rights).
+    static void Trigger();
+
+private:
+    static LRESULT CALLBACK Proc(int code, WPARAM wp, LPARAM lp);
+    void Run(HANDLE ready);
+
+    std::thread thread_;
+    std::atomic<DWORD> thread_id_{0};
+};
+
+} // namespace loom::sys

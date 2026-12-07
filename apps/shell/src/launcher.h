@@ -15,8 +15,8 @@
 
 namespace loom::shell {
 
-/// ii's overview search ("Search, calculate or run") opened with Alt+Space (the Win key
-/// stays with Start): apps from Windows' All-apps list, a calculator, run-a-command, web
+/// ii's overview search ("Search, calculate or run") opened with Alt+Space or by typing in
+/// Loom's Start: apps from Windows' All-apps list, a calculator, run-a-command, web
 /// search and a few "/" actions. ii prefixes: ">" apps, "=" math, "$" command, "?" web,
 /// "/" actions.
 class Launcher final : public m3e::DCompWindow {
@@ -29,6 +29,16 @@ public:
     void Open();
     void Dismiss();
     void SetColors(const m3e::ii::Colors& colors);
+    /// Opens with text already typed: Loom's Start hands its typing over.
+    void OpenWithText(const std::wstring& text);
+
+    // Shared with Loom's Start (one catalog, one icon cache).
+    /// The app list, refreshed when stale; `done` runs on the UI thread.
+    void WithApps(std::function<void(const std::vector<sys::CatalogApp>&)> done);
+    void LoadAppIcon(const std::wstring& id, std::function<void(std::shared_ptr<const sys::IconPixels>)> done);
+    /// Counts a launch (orders search results and seeds Start's pins).
+    void RecordUse(const std::wstring& id);
+    [[nodiscard]] const std::map<std::wstring, int>& Usage() const noexcept { return usage_; }
     /// "/personalize": Loom's settings panel.
     std::function<void()> on_settings;
 
@@ -67,7 +77,6 @@ private:
     void Reposition();
     void UpdateResults();
     void Activate(size_t index);
-    void RecordUse(const std::wstring& id);
     void LoadUsage();
     void SaveUsage() const;
     void EnsureIcon(const std::wstring& id);
@@ -80,6 +89,7 @@ private:
     sys::AppCatalog catalog_;
     std::vector<sys::CatalogApp> apps_;
     bool catalog_loading_ = false;
+    std::vector<std::function<void(const std::vector<sys::CatalogApp>&)>> apps_waiting_;
     ULONGLONG catalog_time_ = 0;
     std::map<std::wstring, int> usage_;
     std::map<std::wstring, IconSlot> icons_;

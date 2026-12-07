@@ -19,12 +19,19 @@ bool IsShellSurface(HWND hwnd) {
 }
 
 /// Start, search and the notification center are XAML windows hosted by these processes.
-bool IsShellOverlayProcess(const std::wstring& image_path) {
+std::wstring ExeName(const std::wstring& image_path) {
     const size_t slash = image_path.find_last_of(L'\\');
     std::wstring exe = slash == std::wstring::npos ? image_path : image_path.substr(slash + 1);
     for (auto& c : exe) c = static_cast<wchar_t>(towlower(c));
-    return exe == L"startmenuexperiencehost.exe" || exe == L"searchhost.exe" || exe == L"searchapp.exe" ||
-           exe == L"shellexperiencehost.exe";
+    return exe;
+}
+
+bool IsStartProcess(const std::wstring& exe) {
+    return exe == L"startmenuexperiencehost.exe" || exe == L"searchhost.exe" || exe == L"searchapp.exe";
+}
+
+bool IsShellOverlayProcess(const std::wstring& exe) {
+    return IsStartProcess(exe) || exe == L"shellexperiencehost.exe";
 }
 
 } // namespace
@@ -86,9 +93,11 @@ void ForegroundWatcher::OnForeground(HWND hwnd) {
     if (hwnd) {
         DWORD overlay_pid = 0;
         GetWindowThreadProcessId(hwnd, &overlay_pid);
-        if (overlay_pid != GetCurrentProcessId() && IsShellOverlayProcess(ImagePathOf(overlay_pid))) {
+        const std::wstring exe = overlay_pid != GetCurrentProcessId() ? ExeName(ImagePathOf(overlay_pid)) : std::wstring();
+        if (IsShellOverlayProcess(exe)) {
             ActiveWindowInfo overlay = current_;
             overlay.shell_overlay = true;
+            overlay.start_overlay = IsStartProcess(exe);
             if (callback_) callback_(overlay);
             return;
         }

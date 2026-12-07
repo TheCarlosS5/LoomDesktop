@@ -61,6 +61,7 @@ does not replace or patch Windows' shell:
 | Brightness | WMI `WmiMonitorBrightness(Methods)` (built-in panel), DDC/CI VCP 0x10 (external monitor) | own thread, newest value wins; read when the sidebar opens |
 | Radios | `Windows.Devices.Radios` (Wi-Fi, Bluetooth switches) | `StateChanged` events |
 | App catalog | `shell:AppsFolder` via `IEnumShellItems`, icons via `IShellItemImageFactory` | own STA thread; refreshed when the launcher opens (at most every 10 min), icons on demand |
+| Start replacement | `WH_KEYBOARD_LL` hook thread (`sys::StartBlocker`) + Win/Ctrl+0x97 hotkeys | unhooked on exit, crash (dies with the process) or when turned off in settings; Win+key combinations untouched |
 | Global shortcuts | `RegisterHotKey` on a message-only window (`apps/shell/src/hotkeys.*`): Alt+Space, Win+Alt+A/N/I, Ctrl+Win+Shift+D | unregistered while `ABN_FULLSCREENAPP` says a full-screen app is in front, and on exit; never forced if another app owns a combination; Alt+Space can be turned off in settings |
 | Settings | `%LOCALAPPDATA%\LoomDesktop\settings.json` (`LoomSettings`) | written on every change; applied live by `main.cpp` |
 | Network | `NotifyNetworkConnectivityHintChange`, WLAN notifications | connectivity/signal events |
@@ -97,8 +98,16 @@ thread through `StateMailbox<T>` + `PostMessageW(kWmStateDirty)`.
   previews with close buttons, pin mode reserving its own AppBar, hover/empty-desktop reveal, pins in
   `%LOCALAPPDATA%\LoomDesktop\dock-pins.tsv`. The dock slides away while Windows' Start, search or
   notification center has the focus (`ActiveWindowInfo::shell_overlay`), since Windows places them where
-  the taskbar would be. Launcher done: ii's overview search on Alt+Space (the Win key stays with
-  Start) and on the dock's "apps" button: All-apps entries, calculator (`loom_core` `calc`, unit
+  the taskbar would be. Launcher done: ii's overview search on Alt+Space and on the dock's "apps" button: All-apps entries, calculator (`loom_core` `calc`, unit
   tested), run command, web search and `/` actions, with ii's prefixes. Next: the overview's window and
   workspace grid, drag to reorder.
+- Loom's Start (`apps/shell/src/start_menu.*`) replaces Windows' while Loom runs (user's choice, off in
+  settings): `sys::StartBlocker` runs a `WH_KEYBOARD_LL` hook on its own high-priority thread. A lone
+  Win release is swallowed and re-injected as Win+VK 0x97 (unassigned; F21-F24 are reserved with Win),
+  Ctrl+Esc as Ctrl+0x97; Windows sees a combination (no Start) and Loom's `RegisterHotKey` fires with
+  foreground rights. Injected keys carry a tag so the hook ignores them; if injection fails the key
+  passes through rather than stick. The hook runs only while Win+0x97 is registered. Fallback for
+  elevated foreground windows (UIPI hides their keys from the hook): when `start_overlay` appears without
+  a recent Win combination, Loom injects Win+0x97 and takes the foreground. Start shares the launcher's
+  `AppCatalog` and icon cache; pins in `start-pins.tsv`.
 - **Phase 5:** Desktop widgets, `loom-settings.exe`, long-run RAM/VRAM stress suite.

@@ -10,7 +10,8 @@ Native **Material 3 Expressive (M3E)** desktop environment for Windows 11, writt
 > space through the official AppBar API. While it runs, the Windows taskbar is hidden and the ii dock
 > replaces it (start with `--keep-taskbar` to keep it); the taskbar comes back on exit, even after a
 > crash. Quit the shell with `Ctrl+Alt+Shift+Q`; if the taskbar is ever missing, run
-> `loom-shell --restore-taskbar`. `Alt+Space` opens Loom's search (the Win key stays with Start).
+> `loom-shell --restore-taskbar`. `Alt+Space` opens Loom's search; while Loom runs, the Win key and Ctrl+Esc open Loom's own Start
+> instead of Windows' (Win+key shortcuts keep working; turn it off in Loom settings).
 
 ## Documentation
 

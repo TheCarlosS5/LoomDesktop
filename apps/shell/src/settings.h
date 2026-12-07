@@ -29,6 +29,7 @@ struct LoomSettings {
     // System
     bool hide_taskbar = true;         // applies at the next start
     bool launcher_hotkey = true;      // Alt+Space
+    bool replace_start = true;        // Win / Ctrl+Esc open Loom's Start instead of Windows'
 
     [[nodiscard]] double ContrastLevel() const noexcept { return contrast == 2 ? 1.0 : contrast == 1 ? 0.5 : 0.0; }
 };

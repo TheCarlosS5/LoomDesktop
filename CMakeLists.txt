@@ -68,6 +68,8 @@ add_library(loom_sys STATIC
     libs/sys/src/app_catalog.cpp
     libs/sys/src/display.cpp
     libs/sys/src/foreground.cpp
+    libs/sys/src/start_blocker.cpp
+    libs/sys/src/power.cpp
     libs/sys/src/http.cpp
     libs/sys/src/image_decode.cpp
     libs/sys/src/media.cpp
@@ -127,11 +129,12 @@ add_executable(loom-shell WIN32
     apps/shell/src/sidebar_right.cpp
     apps/shell/src/launcher.cpp
     apps/shell/src/hotkeys.cpp
+    apps/shell/src/start_menu.cpp
     apps/shell/src/settings.cpp
     apps/shell/src/settings_window.cpp
     apps/shell/src/osd.cpp
 )
-target_link_libraries(loom-shell PRIVATE loom_m3e loom_sys loom_core ole32 shcore)
+target_link_libraries(loom-shell PRIVATE loom_m3e loom_sys loom_core ole32 shcore secur32)
 
 # Bundled fonts (fetched by tools/dev/fetch-deps.ps1) next to the executable.
 set(LOOM_FONTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts")

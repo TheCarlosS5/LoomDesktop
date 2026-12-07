@@ -43,6 +43,7 @@ LoomSettings LoadSettings() {
     ReadBool(j, "dockPinned", s.dock_pinned);
     ReadBool(j, "hideTaskbar", s.hide_taskbar);
     ReadBool(j, "launcherHotkey", s.launcher_hotkey);
+    ReadBool(j, "replaceStart", s.replace_start);
     return s;
 }
 
@@ -60,7 +61,8 @@ void SaveSettings(const LoomSettings& s) {
     out += "  \"dockMonochrome\": " + Bool(s.dock_monochrome) + ",\n";
     out += "  \"dockPinned\": " + Bool(s.dock_pinned) + ",\n";
     out += "  \"hideTaskbar\": " + Bool(s.hide_taskbar) + ",\n";
-    out += "  \"launcherHotkey\": " + Bool(s.launcher_hotkey) + "\n";
+    out += "  \"launcherHotkey\": " + Bool(s.launcher_hotkey) + ",\n";
+    out += "  \"replaceStart\": " + Bool(s.replace_start) + "\n";
     out += "}\n";
     sys::WriteTextFile(sys::LoomDataPath(kFile), core::FromUtf8(out));
 }
