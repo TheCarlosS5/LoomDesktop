@@ -35,7 +35,7 @@ does not replace or patch Windows' shell:
   (`SHAppBarMessage`), so maximized windows end below it.
 - The one exception: while Loom runs, Explorer's taskbar is hidden so the ii dock takes its place
   (`TaskbarHider`: taskbar auto-hide on, taskbar windows hidden, re-hidden on `TaskbarCreated` and when
-  Explorer shows them). The user's original setting is saved to `%LOCALAPPDATA%\LoomDesktop	askbar-restore`
+  Explorer shows them). The user's original setting is saved to `%LOCALAPPDATA%\LoomDesktop\taskbar-restore`
   before anything changes and restored on exit, from the crash handler, by `loom-host` when the shell
   dies, on the next start, or with `loom-shell --restore-taskbar`. `--keep-taskbar` opts out. Tray icons
   are not visible meanwhile (Loom has no tray yet).
