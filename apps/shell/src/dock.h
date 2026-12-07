@@ -99,7 +99,7 @@ public:
     void SetColors(const m3e::ii::Colors& colors);
     void SetForeground(const sys::ActiveWindowInfo& info);
     void SetFullscreenHidden(bool hidden);
-    /// The "apps" button (ii opens its overview/launcher); Start when unset.
+    /// The start button: Loom's Start (Windows' Start when unset).
     std::function<void()> on_apps;
     /// Settings: show the dock at all, ii's monochrome icons, pinned state.
     void SetEnabled(bool enabled);

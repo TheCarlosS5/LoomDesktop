@@ -99,7 +99,7 @@ thread through `StateMailbox<T>` + `PostMessageW(kWmStateDirty)`.
   previews with close buttons, pin mode reserving its own AppBar, hover/empty-desktop reveal, pins in
   `%LOCALAPPDATA%\LoomDesktop\dock-pins.tsv`. The dock slides away while Windows' Start, search or
   notification center has the focus (`ActiveWindowInfo::shell_overlay`), since Windows places them where
-  the taskbar would be. Launcher done: ii's overview search on Alt+Space and on the dock's "apps" button: All-apps entries, calculator (`loom_core` `calc`, unit
+  the taskbar would be. Launcher done: ii's overview search on Alt+Space (the dock's start button opens Loom's Start): All-apps entries, calculator (`loom_core` `calc`, unit
   tested), run command, web search and `/` actions, with ii's prefixes. Next: the overview's window and
   workspace grid, drag to reorder.
 - Loom's Start (`apps/shell/src/start_menu.*`) replaces Windows' while Loom runs (user's choice, off in

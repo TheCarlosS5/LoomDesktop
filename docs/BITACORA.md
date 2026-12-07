@@ -8,6 +8,14 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · El botón del dock abre el Inicio de Loom
+
+**Pedido:** que el botón de inicio del dock abra el Inicio de Loom en vez del buscador (los widgets de
+escritorio quedan para más adelante). Si el Inicio de Loom no pudo crearse, el botón sigue abriendo el
+buscador. Comprobado: clic abre el Inicio encima del dock y otro clic lo cierra.
+
+---
+
 ## 2026-12-07 · Arrastrar iconos de la bandeja; icono del botón de inicio del dock
 
 **Pedido:** mover los iconos de la bandeja entre la barra y el desplegable arrastrando, como en

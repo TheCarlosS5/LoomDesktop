@@ -190,7 +190,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 start.SetColors(c);
             };
             if (dock_ok) {
-                if (launcher_ok) dock.on_apps = [&launcher] { launcher.Toggle(); };
+                // The dock's start button opens Loom's Start (the search when Start is unavailable).
+                if (start_ok) dock.on_apps = [&start] { start.Toggle(); };
+                else if (launcher_ok) dock.on_apps = [&launcher] { launcher.Toggle(); };
                 dock.SetEnabled(settings.dock_enabled);
                 dock.SetMonochrome(settings.dock_monochrome);
                 dock.SetPinned(settings.dock_pinned);

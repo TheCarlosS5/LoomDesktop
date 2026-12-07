@@ -49,7 +49,8 @@ usa otra app» en Configuración de Loom → Sistema → Atajos de teclado.
 
 ## Inicio de Loom
 
-Mientras Loom corre, la tecla Windows y `Ctrl+Esc` abren el Inicio de Loom en lugar del de Windows. Al
+Mientras Loom corre, la tecla Windows, `Ctrl+Esc` y el botón de inicio del dock abren el Inicio de
+Loom en lugar del de Windows. Al
 cerrar Loom (o si falla) el de Windows vuelve solo. Se desactiva en Configuración de Loom → Sistema →
 «Usar el Inicio de Loom en lugar del de Windows», al momento y sin reiniciar.
 
@@ -121,7 +122,8 @@ en [Configuración de Loom](#configuración-de-loom).
   deja fijo (reserva su espacio en pantalla).
 - Clic: abrir o enfocar la app. Clic central: nueva ventana. Clic derecho: fijar o quitar.
 - Al pasar sobre una app abierta se ven miniaturas en vivo de sus ventanas (con botón de cerrar).
-- El botón de apps (cuadrícula) abre el buscador de Loom. Su icono se cambia en **Configuración de
+- El botón de inicio (cuadrícula) abre el [Inicio de Loom](#inicio-de-loom); otro clic lo cierra. Su
+  icono se cambia en **Configuración de
   Loom → Dock → Botón de inicio**: el de ii, logos de Windows, macOS, Linux, ChromeOS, Android, Ubuntu,
   Arch, Fedora, Debian o Mint, o símbolos como cuadrícula, destello, cohete, casa, huella, corazón o
   estrella.
