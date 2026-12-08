@@ -19,7 +19,9 @@ HINTERNET Session() {
         HINTERNET s = WinHttpOpen(L"LoomDesktop/0.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
                                   WINHTTP_NO_PROXY_BYPASS, 0);
         if (s) {
-            DWORD decompression = WINHTTP_DECOMPRESSION_FLAG_ALL;
+            // gzip only: WinHTTP's "deflate" decoder expects raw deflate, and servers that send
+            // zlib-wrapped deflate (open-meteo.com) make every read fail with E_ABORT.
+            DWORD decompression = WINHTTP_DECOMPRESSION_FLAG_GZIP;
             WinHttpSetOption(s, WINHTTP_OPTION_DECOMPRESSION, &decompression, sizeof(decompression));
             DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
             WinHttpSetOption(s, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols));

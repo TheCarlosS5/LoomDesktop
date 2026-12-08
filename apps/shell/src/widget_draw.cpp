@@ -397,3 +397,112 @@ void WidgetWindow::DrawMusic(Painter& p, D2D1_RECT_F r) {
 }
 
 } // namespace loom::shell
+
+namespace loom::shell {
+
+namespace {
+
+/// WMO weather code -> Material Symbols icon and a short description.
+struct WeatherLook {
+    const wchar_t* icon;
+    const wchar_t* en;
+    const wchar_t* es;
+};
+
+WeatherLook LookFor(int code, bool day) {
+    if (code == 0) return {day ? L"clear_day" : L"bedtime", L"Clear", L"Despejado"};
+    if (code <= 2) return {day ? L"partly_cloudy_day" : L"partly_cloudy_night", L"Partly cloudy", L"Parcialmente nublado"};
+    if (code == 3) return {L"cloud", L"Overcast", L"Nublado"};
+    if (code == 45 || code == 48) return {L"foggy", L"Fog", L"Niebla"};
+    if (code >= 51 && code <= 57) return {L"rainy", L"Drizzle", L"Llovizna"};
+    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return {L"rainy", L"Rain", L"Lluvia"};
+    if ((code >= 71 && code <= 77) || code == 85 || code == 86) return {L"weather_snowy", L"Snow", L"Nieve"};
+    if (code >= 95) return {L"thunderstorm", L"Thunderstorm", L"Tormenta"};
+    return {L"cloud", L"Cloudy", L"Nublado"};
+}
+
+std::wstring Degrees(double v) { return std::to_wstring(std::lround(v)) + L"°"; }
+
+} // namespace
+
+// ======================================================================================
+// weather
+
+void WidgetWindow::DrawWeather(Painter& p, D2D1_RECT_F r) {
+    const iis::Colors& c = owner_.Colors();
+    Card(p, r, c);
+    const WeatherState* w = owner_.Weather(config.path);
+    const size_t semi = config.path.find(L';', config.path.find(L';') + 1);
+    std::wstring place = semi == std::wstring::npos ? L"" : config.path.substr(semi + 1);
+    const size_t comma = place.find(L',');
+    const std::wstring city = comma == std::wstring::npos ? place : place.substr(0, comma);
+
+    if (!w || !w->ok) {
+        p.Icon(w && w->failed ? L"cloud_off" : L"cloud_sync", MidX(r), Center(r) - 14.0f, 36.0f, c.subtext);
+        p.Text(w && w->failed ? T(L"Weather unavailable", L"Clima no disponible") : T(L"Loading weather…", L"Cargando el clima…"),
+               D2D1::RectF(r.left + 16.0f, Center(r) + 14.0f, r.right - 16.0f, Center(r) + 38.0f), c.subtext, Font(13.0f),
+               DWRITE_TEXT_ALIGNMENT_CENTER);
+        return;
+    }
+    const WeatherLook look = LookFor(w->code, w->day);
+
+    // Header: big icon in a tonal circle, temperature, condition and place.
+    const float pad = 22.0f;
+    const float icx = r.left + pad + 38.0f, icy = r.top + pad + 38.0f;
+    p.FillCircle(icx, icy, 38.0f, c.primary_container);
+    p.Icon(look.icon, icx, icy, 44.0f, c.on_primary_container, 1.0f);
+    const float tx = icx + 54.0f;
+    p.Text(Degrees(w->temp), D2D1::RectF(tx, r.top + pad - 6.0f, r.right - pad, r.top + pad + 46.0f), c.on_layer0, Font(44.0f, 600.0f));
+    p.Text(T(look.en, look.es), D2D1::RectF(tx, r.top + pad + 46.0f, r.right - pad, r.top + pad + 68.0f), c.on_layer0, Font(15.0f, 600.0f));
+    p.Icon(L"location_on", tx + 7.0f, r.top + pad + 82.0f, 15.0f, c.subtext);
+    p.Text(city, D2D1::RectF(tx + 18.0f, r.top + pad + 72.0f, r.right - pad, r.top + pad + 92.0f), c.subtext, Font(13.0f, 500.0f));
+
+    // Feels like / humidity / wind on the right of the compact card, or as chips in the large one.
+    wchar_t buf[64];
+    if (config.style == 0) {
+        swprintf_s(buf, L"%ls %ls", T(L"Feels", L"Sensación"), Degrees(w->feels).c_str());
+        p.Text(buf, D2D1::RectF(r.left + pad, r.bottom - 36.0f, MidX(r), r.bottom - 14.0f), c.subtext, Font(13.0f, 500.0f));
+        if (!w->days.empty()) {
+            swprintf_s(buf, L"↑%ls  ↓%ls", Degrees(w->days[0].hi).c_str(), Degrees(w->days[0].lo).c_str());
+            p.Text(buf, D2D1::RectF(MidX(r), r.bottom - 36.0f, r.right - pad, r.bottom - 14.0f), c.subtext, Font(13.0f, 600.0f),
+                   DWRITE_TEXT_ALIGNMENT_TRAILING);
+        }
+        return;
+    }
+
+    struct Chip {
+        const wchar_t* icon;
+        std::wstring text;
+    };
+    swprintf_s(buf, L"%.0f%%", w->humidity);
+    std::wstring hum = buf;
+    swprintf_s(buf, L"%.0f km/h", w->wind);
+    const Chip chips[] = {{L"thermostat", Degrees(w->feels)}, {L"humidity_percentage", hum}, {L"air", buf}};
+    const float chip_y = r.top + pad + 104.0f;
+    const float cw = (r.right - r.left - pad * 2.0f - 16.0f) / 3.0f;
+    for (int i = 0; i < 3; ++i) {
+        const D2D1_RECT_F chip = D2D1::RectF(r.left + pad + i * (cw + 8.0f), chip_y, r.left + pad + i * (cw + 8.0f) + cw, chip_y + 30.0f);
+        p.FillRoundRect(chip, iis::rounding::kFull, c.secondary_container);
+        p.Icon(chips[i].icon, chip.left + 18.0f, Center(chip), 16.0f, c.on_secondary_container);
+        p.Text(chips[i].text, D2D1::RectF(chip.left + 30.0f, chip.top + 6.0f, chip.right - 6.0f, chip.bottom - 5.0f), c.on_secondary_container,
+               Font(12.5f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+
+    // Next days: name, icon, high/low.
+    const size_t n = std::min<size_t>(w->days.size(), 4);
+    if (n == 0) return;
+    const float row_top = chip_y + 42.0f;
+    const float dw = (r.right - r.left - pad * 2.0f) / static_cast<float>(n);
+    for (size_t i = 0; i < n; ++i) {
+        const auto& d = w->days[i];
+        const float x0 = r.left + pad + dw * static_cast<float>(i);
+        const WeatherLook dl = LookFor(d.code, true);
+        p.Text(i == 0 ? std::wstring(T(L"Today", L"Hoy")) : d.name, D2D1::RectF(x0, row_top, x0 + dw, row_top + 18.0f),
+               i == 0 ? c.primary : c.subtext, Font(12.5f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        p.Icon(dl.icon, x0 + dw * 0.5f, row_top + 32.0f, 22.0f, c.on_layer0);
+        p.Text(Degrees(d.hi) + L" " + Degrees(d.lo), D2D1::RectF(x0, row_top + 46.0f, x0 + dw, row_top + 64.0f), c.on_layer0,
+               Font(12.5f, 500.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+}
+
+} // namespace loom::shell

@@ -74,6 +74,7 @@ does not replace or patch Windows' shell:
 | Wi-Fi networks | Native Wifi (`WlanScan`, `WlanGetAvailableNetworkList`, `WlanSetProfile`, `WlanConnect`) | ACM notifications; rescans every 10 s only while the list is shown |
 | Bluetooth devices | `DeviceWatcher` on paired classic + LE association endpoints; audio connect/disconnect via `KSPROPSETID_BtAudio` one-shot properties on the endpoint's KS filter | watcher events, started when the right sidebar first opens |
 | Cover art | the media session's `Thumbnail()` stream decoded with WIC (512 px) | once per song (up to 4 tries) |
+| Weather | Open-Meteo geocoding (city typed by the user) + forecast by coordinates, keyless | when a weather widget is added, then every 30 min |
 | Lyrics | LRCLIB (`/api/get`, then `/api/search`) through `HttpStart`; opt-in (`lyrics` setting) | once per song, cached for the session |
 | Battery | `RegisterPowerSettingNotification` | power events |
 | CPU / RAM / page file | `GetSystemTimes`, `GlobalMemoryStatusEx`, PDH | 3 s coalescable timer (as ii) |

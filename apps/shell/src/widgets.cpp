@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <cwctype>
 
 namespace loom::shell {
 
@@ -42,6 +43,7 @@ const char* TypeName(WidgetType t) {
         case WidgetType::Photo: return "photo";
         case WidgetType::Resources: return "resources";
         case WidgetType::Music: return "music";
+        case WidgetType::Weather: return "weather";
     }
     return "clock";
 }
@@ -52,6 +54,7 @@ int StyleCount(WidgetType t) {
         case WidgetType::Photo: return 3;
         case WidgetType::Resources: return 2;
         case WidgetType::Music: return 2;
+        case WidgetType::Weather: return 2;
     }
     return 1;
 }
@@ -120,6 +123,8 @@ D2D1_SIZE_F WidgetWindow::ContentSize() const {
             return config.style == 2 ? D2D1::SizeF(360, 240) : D2D1::SizeF(240, 240);
         case WidgetType::Resources:
             return config.style == 1 ? D2D1::SizeF(320, 176) : D2D1::SizeF(360, 156);
+        case WidgetType::Weather:
+            return config.style == 1 ? D2D1::SizeF(360, 250) : D2D1::SizeF(300, 150);
         case WidgetType::Music:
             return config.style == 1 ? D2D1::SizeF(300, lyrics ? 500 : 440) : D2D1::SizeF(420, lyrics ? 244 : 180);
     }
@@ -328,6 +333,7 @@ void WidgetWindow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         case WidgetType::Photo: DrawPhoto(p, r); break;
         case WidgetType::Resources: DrawResources(p, r); break;
         case WidgetType::Music: DrawMusic(p, r); break;
+        case WidgetType::Weather: DrawWeather(p, r); break;
     }
     if (edit_reveal_.value > 0.01f) DrawEditChrome(p, r);
 }
@@ -409,6 +415,7 @@ void DesktopWidgets::Load() {
         if (w->Init(dpi_)) widgets_.push_back(std::move(w));
     }
     Save();
+    RefreshWeather();
 }
 
 void DesktopWidgets::Save() const {
@@ -510,10 +517,11 @@ void DesktopWidgets::CloseEditor() {
     Save();
 }
 
-void DesktopWidgets::Add(WidgetType type) {
+void DesktopWidgets::Add(WidgetType type, std::wstring path) {
     graveyard_.clear();
     WidgetConfig c;
     c.type = type;
+    c.path = std::move(path);
     // In the middle of the screen, a little lower for each one added in a row.
     const RECT work = WorkArea();
     const float s = static_cast<float>(dpi_) / 96.0f;
@@ -527,6 +535,132 @@ void DesktopWidgets::Add(WidgetType type) {
     widgets_.push_back(std::move(w));
     Save();
     if (type == WidgetType::Music) RequestLyrics();
+    if (type == WidgetType::Weather) RefreshWeather();
+}
+
+// ---- weather (Open-Meteo: free, keyless; only coordinates or the typed city are sent)
+
+const WeatherState* DesktopWidgets::Weather(const std::wstring& place) const {
+    const auto it = weather_.find(place);
+    return it == weather_.end() ? nullptr : &it->second;
+}
+
+namespace {
+
+double HourOf(const std::string& iso) {  // "2026-12-07T05:43" -> 5.72
+    if (iso.size() < 16) return -1.0;
+    return std::atoi(iso.substr(11, 2).c_str()) + std::atoi(iso.substr(14, 2).c_str()) / 60.0;
+}
+
+std::wstring DayName(const std::string& iso) {  // "2026-12-07" -> "lun"
+    if (iso.size() < 10) return L"";
+    SYSTEMTIME st{};
+    st.wYear = static_cast<WORD>(std::atoi(iso.substr(0, 4).c_str()));
+    st.wMonth = static_cast<WORD>(std::atoi(iso.substr(5, 2).c_str()));
+    st.wDay = static_cast<WORD>(std::atoi(iso.substr(8, 2).c_str()));
+    wchar_t buf[32]{};
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &st, L"ddd", buf, 32, nullptr);
+    std::wstring out = buf;
+    while (!out.empty() && out.back() == L'.') out.pop_back();
+    if (!out.empty()) out[0] = static_cast<wchar_t>(std::towupper(out[0]));
+    return out;
+}
+
+WeatherState ParseForecast(const std::string& body) {
+    WeatherState w;
+    const Json j = Json::Parse(body);
+    const Json& cur = j["current"];
+    if (cur.IsNull()) {
+        w.failed = true;
+        return w;
+    }
+    w.ok = true;
+    w.temp = cur["temperature_2m"].num();
+    w.feels = cur["apparent_temperature"].num();
+    w.humidity = cur["relative_humidity_2m"].num();
+    w.wind = cur["wind_speed_10m"].num();
+    w.code = static_cast<int>(cur["weather_code"].num());
+    w.day = cur["is_day"].num(1) != 0;
+    const Json& d = j["daily"];
+    if (d["sunrise"].size()) w.sunrise_h = HourOf(d["sunrise"][0].str());
+    if (d["sunset"].size()) w.sunset_h = HourOf(d["sunset"][0].str());
+    for (size_t i = 0; i < d["time"].size(); ++i) {
+        WeatherState::Day day;
+        day.name = DayName(d["time"][i].str());
+        day.code = static_cast<int>(d["weather_code"][i].num());
+        day.hi = d["temperature_2m_max"][i].num();
+        day.lo = d["temperature_2m_min"][i].num();
+        w.days.push_back(std::move(day));
+    }
+    return w;
+}
+
+} // namespace
+
+void DesktopWidgets::RefreshWeather() {
+    if (!editor_) return;
+    std::vector<std::wstring> places;
+    for (const auto& w : widgets_) {
+        if (w->config.type == WidgetType::Weather && !w->config.path.empty() &&
+            std::find(places.begin(), places.end(), w->config.path) == places.end()) {
+            places.push_back(w->config.path);
+        }
+    }
+    weather_calls_.clear();
+    const HWND notify = editor_->Hwnd();
+    for (const std::wstring& place : places) {
+        const size_t a = place.find(L';'), b = place.find(L';', a == std::wstring::npos ? 0 : a + 1);
+        if (a == std::wstring::npos || b == std::wstring::npos) continue;
+        sys::HttpRequest req;
+        req.url = L"https://api.open-meteo.com/v1/forecast?latitude=" + place.substr(0, a) + L"&longitude=" + place.substr(a + 1, b - a - 1) +
+                  L"&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day"
+                  L"&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=4";
+        weather_calls_.push_back(sys::HttpStart(std::move(req), nullptr, [this, notify, place](sys::HttpResult r) {
+            if (r.cancelled) return;
+            WeatherState w = r.status == 200 ? ParseForecast(r.body) : WeatherState{};
+            if (r.status != 200) w.failed = true;
+            DCompWindow::PostUiTask(notify, [this, place, w = std::move(w)]() mutable {
+                // A failed refresh keeps the last good forecast.
+                if (!w.ok && Weather(place) && Weather(place)->ok) return;
+                weather_[place] = std::move(w);
+                for (auto& widget : widgets_) {
+                    if (widget->config.type == WidgetType::Weather && widget->config.path == place) widget->Redraw();
+                }
+            });
+        }));
+    }
+}
+
+void DesktopWidgets::AddWeatherFor(const std::wstring& city, std::function<void(const std::wstring&)> done) {
+    if (!editor_) return;
+    const HWND notify = editor_->Hwnd();
+    sys::HttpRequest req;
+    req.url = L"https://geocoding-api.open-meteo.com/v1/search?count=1&format=json&language=" + std::wstring(Spanish() ? L"es" : L"en") +
+              L"&name=" + sys::UrlEncode(city);
+    weather_calls_.push_back(sys::HttpStart(std::move(req), nullptr, [this, notify, done](sys::HttpResult r) {
+        if (r.cancelled) return;
+        std::wstring path, error;
+        if (r.status != 200) {
+            error = T(L"No connection to the weather service", L"Sin conexión con el servicio del clima");
+        } else {
+            const Json doc = Json::Parse(r.body);  // keep the document alive while reading from it
+            const Json& hit = doc["results"][0];
+            if (hit.IsNull()) {
+                error = T(L"City not found", L"No se encontró esa ciudad");
+            } else {
+                wchar_t coords[64];
+                swprintf_s(coords, L"%.4f;%.4f;", hit["latitude"].num(), hit["longitude"].num());
+                std::wstring name = hit["name"].wstr();
+                const std::wstring region = hit["country"].wstr();
+                if (!region.empty()) name += L", " + region;
+                path = coords + name;
+            }
+        }
+        DCompWindow::PostUiTask(notify, [this, done, path, error] {
+            if (!path.empty()) Add(WidgetType::Weather, path);
+            done(error);
+        });
+    }));
 }
 
 void DesktopWidgets::Remove(WidgetWindow* widget) {
@@ -591,8 +725,11 @@ constexpr float kEditorMargin = 20.0f;
 
 bool WidgetEditor::Init(UINT dpi) {
     WindowOptions opts;
-    opts.no_activate = false;  // takes Esc
-    return Create(DesktopWidgets::kEditorTitle, 0, 0, 1, 1, dpi, opts);
+    opts.no_activate = false;  // takes Esc and the city name
+    city_.SetFont(FontSpec{fonts::kMain, iis::font_size::kNormal, 400.0f, -1.0f});
+    if (!Create(DesktopWidgets::kEditorTitle, 0, 0, 1, 1, dpi, opts)) return false;
+    SetTimer(Hwnd(), 1, 30 * 60 * 1000, nullptr);  // weather refresh (the window lives, hidden, for the session)
+    return true;
 }
 
 void WidgetEditor::Open() {
@@ -639,7 +776,49 @@ bool WidgetEditor::OnMessage(UINT msg, WPARAM, LPARAM, LRESULT& result) {
 }
 
 void WidgetEditor::OnKeyDown(UINT vk) {
+    if (city_mode_) {
+        if (vk == VK_ESCAPE) {
+            city_mode_ = false;
+        } else {
+            city_.OnKeyDown(vk);
+        }
+        RequestFrame();
+        return;
+    }
     if (vk == VK_ESCAPE || vk == VK_RETURN) owner_.CloseEditor();
+}
+
+void WidgetEditor::OnChar(wchar_t ch) {
+    if (!city_mode_ || ch == 27) return;
+    if (city_.OnChar(ch) == TextField::Action::Submit) SubmitCity();
+    RequestFrame();
+}
+
+void WidgetEditor::AskCity() {
+    city_mode_ = true;
+    city_error_.clear();
+    city_.SetText(L"");
+    SetForegroundWindow(Hwnd());
+    RequestFrame();
+}
+
+void WidgetEditor::SubmitCity() {
+    std::wstring city = city_.Text();
+    while (!city.empty() && iswspace(city.back())) city.pop_back();
+    if (city.empty() || city_busy_) return;
+    city_busy_ = true;
+    city_error_.clear();
+    owner_.AddWeatherFor(city, [this](const std::wstring& error) {
+        city_busy_ = false;
+        city_error_ = error;
+        if (error.empty()) city_mode_ = false;
+        RequestFrame();
+    });
+    RequestFrame();
+}
+
+void WidgetEditor::OnTimer(UINT_PTR id) {
+    if (id == 1) owner_.RefreshWeather();  // every 30 minutes
 }
 
 void WidgetEditor::OnPointerMove(float x, float y) {
@@ -663,6 +842,11 @@ void WidgetEditor::OnPointerUp(PointerButton button, float x, float y) {
     for (const auto& [r, id] : hots_) {
         if (!Contains(r, x, y)) continue;
         if (id == -1) owner_.CloseEditor();
+        else if (id == -3) SubmitCity();
+        else if (id == -4) {
+            city_mode_ = false;
+            RequestFrame();
+        } else if (id == static_cast<int>(WidgetType::Weather)) AskCity();
         else owner_.Add(static_cast<WidgetType>(id));
         return;
     }
@@ -700,7 +884,36 @@ void WidgetEditor::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     const Kind kinds[kWidgetTypes] = {{L"schedule", L"Clock", L"Reloj"},
                                       {L"image", L"Photo", L"Foto"},
                                       {L"memory", L"CPU and RAM", L"CPU y RAM"},
-                                      {L"music_note", L"Music", L"Música"}};
+                                      {L"music_note", L"Music", L"Música"},
+                                      {L"partly_cloudy_day", L"Weather", L"Clima"}};
+    if (city_mode_) {
+        // The weather widget's place: a city name, looked up with Open-Meteo.
+        const D2D1_RECT_F row = D2D1::RectF(card.left + 24.0f, card.top + 96.0f, card.right - 24.0f, card.top + 144.0f);
+        const D2D1_RECT_F field = D2D1::RectF(row.left, row.top, row.right - 236.0f, row.bottom);
+        p.FillRoundRect(field, 16.0f, c.layer1);
+        p.StrokeRoundRect(field, 16.0f, c.primary, 2.0f);
+        p.Icon(L"location_on", field.left + 24.0f, Center(field), 22.0f, c.primary);
+        city_.Render(p, D2D1::RectF(field.left + 44.0f, field.top + 13.0f, field.right - 12.0f, field.bottom - 11.0f), c.on_layer1, c.subtext,
+                     c.primary.WithAlpha(0.35f), c.primary, T(L"City (e.g. Bogotá)", L"Ciudad (por ejemplo, Bogotá)"), true);
+        const D2D1_RECT_F search = D2D1::RectF(row.right - 226.0f, row.top + 4.0f, row.right - 116.0f, row.bottom - 4.0f);
+        const D2D1_RECT_F cancel = D2D1::RectF(row.right - 106.0f, row.top + 4.0f, row.right, row.bottom - 4.0f);
+        p.PushOpacity(city_busy_ ? 0.5f : 1.0f);
+        p.FillRoundRect(search, iis::rounding::kFull, hover_ == -3 ? c.primary.Mix(c.on_primary, 0.88f) : c.primary);
+        p.Text(city_busy_ ? T(L"Looking…", L"Buscando…") : T(L"Add", L"Añadir"), search, c.on_primary, Font(iis::font_size::kSmall, 600.0f),
+               DWRITE_TEXT_ALIGNMENT_CENTER);
+        p.PopLayer();
+        p.FillRoundRect(cancel, iis::rounding::kFull, hover_ == -4 ? c.layer1_hover : c.layer1);
+        p.Text(T(L"Cancel", L"Cancelar"), cancel, c.on_layer1, Font(iis::font_size::kSmall, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        hots_.push_back({search, -3});
+        hots_.push_back({cancel, -4});
+        p.Text(city_error_.empty() ? std::wstring(T(L"Only the city name and its coordinates go to open-meteo.com",
+                                                    L"Solo se envían el nombre de la ciudad y sus coordenadas a open-meteo.com"))
+                                   : city_error_,
+               D2D1::RectF(row.left + 6.0f, row.bottom + 10.0f, row.right, row.bottom + 32.0f), city_error_.empty() ? c.subtext : c.error,
+               Font(iis::font_size::kSmaller));
+        p.PopLayer();
+        return;
+    }
     const float gap = 12.0f;
     const float tw = (card.right - card.left - 48.0f - gap * (kWidgetTypes - 1)) / kWidgetTypes;
     for (int i = 0; i < kWidgetTypes; ++i) {

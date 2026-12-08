@@ -7,6 +7,7 @@
 #include "loom/m3e/render/dcomp_window.h"
 #include "loom/m3e/render/painter.h"
 #include "loom/m3e/tokens/ii_theme.h"
+#include "loom/m3e/widgets/text_field.h"
 #include "loom/sys/foreground.h"
 #include "loom/sys/image_decode.h"
 #include "loom/sys/media.h"
@@ -14,6 +15,8 @@
 
 #include <wrl/client.h>
 
+#include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -22,14 +25,30 @@ namespace loom::shell {
 
 class DesktopWidgets;
 
-enum class WidgetType { Clock = 0, Photo = 1, Resources = 2, Music = 3 };
-constexpr int kWidgetTypes = 4;
+enum class WidgetType { Clock = 0, Photo = 1, Resources = 2, Music = 3, Weather = 4 };
+constexpr int kWidgetTypes = 5;
+
+/// Open-Meteo's forecast for one place (keyless; only the place's coordinates are sent).
+struct WeatherState {
+    bool ok = false;
+    bool failed = false;
+    double temp = 0, feels = 0, humidity = 0, wind = 0;
+    int code = 0;          // WMO weather code
+    bool day = true;
+    double sunrise_h = 6, sunset_h = 18;  // local hours
+    struct Day {
+        std::wstring name;  // "lun."
+        int code = 0;
+        double hi = 0, lo = 0;
+    };
+    std::vector<Day> days;
+};
 
 struct WidgetConfig {
     WidgetType type = WidgetType::Clock;
     int x = 0, y = 0;     // top-left of the content, physical pixels on the primary monitor
     int style = 0;
-    std::wstring path;    // photo file
+    std::wstring path;    // photo file; weather: "lat;lon;Place"
 };
 
 /// One widget on the desktop: its own small window kept just above the desktop icons layer
@@ -71,6 +90,7 @@ private:
     void DrawPhoto(m3e::Painter& p, D2D1_RECT_F r);
     void DrawResources(m3e::Painter& p, D2D1_RECT_F r);
     void DrawMusic(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawWeather(m3e::Painter& p, D2D1_RECT_F r);
     void DrawEditChrome(m3e::Painter& p, D2D1_RECT_F r);
     ID2D1Bitmap1* Bitmap(ID2D1DeviceContext5* ctx, Microsoft::WRL::ComPtr<ID2D1Bitmap1>& slot, const void* key, const void*& slot_key,
                          uint64_t& slot_gen, int w, int h, const uint8_t* pixels);
@@ -128,7 +148,7 @@ public:
     static void UnregisterDesktopMenu();
 
     // for the widget windows
-    void Add(WidgetType type);
+    void Add(WidgetType type, std::wstring path = {});
     void Remove(WidgetWindow* widget);
     void Save() const;
     void PinToDesktop(HWND hwnd) const;
@@ -139,6 +159,10 @@ public:
     [[nodiscard]] const sys::ResourceState& Resources() const { return resources_; }
     [[nodiscard]] const Lyrics* CurrentLyrics() const { return lyrics_.get(); }
     [[nodiscard]] bool LyricsEnabled() const { return lyrics_enabled_; }
+    [[nodiscard]] const WeatherState* Weather(const std::wstring& place) const;
+    /// Looks a city up (Open-Meteo geocoding) and adds a weather widget for it.
+    void AddWeatherFor(const std::wstring& city, std::function<void(const std::wstring& error)> done);
+    void RefreshWeather();
     Services& services() { return services_; }
 
 private:
@@ -156,6 +180,8 @@ private:
     std::wstring lyrics_song_;
     bool lyrics_enabled_ = false;
     bool clock_24h_ = true;
+    std::map<std::wstring, WeatherState> weather_;
+    std::vector<std::shared_ptr<sys::HttpCall>> weather_calls_;
     bool editing_ = false;
     UINT dpi_ = 96;
     std::vector<std::unique_ptr<WidgetWindow>> widgets_;
@@ -171,6 +197,8 @@ public:
     void Open();
     void Close();
     [[nodiscard]] bool IsOpen() const { return open_; }
+    /// The weather tile asks for a city first.
+    void AskCity();
 
 protected:
     bool OnTick(float dt) override;
@@ -179,13 +207,20 @@ protected:
     void OnPointerLeave() override;
     void OnPointerUp(m3e::PointerButton button, float x, float y) override;
     void OnKeyDown(UINT vk) override;
+    void OnChar(wchar_t ch) override;
+    void OnTimer(UINT_PTR id) override;
     bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
 
 private:
+    void SubmitCity();
     DesktopWidgets& owner_;
+    bool city_mode_ = false;
+    bool city_busy_ = false;
+    std::wstring city_error_;
+    m3e::TextField city_;
     bool open_ = false;
     m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMove, 0.002f};
-    std::vector<std::pair<D2D1_RECT_F, int>> hots_;  // -1 Done, 0.. add type
+    std::vector<std::pair<D2D1_RECT_F, int>> hots_;  // -1 Done, -3 search, -4 cancel, 0.. add type
     int hover_ = -2;
 };
 

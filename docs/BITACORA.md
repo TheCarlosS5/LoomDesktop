@@ -8,6 +8,43 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · Ideas de otros shells: widget de clima
+
+**Pedido:** mirar cómo se ven otros dotfiles y sacar lo mejor de su diseño.
+
+Revisados: [Noctalia](https://github.com/noctalia-dev/noctalia-shell) (MIT),
+[Caelestia](https://github.com/caelestia-dots/shell) (GPL),
+[DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) (MIT) y
+[Ambxst](https://github.com/Axenide/Ambxst) (AGPL), sucesor de Ax-Shell. Solo se tomaron ideas de
+diseño, nada de código.
+
+- Lo que Loom ya tenía en común con ellos: panel de control con mosaicos, deslizadores en los bordes
+  (Caelestia), widgets de escritorio, Material 3 con colores del fondo.
+- Lo que faltaba y tienen todos: **clima**. Nuevo widget con dos estilos. El compacto se inspira en la
+  tarjeta de Noctalia y el grande en la de Ambxst: icono en círculo tonal, píldoras de
+  sensación/humedad/viento y pronóstico de 4 días.
+- El editor de widgets tiene ahora un quinto botón, «Clima», que pide la ciudad en un campo de texto;
+  se busca con la geocodificación de Open-Meteo y se guarda como `lat;lon;Ciudad, País`.
+
+**Fallo encontrado y arreglado en el cliente HTTP:** con la descompresión automática de WinHTTP para
+todos los formatos, Open-Meteo responde con `deflate` en formato zlib. El decodificador de WinHTTP
+espera deflate sin cabecera, así que toda lectura fallaba con `E_ABORT` («Operación anulada») y la
+respuesta llegaba vacía con estado 200. Ahora solo se acepta gzip. Las letras (LRCLIB) se comprobaron
+de nuevo con ese ajuste.
+
+Otro fallo, del propio widget: se leía el resultado de un JSON temporal ya destruido. Ahora el
+documento se guarda en una variable mientras se lee.
+
+Comprobado en vivo con Bogotá: 14°, llovizna, sensación 15°, humedad 85 %, viento 3 km/h y 4 días de
+pronóstico. Luego se quitó el widget de prueba.
+
+Ideas que quedan para más adelante:
+- panel tipo tablero de Ambxst (música, calendario y notificaciones en una sola tarjeta);
+- lista de procesos de DMS;
+- fondo difuminado bajo los paneles (Noctalia).
+
+---
+
 ## 2026-12-07 · Widgets de escritorio
 
 **Pedido:** widgets en el escritorio que se añadan y muevan desde «Personalizar Loom» en el menú del

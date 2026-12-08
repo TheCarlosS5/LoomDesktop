@@ -220,7 +220,7 @@ Viven sobre el fondo de pantalla, debajo de todas las ventanas (como los iconos 
 añadirlos, moverlos o quitarlos: **clic derecho en el escritorio → Personalizar Loom**. Se abre el editor
 abajo y los widgets flotan encima de todo mientras tanto:
 
-- **Añadir:** Reloj, Foto, CPU y RAM, Música (botones del editor).
+- **Añadir:** Reloj, Foto, CPU y RAM, Música, Clima (botones del editor).
 - **Mover:** arrástralos; se alinean a una rejilla de 8 px.
 - **Estilo:** el botón de paleta de cada widget cambia su estilo.
   - Reloj: digital grande, apilado (horas sobre minutos, como en Pixel), «cookie» de ii (con el
@@ -229,6 +229,10 @@ abajo y los widgets flotan encima de todo mientras tanto:
   - CPU y RAM: anillos o barras (CPU, memoria y archivo de paginación).
   - Música: tarjeta horizontal o cuadrada. Portada, título, artista, progreso y controles; de fondo, la
     misma portada difuminada como un banner.
+  - Clima: al añadirlo pide la ciudad. Compacto (temperatura, estado, sensación, máxima y mínima) o
+    grande (además humedad, viento y el pronóstico de 4 días). Se actualiza cada 30 minutos. Datos de
+    [Open-Meteo](https://open-meteo.com) (gratis, sin cuenta); solo se envían el nombre de la ciudad, al
+    buscarla, y luego sus coordenadas.
 - **Quitar:** la `×` roja.
 - **Listo**, `Enter` o `Esc` cierran el editor y los widgets vuelven al escritorio.
 
