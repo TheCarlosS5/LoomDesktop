@@ -16,8 +16,10 @@ enum HotkeyId : int {
     kHotkeySettings,       // Win+Alt+I (like Win+I for Windows' settings)
     kHotkeyWallpapers,     // Ctrl+Win+Shift+W (wallpaper carousel)
     kHotkeyDarkMode,       // Ctrl+Win+Shift+D (ii's shortcut)
-    kHotkeyStartWin,       // Win+0x97: a lone Win press, turned into this by sys::StartBlocker
+    kHotkeyStartWin,       // 0x97: a lone Win press, turned into this by sys::StartBlocker
     kHotkeyStartCtrlEsc,   // Ctrl+0x97: Ctrl+Esc, likewise
+    kHotkeyPowerOverlay,   // 0x98: Desktop Alt+F4 (released Alt race fallback)
+    kHotkeyPowerOverlayAlt,// Alt+0x98: Desktop Alt+F4 while Alt is held
 };
 
 /// Loom's global shortcuts. Registered with RegisterHotKey, so they work over any app, and

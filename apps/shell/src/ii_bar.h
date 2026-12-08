@@ -90,6 +90,11 @@ public:
     std::function<void(bool dark)> on_dark_changed;
     /// Style, clock format, screen corners and utility buttons from Loom's settings.
     void ApplySettings(const LoomSettings& s, bool animate);
+    /// Interactive bar edit mode: drag modules horizontally to reorder, right-click to hide/show.
+    void SetEditMode(bool on);
+    [[nodiscard]] bool IsEditMode() const noexcept { return edit_mode_; }
+    /// Fired when the user reorders/hides modules in edit mode (order csv, hidden csv).
+    std::function<void(const std::string& order, const std::string& hidden)> on_bar_layout_changed;
     /// Seed color taken from the current wallpaper (shown by the settings panel).
     [[nodiscard]] uint32_t WallpaperSeed() const noexcept { return wallpaper_seed_; }
     std::function<void(uint32_t seed)> on_wallpaper_seed;
@@ -115,16 +120,21 @@ protected:
     bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
 
 private:
-    enum class Target { None, LeftSide, Resources, Media, Workspaces, Clock, UtilSnip, UtilTheme, RightSide, Tray, TrayMore };
+    enum class Target { None, LeftSide, Resources, Media, Workspaces, Clock, UtilSnip, UtilTheme, RightSide, Tray, TrayMore, EditDone, EditReset };
+    enum class BarMod { Left = 0, Media = 1, Workspaces = 2, Clock = 3, Right = 4 };
 
     struct Layout {
         float width = 0, height = 0;
         int form = 0;  // ii's useShortenedForm: 0 full, 1 shortened, 2 hella shortened
+        D2D1_RECT_F bar_frame{};
+        std::array<D2D1_RECT_F, 5> mod_rects{};
+        std::array<bool, 5> mod_visible{true, true, true, true, true};
         D2D1_RECT_F middle{}, left_group{}, ws_group{}, right_group{};
         D2D1_RECT_F left_button{}, active_window{};
         D2D1_RECT_F media{}, clock{}, battery{};
         std::array<D2D1_RECT_F, 2> util{};
         D2D1_RECT_F indicators{};
+        D2D1_RECT_F edit_done{}, edit_reset{};
         std::vector<D2D1_RECT_F> tray;  // icons shown in the bar (the first tray_bar_)
         D2D1_RECT_F tray_more{};        // overflow button (empty: everything fits)
         float tray_dot_x = 0;           // ii's "•" separator (0: none)
@@ -135,6 +145,11 @@ private:
 
     void Reposition();
     void SetTheme(uint32_t seed, bool dark);
+    void ParseBarLayout(const std::string& order_csv, const std::string& hidden_csv);
+    [[nodiscard]] std::string SerializeBarOrder() const;
+    [[nodiscard]] std::string SerializeBarHidden() const;
+    [[nodiscard]] int HitModule(float x) const;
+    void UpdateCornersVisibility();
     [[nodiscard]] Layout ComputeLayout(float width, float height) const;
     [[nodiscard]] Target HitTest(float x, float y, int* slot) const;
     void ArmClockTimer();
@@ -186,6 +201,17 @@ private:
     bool clock_24h_ = true;
     bool show_corners_ = true;
     bool show_util_ = true;
+    bool macos_mode_ = false;
+    int bar_style_ = 0;          // 0 continuous, 1 floating, 2 split islands
+    int bar_transparency_ = 0;   // 0..80 %
+    std::array<BarMod, 5> bar_order_{BarMod::Left, BarMod::Media, BarMod::Workspaces, BarMod::Clock, BarMod::Right};
+    std::array<bool, 5> bar_hidden_{false, false, false, false, false};
+    bool edit_mode_ = false;
+    int edit_drag_mod_ = -1;     // BarMod being dragged
+    float edit_drag_x_ = 0.0f;
+    float edit_drag_start_x_ = 0.0f;
+    bool edit_dragging_ = false;
+    int edit_hover_mod_ = -1;
     m3e::ii::Colors colors_{}, colors_from_{}, colors_to_{};
     m3e::SpringValue theme_t_{1.0f, m3e::springs::kDefaultEffects, 0.002f};
 

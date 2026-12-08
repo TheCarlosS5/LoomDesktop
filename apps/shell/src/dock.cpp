@@ -508,6 +508,15 @@ void Dock::SetChristmas(bool on) {
     RequestFrame();
 }
 
+void Dock::SetMacOsMode(bool on) {
+    if (macos_mode_ == on) return;
+    macos_mode_ = on;
+    const SpringSpec spec = on ? SpringSpec{460.0f, 0.72f} : iis::motion::kElementMoveFast;
+    apps_mag_.spec = spec;
+    for (auto& it : items_) it.mag.spec = spec;
+    if (IsVisible()) RequestFrame();
+}
+
 void Dock::Grow(bool on) {
     if (on == grown_) return;
     grown_ = on;
@@ -696,6 +705,28 @@ void Dock::Reposition() {
     const bool layout_changed = !EqualRect(&prev_reserve, &g_dock_reserve) || !EqualRect(&prev_bar, &g_dock_bar);
     repositioning_ = false;
     if (layout_changed && on_layout_changed) on_layout_changed();
+}
+
+RECT Dock::PillScreenRect() const {
+    if (!Hwnd() || !enabled_ || fullscreen_hidden_ || shell_overlay_ || !IsVisible() || reveal_.value < 0.85f) return RECT{};
+    RECT wr{};
+    if (!GetWindowRect(Hwnd(), &wr)) return RECT{};
+    const float scale = U();
+    if (scale <= 0.01f) return RECT{};
+    const float w_u = static_cast<float>(wr.right - wr.left) / scale;
+    const float h_u = static_cast<float>(wr.bottom - wr.top) / scale;
+    const float top_u = h_u - kWindowHeight;
+    const float offset_u = std::round((1.0f - reveal_.value) * kWindowHeight);
+    const float bg_w = ContentWidth(true) + 2.0f * kPad;
+    const float left_u = std::round((w_u - bg_w) * 0.5f);
+    // Inset slightly from the rounded pill corners so snow piles naturally across the flat top edge.
+    const float inset_u = iis::rounding::kLarge * 0.42f;
+    const LONG l = wr.left + static_cast<LONG>(std::lround((left_u + inset_u) * scale));
+    const LONG r = wr.left + static_cast<LONG>(std::lround((left_u + bg_w - inset_u) * scale));
+    const LONG t = wr.top + static_cast<LONG>(std::lround((top_u + kElev + offset_u) * scale));
+    const LONG b = wr.top + static_cast<LONG>(std::lround((top_u + kWindowHeight - kGaps + offset_u) * scale));
+    if (r - l < 24 || b <= t) return RECT{};
+    return RECT{l, t, r, b};
 }
 
 // ------------------------------------------------------------------------------ reveal
@@ -1070,9 +1101,10 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w_dip, float h_dip) {
     const float cy = (bg.top + bg.bottom) * 0.5f;
     const float line = cy + kButton * 0.5f;  // buttons stand on this line and grow upwards
 
-    p.Shadow(bg, iis::rounding::kLarge, ColorRgba{0, 0, 0, 0.40f});
-    p.FillRoundRect(bg, iis::rounding::kLarge, colors_.layer0);
-    p.StrokeRoundRect(bg, iis::rounding::kLarge, colors_.layer0_border, 1.0f);
+    const float dock_rad = macos_mode_ ? 26.0f : iis::rounding::kLarge;
+    p.Shadow(bg, dock_rad, ColorRgba{0, 0, 0, macos_mode_ ? 0.46f : 0.40f});
+    p.FillRoundRect(bg, dock_rad, macos_mode_ ? colors_.layer0.WithAlpha(0.70f) : colors_.layer0);
+    p.StrokeRoundRect(bg, dock_rad, macos_mode_ ? ColorRgba{1.0f, 1.0f, 1.0f, 0.24f} : colors_.layer0_border, 1.0f);
 
     float x = bg.left + kPad;
     float bx = base_left + kPad;  // the same walk without zoom: where the zoom is measured from

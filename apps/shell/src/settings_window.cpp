@@ -40,13 +40,15 @@ constexpr float kSwatch = 30.0f;
 // Control keys
 constexpr int kChoiceMode = 1, kChoiceSource = 2, kChoiceVariant = 3, kChoiceContrast = 4, kChoiceTone = 5;
 constexpr int kChoiceUiScale = 6, kChoiceLeftW = 7, kChoiceRightW = 8, kChoiceDockSize = 9, kChoiceSeason = 70;
+constexpr int kChoicePreset = 71, kChoiceBarStyle = 72, kChoiceBarTransp = 73;
 constexpr int kSwClock = 10, kSwCorners = 11, kSwUtil = 12, kSwTray = 13, kSwTrayMono = 14, kSwEdge = 15, kSwLyrics = 16, kSwSnow = 17;
 constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22, kSwDockStartLeft = 23, kSwDockMagnify = 24;
 
-// Percent steps offered for sizes.
+// Percent steps offered for sizes & bar transparency.
 constexpr int kUiScales[] = {80, 90, 100, 110, 125, 150};
 constexpr int kPanelWidths[] = {80, 90, 100, 115, 130};
 constexpr int kDockSizes[] = {70, 85, 100, 115, 130, 150};
+constexpr int kBarTransps[] = {0, 15, 30, 50, 70};
 constexpr const char* kSeasons[] = {"auto", "christmas", "none"};
 
 template <size_t N>
@@ -58,8 +60,33 @@ int IndexOf(const int (&steps)[N], int value) {
     return best;
 }
 
-constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32;
-constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80;
+constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32, kSwGameMode = 33;
+constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80, kLinkBar = 90;
+
+bool StartAllBackDetected() {
+    static const bool found = [] {
+        HKEY k = nullptr;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\StartIsBack", 0, KEY_READ, &k) == ERROR_SUCCESS) {
+            RegCloseKey(k);
+            return true;
+        }
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\StartIsBack", 0, KEY_READ, &k) == ERROR_SUCCESS) {
+            RegCloseKey(k);
+            return true;
+        }
+        wchar_t buf[MAX_PATH * 2]{};
+        if (GetEnvironmentVariableW(L"LOCALAPPDATA", buf, static_cast<DWORD>(std::size(buf)))) {
+            if (GetFileAttributesW((std::wstring(buf) + L"\\StartAllBack\\StartAllBackX64.dll").c_str()) != INVALID_FILE_ATTRIBUTES)
+                return true;
+        }
+        if (GetEnvironmentVariableW(L"ProgramFiles", buf, static_cast<DWORD>(std::size(buf)))) {
+            if (GetFileAttributesW((std::wstring(buf) + L"\\StartAllBack\\StartAllBackX64.dll").c_str()) != INVALID_FILE_ATTRIBUTES)
+                return true;
+        }
+        return false;
+    }();
+    return found;
+}
 
 struct FontChoice {
     const char* id;
@@ -299,6 +326,7 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kSwTaskbar: s.hide_taskbar = !s.hide_taskbar; break;
                     case kSwHotkey: s.launcher_hotkey = !s.launcher_hotkey; break;
                     case kSwStart: s.replace_start = !s.replace_start; break;
+                    case kSwGameMode: s.game_mode = !s.game_mode; break;
                     case kSwDockMagnify: s.dock_magnify = !s.dock_magnify; break;
                     case kSwSnow: s.snow = !s.snow; break;
                     default: break;
@@ -330,6 +358,22 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kChoiceRightW: s.right_panel = kPanelWidths[std::clamp(index, 0, 4)]; break;
                     case kChoiceDockSize: s.dock_size = kDockSizes[std::clamp(index, 0, 5)]; break;
                     case kChoiceSeason: s.season = kSeasons[std::clamp(index, 0, 2)]; break;
+                    case kChoicePreset:
+                        if (index == 1) {
+                            s.ui_preset = "macos";
+                            s.bar_style = 1;
+                            s.bar_transparency = 30;
+                            s.dock_magnify = true;
+                            s.dock_monochrome = false;
+                        } else {
+                            s.ui_preset = "m3e";
+                            s.bar_style = 0;
+                            s.bar_transparency = 0;
+                            s.dock_magnify = false;
+                        }
+                        break;
+                    case kChoiceBarStyle: s.bar_style = std::clamp(index, 0, 2); break;
+                    case kChoiceBarTransp: s.bar_transparency = kBarTransps[std::clamp(index, 0, 4)]; break;
                     default: break;
                 }
             });
@@ -440,6 +484,15 @@ void SettingsWindow::RunLink(int key) {
                 Close();
                 on_open_wallpapers();
             }
+            break;
+        case kLinkBar + 0:
+            if (on_edit_bar) on_edit_bar();
+            break;
+        case kLinkBar + 1:
+            Change([](LoomSettings& s) {
+                s.bar_order = "left,media,workspaces,clock,right";
+                s.bar_hidden.clear();
+            });
             break;
         default: break;
     }
@@ -664,7 +717,17 @@ float SettingsWindow::ShortcutRow(Painter& p, float y, const std::wstring& keys,
 }
 
 void SettingsWindow::DrawStyle(Painter& p, float& y) {
-    y = Section(p, y, L"palette", T(L"Theme & colors", L"Tema y colores"));
+    y = Section(p, y, L"style", T(L"Visual style preset", L"Estilo visual / Preset"));
+    y = Choices(p, y, kChoicePreset,
+                {{L"auto_awesome", T(L"Material 3 Expressive", L"Material 3 Expressive")},
+                 {L"laptop_mac", T(L"macOS / iOS Glass", L"macOS / iOS Glass")}},
+                settings_.IsMacOs() ? 1 : 0);
+    y = Paragraph(p, y,
+                  T(L"macOS / iOS Glass enables frosted bar & dock, magnification zoom, Apple-style bouncy springs and iOS Dynamic Island pills. You can still tweak any setting freely.",
+                    L"macOS / iOS Glass activa barra y dock traslúcidos, zoom al pasar el ratón, resortes suaves estilo Apple y píldoras Dynamic Island. Puedes seguir ajustando cada opción libremente."),
+                  colors_.subtext, 11.5f);
+
+    y = Section(p, y + 4.0f, L"palette", T(L"Theme & colors", L"Tema y colores"));
     y = Choices(p, y, kChoiceMode, {{L"dark_mode", T(L"Dark", L"Oscuro")}, {L"light_mode", T(L"Light", L"Claro")}},
                 settings_.dark ? 0 : 1);
     y = Choices(p, y, kChoiceSource,
@@ -710,9 +773,29 @@ void SettingsWindow::DrawBar(Painter& p, float& y) {
     y = Section(p, y, L"schedule", T(L"Clock", L"Reloj"));
     y = SwitchRow(p, y, kSwClock, T(L"24-hour clock", L"Formato de 24 horas"), T(L"Off: 1:30 PM", L"Desactivado: 1:30 p. m."),
                   settings_.clock_24h);
-    y = Section(p, y + 12.0f, L"toolbar", T(L"Bar", L"Barra"));
+    y = Section(p, y + 12.0f, L"toolbar", T(L"Bar layout & appearance", L"Estilo y edición de la barra"));
+    y = Choices(p, y, kChoiceBarStyle,
+                {{L"toolbar", T(L"Continuous", L"Continua")},
+                 {L"rounded_corner", T(L"Floating", L"Flotante")},
+                 {L"view_column", T(L"Split pills", L"Píldoras")}},
+                std::clamp(settings_.bar_style, 0, 2));
+    {
+        std::vector<Option> topts;
+        for (int v : kBarTransps) topts.push_back({nullptr, std::to_wstring(v) + L"%"});
+        y = Paragraph(p, y, T(L"Transparency", L"Transparencia"), colors_.on_layer1, iis::font_size::kSmallie);
+        y = Choices(p, y + 2.0f, kChoiceBarTransp, topts, IndexOf(kBarTransps, settings_.bar_transparency));
+    }
+    y = Links(p, y,
+              {{L"drag_indicator", T(L"Edit bar order & modules", L"Editar orden y módulos de la barra")},
+               {L"restart_alt", T(L"Reset", L"Restablecer")}},
+              kLinkBar);
+    y = Paragraph(p, y,
+                  T(L"In edit mode: drag modules horizontally to reorder, right-click a module to hide/show it, or right-click the bar anytime.",
+                    L"En modo edición: arrastra módulos para reordenarlos, haz clic derecho para ocultar o mostrar módulos (también clic derecho en la barra)."),
+                  colors_.subtext, 11.5f);
     y = SwitchRow(p, y, kSwCorners, T(L"Rounded screen corners", L"Esquinas de pantalla redondeadas"),
-                  T(L"The corners under the bar, as in ii", L"Las esquinas bajo la barra, como en ii"), settings_.screen_corners);
+                  T(L"The corners under the bar (continuous opaque mode)", L"Las esquinas bajo la barra (modo continuo opaco)"),
+                  settings_.screen_corners, settings_.bar_style == 0 && settings_.bar_transparency == 0);
     y = SwitchRow(p, y, kSwUtil, T(L"Utility buttons", L"Botones de utilidad"),
                   T(L"Screen snip and light/dark mode next to the clock", L"Recorte de pantalla y modo claro/oscuro junto al reloj"),
                   settings_.utility_buttons);
@@ -992,7 +1075,27 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
 }
 
 void SettingsWindow::DrawSystem(Painter& p, float& y) {
-    y = Section(p, y, L"tune", T(L"Windows", L"Windows"));
+    if (StartAllBackDetected()) {
+        const D2D1_RECT_F warn = D2D1::RectF(body_.left, y, body_.right, y + 66.0f);
+        p.FillRoundRect(warn, iis::rounding::kNormal, colors_.error.WithAlpha(0.14f));
+        p.StrokeRoundRect(warn, iis::rounding::kNormal, colors_.error.WithAlpha(0.55f), 1.2f);
+        p.Icon(L"warning", warn.left + 24.0f, Center(warn), 24.0f, colors_.error, 1.0f);
+        p.Text(T(L"StartAllBack detected", L"StartAllBack detectado"),
+               D2D1::RectF(warn.left + 46.0f, warn.top + 8.0f, warn.right - 12.0f, warn.top + 28.0f),
+               colors_.error, Font(iis::font_size::kSmallie, 700.0f));
+        p.Text(T(L"Disable or uninstall StartAllBack to avoid taskbar & Start menu conflicts with LoomDesktop.",
+                 L"Deshabilita o desinstala StartAllBack para evitar conflictos con la barra y el Inicio de LoomDesktop."),
+               D2D1::RectF(warn.left + 46.0f, warn.top + 28.0f, warn.right - 12.0f, warn.bottom - 6.0f),
+               colors_.on_layer1, Font(11.5f));
+        y = warn.bottom + 12.0f;
+    }
+    y = Section(p, y, L"sports_esports", T(L"Performance & gaming", L"Rendimiento y juegos"));
+    y = SwitchRow(p, y, kSwGameMode, T(L"Game mode (reduce animations)", L"Modo juego (reducir animaciones)"),
+                  T(L"Snaps UI springs and pauses snow/waves for minimal CPU & GPU usage while gaming. Also in Quick Settings",
+                    L"Reduce animaciones y pausa nieve/ondas para minimizar CPU y GPU al jugar. También en ajustes rápidos"),
+                  settings_.game_mode);
+
+    y = Section(p, y + 10.0f, L"tune", T(L"Windows", L"Windows"));
     y = SwitchRow(p, y, kSwTaskbar, T(L"Hide the Windows taskbar", L"Ocultar la barra de tareas de Windows"),
                   T(L"Applies the next time Loom starts; it always comes back when Loom exits",
                     L"Se aplica al volver a iniciar Loom; siempre vuelve al salir de Loom"),
@@ -1027,6 +1130,7 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
     y = ShortcutRow(p, y, L"Win+Alt+I", T(L"Loom settings", L"Configuración de Loom"), taken_id(kHotkeySettings));
     y = ShortcutRow(p, y, L"Ctrl+Win+Shift+W", T(L"Wallpaper carousel", L"Carrusel de fondos de pantalla"), taken_id(kHotkeyWallpapers));
     y = ShortcutRow(p, y, L"Ctrl+Win+Shift+D", T(L"Dark / light mode", L"Modo oscuro / claro"), taken_id(kHotkeyDarkMode));
+    y = ShortcutRow(p, y, T(L"Alt+F4 (Desktop)", L"Alt+F4 (Escritorio)"), T(L"Power options overlay", L"Pantalla de opciones de energía"), false);
     y = ShortcutRow(p, y, L"Ctrl+Alt+Shift+Q", T(L"Quit Loom (always active)", L"Salir de Loom (siempre activo)"), false);
     y = Section(p, y + 12.0f, L"open_in_new", T(L"Shortcuts", L"Accesos"));
     y = Links(p, y,
@@ -1042,7 +1146,7 @@ void SettingsWindow::DrawAbout(Painter& p, float& y) {
     p.Icon(L"auto_awesome", body_.left + 28.0f, y + 28.0f, 30.0f, colors_.on_primary_container, 1.0f);
     p.Text(L"LoomDesktop", D2D1::RectF(body_.left + 70.0f, y + 4.0f, body_.right, y + 32.0f), colors_.on_layer1,
            Font(iis::font_size::kHuge, 700.0f));
-    p.Text(T(L"Version 0.1", L"Versión 0.1"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
+    p.Text(T(L"Version 1.1.0", L"Versión 1.1.0"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
            Font(iis::font_size::kSmall));
     y += 72.0f;
     y = Paragraph(p, y,

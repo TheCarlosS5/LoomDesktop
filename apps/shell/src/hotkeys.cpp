@@ -83,7 +83,10 @@ void Hotkeys::Apply(Binding& b) {
     if (!hwnd_) return;
     const bool want = b.enabled && (b.always || !suspended_);
     if (want && !b.registered) {
-        b.registered = RegisterHotKey(hwnd_, b.id, b.mods | MOD_NOREPEAT, b.vk) != FALSE;
+        // StartBlocker already filters Win/Ctrl+Esc key-hold auto-repeat; omitting MOD_NOREPEAT on
+        // `always` bindings keeps rapid double-taps of Win responsive.
+        const UINT flags = b.always ? b.mods : (b.mods | MOD_NOREPEAT);
+        b.registered = RegisterHotKey(hwnd_, b.id, flags, b.vk) != FALSE;
         if (!b.registered && !b.taken) {
             loom::core::LogWarn(L"Shortcut " + b.keys + L" is taken by another app or by Windows");
         }

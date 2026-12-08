@@ -121,6 +121,7 @@ bool Launcher::Init(const iis::Colors& colors) {
     if (!Create(L"LoomDesktop Launcher", 0, 0, 1, 1, dpi, opts)) return false;
 
     catalog_.Start([hwnd = Hwnd()](std::function<void()> task) { DCompWindow::PostUiTask(hwnd, std::move(task)); });
+    WithApps(nullptr);  // pre-warm app list in the background so the first Win tap is instant
 
     return true;
 }

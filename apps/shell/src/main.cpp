@@ -10,6 +10,7 @@
 #include "launcher.h"
 #include "start_menu.h"
 #include "osd.h"
+#include "power_overlay.h"
 #include "settings.h"
 #include "settings_window.h"
 #include "top_hub.h"
@@ -38,6 +39,28 @@ std::wstring ExeDirectory() {
     wchar_t path[MAX_PATH * 2]{};
     GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
     return std::filesystem::path(path).parent_path().wstring();
+}
+
+bool DetectStartAllBack() {
+    HKEY k = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\StartIsBack", 0, KEY_READ, &k) == ERROR_SUCCESS) {
+        RegCloseKey(k);
+        return true;
+    }
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\StartIsBack", 0, KEY_READ, &k) == ERROR_SUCCESS) {
+        RegCloseKey(k);
+        return true;
+    }
+    wchar_t buf[MAX_PATH * 2]{};
+    if (GetEnvironmentVariableW(L"LOCALAPPDATA", buf, static_cast<DWORD>(std::size(buf)))) {
+        const std::wstring p = std::wstring(buf) + L"\\StartAllBack\\StartAllBackX64.dll";
+        if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES) return true;
+    }
+    if (GetEnvironmentVariableW(L"ProgramFiles", buf, static_cast<DWORD>(std::size(buf)))) {
+        const std::wstring p = std::wstring(buf) + L"\\StartAllBack\\StartAllBackX64.dll";
+        if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES) return true;
+    }
+    return false;
 }
 
 } // namespace
@@ -99,6 +122,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
     loom::core::InitLogger(L"loom-shell");
     loom::core::InstallCrashHandler(L"loom-shell");
     loom::core::LogInfo(L"loom-shell starting (ii bar)");
+    if (DetectStartAllBack()) {
+        loom::core::LogWarn(L"StartAllBack detected: disable or uninstall StartAllBack to avoid taskbar/shell conflicts with LoomDesktop");
+    }
 
     if (!loom::m3e::GpuContext::Get().EnsureCreated()) {
         loom::core::LogError(L"No GPU device; exiting");
@@ -195,6 +221,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             loom::shell::StartMenu start(launcher);
             const bool start_ok = launcher_ok && start.Init(bar.CurrentColors());
             if (start_ok) start.on_search = [&launcher](const std::wstring& text) { launcher.OpenWithText(text); };
+            // Centered GNOME / M3E power overlay (Start power button + Desktop Alt+F4).
+            loom::shell::PowerOverlay power_overlay;
+            const bool power_ok = power_overlay.Init(bar.CurrentColors());
+            if (start_ok && power_ok) {
+                start.on_power_overlay = [&power_overlay] { power_overlay.Open(); };
+            }
             loom::sys::StartBlocker start_blocker;
             // Global shortcuts: work over any app, released while a full-screen app is in front.
             loom::shell::Hotkeys hotkeys;
@@ -274,19 +306,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             // The snow easter egg (Extras, or /nieve in the search).
             loom::shell::Snowfall snow;
             const bool snow_ok = snow.Init();
-            // Sizes and seasonal looks that several windows share.
+            if (snow_ok && dock_ok) {
+                snow.dock_ledge = [&dock] { return dock.PillScreenRect(); };
+            }
+            // Sizes, presets, reduced-motion game mode and seasonal looks shared across windows.
             auto apply_look = [&] {
                 const bool xmas = settings.Christmas();
+                const bool macos = settings.IsMacOs();
+                loom::m3e::SetReducedMotion(settings.game_mode);
                 if (dock_ok) {
                     dock.SetSize(settings.dock_size);
                     dock.SetMagnify(settings.dock_magnify);
                     dock.SetChristmas(xmas);
+                    dock.SetMacOsMode(macos);
                 }
+                if (hub_ok) top_hub.SetMacOsMode(macos);
+                if (osd_ok) osd.SetMacOsMode(macos);
+                if (power_ok) power_overlay.SetMacOsMode(macos);
                 if (left_ok) left.SetWidthPercent(settings.left_panel);
-                if (right_ok) right.SetWidthPercent(settings.right_panel);
+                if (right_ok) {
+                    right.SetWidthPercent(settings.right_panel);
+                    right.SetGameMode(settings.game_mode);
+                }
                 if (start_ok) start.SetChristmas(xmas);
                 if (widgets_ok) widgets.SetChristmas(xmas);
-                if (snow_ok) snow.SetEnabled(settings.snow);
+                if (snow_ok) snow.SetEnabled(settings.snow && !settings.game_mode);
             };
             apply_look();
             // Loom's own settings panel (personalization): every change applies live and is saved.
@@ -306,6 +350,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 settings_window.on_open_widgets = [&widgets, widgets_ok] {
                     if (widgets_ok) widgets.OpenEditor();
                 };
+                settings_window.on_edit_bar = [&settings_window, &bar] {
+                    settings_window.Close();
+                    bar.SetEditMode(true);
+                };
                 if (carousel_ok) {
                     settings_window.on_open_wallpapers = [&carousel] { carousel.Open(); };
                     carousel.on_dir_changed = [&](const std::wstring& dir) {
@@ -316,8 +364,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 }
                 settings_window.on_change = [&](const loom::shell::LoomSettings& s) {
                     const bool font_changed = s.ui_font != settings.ui_font;
+                    const bool game_changed = s.game_mode != settings.game_mode;
                     settings = s;
                     loom::shell::SaveSettings(settings);
+                    if (game_changed && osd_ok) osd.OnGameMode(settings.game_mode);
                     if (font_changed) {
                         loom::m3e::TypeEngine::Get().SetMainFamily(loom::core::FromUtf8(settings.ui_font));
                         bar.RequestFrame();
@@ -362,6 +412,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 }
                 if (open_settings) settings_window.Open();
             }
+            if (right_ok) {
+                right.on_game_mode = [&](bool on) {
+                    settings.game_mode = on;
+                    loom::shell::SaveSettings(settings);
+                    if (settings_ok) settings_window.Sync(settings);
+                    if (osd_ok) osd.OnGameMode(on);
+                    apply_look();
+                };
+            }
+            bar.on_bar_layout_changed = [&](const std::string& order, const std::string& hidden) {
+                settings.bar_order = order;
+                settings.bar_hidden = hidden;
+                loom::shell::SaveSettings(settings);
+                if (settings_ok) settings_window.Sync(settings);
+            };
             bar.on_dark_changed = [&](bool dark) {
                 settings.dark = dark;
                 loom::shell::SaveSettings(settings);
@@ -371,13 +436,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             bar.on_wallpaper_seed = [&](uint32_t seed) {
                 if (settings_ok) settings_window.SetWallpaperSeed(seed);
             };
-            bar.on_theme = [&dock, &left, &right, &picker, &launcher, &settings_window, &osd, &start, &edge, &widgets, &top_hub, &carousel, &bar,
-                            widgets_ok, dock_ok, hub_ok, carousel_ok](const loom::m3e::ii::Colors& c) {
+            bar.on_theme = [&dock, &left, &right, &picker, &launcher, &settings_window, &osd, &start, &power_overlay, &edge, &widgets, &top_hub,
+                            &carousel, &bar, widgets_ok, dock_ok, hub_ok, carousel_ok, power_ok](const loom::m3e::ii::Colors& c) {
                 edge.SetColors(c);
                 if (widgets_ok) widgets.SetColors(c, bar.IsDark());
                 if (hub_ok) top_hub.SetColors(c, bar.IsDark());
                 if (carousel_ok) carousel.SetColors(c);
                 if (dock_ok) dock.SetColors(c);
+                if (power_ok) power_overlay.SetColors(c);
                 left.SetColors(c);
                 right.SetColors(c);
                 picker.SetColors(c);
@@ -432,12 +498,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 hotkeys.Add(kHotkeyDarkMode, MOD_CONTROL | MOD_WIN | MOD_SHIFT, 'D', L"Ctrl+Win+Shift+D", L"dark mode",
                             [&bar] { bar.ToggleDark(); });
                 if (start_ok) {
-                    // The hook turns a lone Win into Win+0x97 and Ctrl+Esc into Ctrl+0x97 (see StartBlocker);
-                    // these stay registered over full-screen apps, as Start does.
-                    hotkeys.Add(kHotkeyStartWin, MOD_WIN, loom::sys::StartBlocker::kTriggerVk, L"Win+0x97", L"Loom Start",
+                    // StartBlocker turns a lone Win (without forwarding Win to Windows) or Ctrl+Esc
+                    // into a modifier-free 0x97 trigger; these stay registered over full-screen apps.
+                    hotkeys.Add(kHotkeyStartWin, 0, loom::sys::StartBlocker::kTriggerVk, L"0x97", L"Loom Start",
                                 [&start] { start.Toggle(); }, false, true);
                     hotkeys.Add(kHotkeyStartCtrlEsc, MOD_CONTROL, loom::sys::StartBlocker::kTriggerVk, L"Ctrl+0x97", L"Loom Start",
                                 [&start] { start.Toggle(); }, false, true);
+                }
+                if (power_ok) {
+                    // Desktop Alt+F4 trigger (0x98, with or without Alt still held at injection time).
+                    hotkeys.Add(kHotkeyPowerOverlay, 0, loom::sys::StartBlocker::kPowerTriggerVk, L"Alt+F4 (Desktop)", L"power options",
+                                [&power_overlay] { power_overlay.Toggle(); }, true, true);
+                    hotkeys.Add(kHotkeyPowerOverlayAlt, MOD_ALT, loom::sys::StartBlocker::kPowerTriggerVk, L"Alt+F4 (Desktop)", L"power options",
+                                [&power_overlay] { power_overlay.Toggle(); }, true, true);
                 }
             }
             apply_start(settings.replace_start);
@@ -448,11 +521,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                                  widgets_ok](const loom::sys::ActiveWindowInfo& info) {
                 if (dock_ok) dock.SetForeground(info);
                 if (widgets_ok) widgets.OnForeground(info);
-                if (start_ok && info.start_overlay && start_blocker.running() && !start_blocker.RecentWinCombo() && !start.IsOpen() &&
-                    GetTickCount64() - last_replace > 1500) {
-                    last_replace = GetTickCount64();
-                    loom::core::LogInfo(L"Windows Start opened past the hook (admin window in front?); replacing it");
-                    loom::sys::StartBlocker::Trigger();
+                if (start_ok && info.start_overlay && start_blocker.running() && !start_blocker.RecentWinCombo() && !start.IsOpen()) {
+                    const ULONGLONG now = GetTickCount64();
+                    if (start.RecentlyDismissed(800) && now - last_replace > 200) {
+                        last_replace = now;
+                        loom::core::LogInfo(L"Windows Start flashed right after Loom Start closed; dismissing it");
+                        loom::sys::StartBlocker::DismissWindowsStart();
+                    } else if (now - last_replace > 1500) {
+                        last_replace = now;
+                        loom::core::LogInfo(L"Windows Start opened past the hook (admin window in front?); replacing it");
+                        loom::sys::StartBlocker::Trigger();
+                    }
                 }
             };
             bar.on_fullscreen = [&dock, &hotkeys, &edge, &snow, dock_ok, edge_ok, snow_ok](bool hidden) {
@@ -480,11 +559,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             right.on_radio = nullptr;
             bar.on_brightness_step = nullptr;
             bar.on_dark_changed = nullptr;
+            bar.on_bar_layout_changed = nullptr;
             bar.on_volume_wheel = nullptr;
             bar.on_wallpaper_seed = nullptr;
             bar.on_media = nullptr;
             bar.on_resources = nullptr;
+            right.on_game_mode = nullptr;
             start.on_open_changed = nullptr;
+            start.on_power_overlay = nullptr;
+            snow.dock_ledge = nullptr;
             loom::shell::DesktopWidgets::UnregisterDesktopMenu();
             services.thread.Stop();
         } else {

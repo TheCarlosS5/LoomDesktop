@@ -2,9 +2,11 @@
 
 ![LoomDesktop — Material 3 Expressive Shell for Windows 11](docs/media/banner.jpg)
 
+<img src="docs/media/logo.png" alt="LoomDesktop Logo" width="78" />
+
 # LoomDesktop
 
-**Entorno de escritorio nativo Material 3 Expressive (M3E) para Windows 11**  
+**Entorno de escritorio nativo Material 3 Expressive & macOS/iOS Glass para Windows 11**  
 Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectComposition** — sin Electron, sin QML, sin WebView y sin dependencias externas.
 
 [![Release](https://img.shields.io/github/v/release/TheCarlosS5/LoomDesktop?style=for-the-badge&color=8EA8FF&label=Release)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest)
@@ -12,7 +14,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 [![C++20](https://img.shields.io/badge/C%2B%2B20-Native%20DComp-5B7CFA?style=for-the-badge&logo=cplusplus&logoColor=white)](#arquitectura-y-rendimiento)
 [![License: MIT](https://img.shields.io/badge/License-MIT-B4C5FF?style=for-the-badge)](LICENSE)
 
-[Descargar Instalador (v1.0.0)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
+[Descargar Instalador (v1.1.0)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades v1.1.0](CHANGELOG.md) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
 
 </div>
 
@@ -21,17 +23,29 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 > [!NOTE]
 > **LoomDesktop** evoluciona a partir de las lecciones de [`ii-windows`](https://github.com/TheCarlosS5/ii-windows). Su lenguaje visual toma inspiración de [illogical-impulse (ii)](https://github.com/end-4/dots-hyprland) y la personalización de Custom ROMs como crDroid, pero todo el motor, los servicios nativos de Windows y las superficies son 100% código propio escrito desde cero en C++20 bajo licencia MIT.
 
+> [!WARNING]
+> **Compatibilidad con StartAllBack:** Si usas **StartAllBack**, deshabilítalo o desinstálalo antes de usar LoomDesktop para evitar conflictos con la barra de tareas y el menú Inicio. Tanto el instalador como `Configuración → Sistema` detectan StartAllBack automáticamente y te avisan.
+
 ---
 
 ## ✨ Qué trae LoomDesktop
 
-- **Barra superior Material 3 Expressive (`ii_bar`)** con reserva oficial AppBar, esquinas redondeadas de pantalla, espacios de trabajo virtuales animados con muelles, bandeja de sistema propia (con copia intacta en Explorer), ventana activa, métricas en vivo, multimedia, reloj y batería.
+- **Barra superior editable y modular (`ii_bar`)** con reserva oficial AppBar:
+  - **Modo edición interactivo** (desde `Configuración → Barra` o clic derecho en la barra): arrastra módulos horizontalmente para reordenarlos en vivo, haz clic derecho para ocultar o mostrar cualquier módulo y pulsa `Restablecer` o `Listo`.
+  - **3 estilos visuales** (**Continua**, **Flotante** y **Píldoras / islas separadas**) + **transparencia ajustable (`0%–70%`)**.
+  - Espacios de trabajo virtuales animados, bandeja de sistema propia (con copia intacta en Explorer), ventana activa, métricas en vivo, multimedia, reloj y batería.
+- **Preset visual `Material 3 Expressive` ↔ `macOS / iOS Glass` a 1 clic**:
+  - Cambia instantáneamente entre el estilo **M3E** y el modo **macOS / iOS Glass** (barra y dock traslúcidos con borde especular, zoom de iconos estilo macOS, muelles suaves tipo Apple y píldoras **Dynamic Island** en obsidiana) desde `Configuración → Estilo`.
+- **Pantalla de energía centrada tipo GNOME / M3E (`PowerOverlay`) + `Alt + F4` en el escritorio**:
+  - Presiona **`Alt + F4`** en el escritorio (las apps normales siguen cerrándose igual) o pulsa el botón de apagado del Menú Inicio para abrir 5 botones táctiles centrados (**Bloquear · Suspender · Reiniciar · Apagar · Cerrar sesión**) con muelles de hover y atajos de teclado (`L · S · R · P · O · Esc`).
 - **Hub superior M3E (`TopHub`)** desplegable al hacer clic en el reloj, la música o los recursos:
   - **Resumen:** perfil de Windows, reloj grande con segundos, calendario interactivo, telemetría rápida y **tarjeta personalizable para GIF transparente o imagen animada**.
-  - **Música:** reproductor único con fondo difuminado de carátula y barra de progreso ondulada M3E.
+  - **Música:** reproductor compacto dividido + **letras sincronizadas en vivo (LRCLIB)** con animaciones fluidas a 60/120 fps (píldora activa deslizante, escala/opacidad suave por línea y fundido superior/inferior) y ecualizador reactivo de respaldo.
   - **Rendimiento:** anillos radiales en vivo (CPU, RAM, Swap) y gráfico de área de 60 muestras.
-- **Avisos de estado tipo OEM con retracción estilo iOS (`Osd`)**: píldoras dinámicas que emergen desde el borde de la barra superior y se recogen suavemente hacia arriba para **energía conectada / batería**, **ahorro de batería**, **Wi-Fi (con SSID)**, **Ethernet**, **Bluetooth**, **Bloq Mayús / Bloq Num / Bloq Despl** (vía Raw Input, 0% CPU en reposo), **silencio de audio / micrófono** y **modo oscuro / claro**.
-- **Dock inteligente con física de muelles**: fijado (reservando espacio limpio con AppBar) o flotante, miniaturas DWM en vivo, auto-ajuste cuando hay muchas apps para no desbordar nunca la pantalla y soporte para tema navideño opcional.
+- **Modo Juego (reducir animaciones)**:
+  - Activable en `Configuración → Sistema` o como botón rápido en el panel derecho: desactiva la física de muelles, la nieve y las ondas para minimizar el uso de CPU/GPU al jugar.
+- **Avisos de estado tipo OEM con retracción estilo iOS (`Osd`)**: píldoras dinámicas que emergen desde el borde de la barra superior y se recogen suavemente hacia arriba para **energía conectada / batería**, **ahorro de batería**, **Wi-Fi (con SSID)**, **Ethernet**, **Bluetooth**, **Bloq Mayús / Bloq Num / Bloq Despl** (vía Raw Input, 0% CPU en reposo), **silencio de audio / micrófono**, **modo juego** y **modo oscuro / claro**.
+- **Dock inteligente con física de muelles**: fijado (reservando espacio limpio con AppBar) o flotante, miniaturas DWM en vivo, auto-ajuste cuando hay muchas apps para no desbordar nunca la pantalla, zoom estilo macOS opcional (desactivado por defecto), interacción real con la nieve cayendo y tema navideño opcional.
 - **Personalización profunda estilo crDroid**:
   - **Colores dinámicos HCT** extraídos automáticamente del fondo de pantalla (`material-color-utilities`), 9 esquemas M3 y 3 niveles de contraste.
   - **21 fuentes abiertas integradas** (paquete crDroid & LMOSystemUIClock: Google Sans Flex, Poppins, Nunito, Rubik, Comfortaa, Exo 2, Quicksand, Plus Jakarta Sans, Space Grotesk, JetBrains Mono, Doto, Albert Sans, Audiowide, Cabin Sketch, Playfair Display, Special Elite, Syne…) seleccionables en vivo sin reiniciar.
@@ -39,9 +53,9 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 - **Carrusel de fondos de pantalla (`Ctrl + Win + Shift + W`)**: selector horizontal fluido con carpeta local configurable + botones aleatorios online (**Konachan** anime panorámico y **Aleatorio serio** vía Wallhaven HD).
 - **Paneles laterales, buscador e Inicio propio**:
   - **Panel izquierdo (`Win + Alt + A`)**: asistente IA (Gemini) + explorador de **Imágenes**.
-  - **Panel derecho (`Win + Alt + N`)**: controles rápidos tipo Pixel/Android editables, Wi-Fi y Bluetooth integrados, mezclador por aplicación, brillo, calendario, tareas y sticker animado.
-  - **Buscador (`Alt + Space`)** con calculadora instantánea y **Menú Inicio propio** (opcional).
-- **Convive con Windows con seguridad total**: si cierras Loom (`Ctrl + Alt + Shift + Q`), si ocurre un fallo o si desinstalas, la barra de tareas de Windows se restaura automáticamente. También incluye acceso directo de recuperación `Restaurar barra de tareas de Windows` (`loom-shell.exe --restore-taskbar`).
+  - **Panel derecho (`Win + Alt + N`)**: controles rápidos tipo Pixel/Android editables (incluyendo **Modo juego**), Wi-Fi y Bluetooth integrados, mezclador por aplicación, brillo, calendario, tareas y sticker animado.
+  - **Buscador (`Alt + Space`)** con calculadora instantánea y **Menú Inicio propio** (con doble pulsación `Win` robusta y catálogo pre-calentado).
+- **Identidad propia y convivencia segura con Windows**: logo minimalista embebido en `loom-shell.exe`, `loom-host.exe` e instalador. Si cierras Loom (`Ctrl + Alt + Shift + Q`), si ocurre un fallo o si desinstalas, la barra de tareas de Windows se restaura automáticamente.
 
 ---
 
@@ -50,12 +64,22 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/media/top-hub.png" alt="Hub superior M3E con GIF transparente personalizable" />
-      <p align="center"><b>Hub superior M3E</b> — Reloj, calendario, telemetría y GIF transparente personalizable</p>
+      <img src="docs/media/macos-pills.png" alt="Modo macOS / iOS Glass con barra en píldoras traslúcidas" />
+      <p align="center"><b>macOS / iOS Glass + Barra en Píldoras</b> — Islas traslúcidas editables y dock flotante</p>
     </td>
     <td width="50%">
-      <img src="docs/media/desktop-osd.png" alt="Escritorio M3E y aviso de estado retráctil" />
-      <p align="center"><b>Escritorio y OSD estilo iOS</b> — Barra M3E, dock, widgets y píldoras retráctiles</p>
+      <img src="docs/media/power-overlay.png" alt="Pantalla de opciones de energía centrada tipo GNOME / M3E" />
+      <p align="center"><b>Opciones de energía (<code>Alt + F4</code> en escritorio)</b> — 5 acciones centradas con atajos L·S·R·P·O</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/media/top-hub.png" alt="Hub superior M3E con GIF transparente personalizable" />
+      <p align="center"><b>Hub superior M3E</b> — Reloj, calendario, telemetría, letras animadas y GIF transparente</p>
+    </td>
+    <td width="50%">
+      <img src="docs/media/settings-presets.png" alt="Configuración de Loom con presets M3E y macOS/iOS" />
+      <p align="center"><b>Personalización en vivo</b> — Cambio a 1 clic entre Material 3 Expressive y macOS / iOS Glass</p>
     </td>
   </tr>
   <tr>
@@ -64,8 +88,8 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
       <p align="center"><b>Carrusel de fondos (<code>Ctrl+Win+Shift+W</code>)</b> — Carpeta local, Konachan y Wallhaven</p>
     </td>
     <td width="50%">
-      <img src="docs/media/settings.png" alt="Panel de configuración con colores dinámicos y fuentes crDroid" />
-      <p align="center"><b>Personalización en vivo</b> — Paletas M3 dinámicas y cuadrícula de fuentes crDroid</p>
+      <img src="docs/media/desktop-osd.png" alt="Escritorio M3E y aviso de estado retráctil" />
+      <p align="center"><b>Escritorio M3E y OSD estilo iOS</b> — Barra M3E, dock, widgets y píldoras retráctiles</p>
     </td>
   </tr>
 </table>
@@ -75,15 +99,16 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 ## 🚀 Instalación rápida (Windows 11 x64)
 
 ### Opción 1 — Instalador recomendado (sin permisos de administrador)
-1. Ve a [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) y descarga **`LoomDesktop-Setup-1.0.0.exe`**.
+1. Ve a [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) y descarga **`LoomDesktop-Setup-1.1.0.exe`**.
 2. Ejecútalo y sigue el asistente (en español o inglés):
    - Instala en `%LOCALAPPDATA%\LoomDesktop\app` sin pedir UAC.
-   - Incluye las 21 fuentes integradas y binarios con CRT estático (**no requiere VC++ Redistributable**).
+   - Detecta automáticamente si **StartAllBack** está instalado y avisa para evitar conflictos.
+   - Incluye las 21 fuentes integradas, icono propio embebido y binarios con CRT estático (**no requiere VC++ Redistributable**).
    - Permite activar el **inicio automático con Windows en prioridad alta** (`loom-host.exe --startup`).
    - Crea accesos directos en el Menú Inicio, incluyendo **Restaurar barra de tareas de Windows** y desinstalador limpio.
 
 ### Opción 2 — Versión portátil
-1. Descarga **`LoomDesktop-Portable-1.0.0.zip`** desde [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest).
+1. Descarga **`LoomDesktop-Portable-1.1.0.zip`** desde [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest).
 2. Descomprime en cualquier carpeta y ejecuta **`loom-host.exe`** (recomendado) o `loom-shell.exe`.
 
 > [!TIP]
@@ -101,6 +126,8 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 | `Win + Alt + N` | Abrir / cerrar panel derecho (ajustes rápidos, Wi-Fi, Bluetooth, tareas) |
 | `Win + Alt + I` | Abrir configuración y personalización de LoomDesktop |
 | `Ctrl + Win + Shift + D` | Alternar modo oscuro / claro al instante |
+| `Alt + F4` (en escritorio) | Abrir pantalla centrada de opciones de energía (`PowerOverlay`) |
+| `Clic derecho en barra` | Activar modo edición de la barra superior (arrastrar / ocultar módulos) |
 | `Clic en reloj / música / CPU` | Abrir Hub superior M3E (`Resumen`, `Música`, `Rendimiento`) |
 | `Ctrl + Alt + Shift + Q` | Salir limpiamente y restaurar la barra de tareas de Windows |
 | `Ctrl + Alt + Shift + R` | Cierre de emergencia desde `loom-host.exe` |
@@ -153,7 +180,7 @@ LoomDesktop/
    ```
 4. **Generar instalador y paquete portátil** (requiere Inno Setup 6: `winget install JRSoftware.InnoSetup`):
    ```powershell
-   powershell -ExecutionPolicy Bypass -File tools\installer\build-release.ps1 -Version 1.0.0
+   powershell -ExecutionPolicy Bypass -File tools\installer\build-release.ps1 -Version 1.1.0
    ```
 
 ---

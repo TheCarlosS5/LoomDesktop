@@ -23,6 +23,14 @@ inline constexpr SpringSpec kDefaultEffects{1600.0f, 1.0f};
 inline constexpr SpringSpec kSlowEffects{800.0f, 1.0f};
 } // namespace springs
 
+/// Game mode / reduced motion: springs settle immediately to minimize GPU/CPU overhead.
+inline bool& ReducedMotionFlag() noexcept {
+    static bool enabled = false;
+    return enabled;
+}
+inline void SetReducedMotion(bool on) noexcept { ReducedMotionFlag() = on; }
+inline bool IsReducedMotion() noexcept { return ReducedMotionFlag(); }
+
 /// Interruptible damped harmonic spring solver using 2 ms sub-stepping.
 struct SpringValue {
     float value = 0.0f;
@@ -52,6 +60,11 @@ struct SpringValue {
 
     /// Advances the spring by dt seconds. Returns true if still animating.
     bool Step(float dt) noexcept {
+        if (IsReducedMotion()) {
+            value = target;
+            velocity = 0.0f;
+            return false;
+        }
         if (IsSettled()) {
             value = target;
             velocity = 0.0f;

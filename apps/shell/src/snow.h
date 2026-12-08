@@ -6,6 +6,7 @@
 
 #include "loom/m3e/render/dcomp_window.h"
 
+#include <functional>
 #include <random>
 #include <vector>
 
@@ -18,6 +19,9 @@ public:
     [[nodiscard]] bool Enabled() const { return enabled_; }
     /// A full-screen app is in front: stop until it leaves.
     void SetSuspended(bool suspended);
+    /// Optional provider for Loom's Dock pill rect (screen px) so snow piles on it without
+    /// turning the dock into a regular app window.
+    std::function<RECT()> dock_ledge;
 
 protected:
     void OnTimer(UINT_PTR id) override;

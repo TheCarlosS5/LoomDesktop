@@ -8,6 +8,20 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-08 · LoomDesktop v1.1.0: barra editable, PowerOverlay, letras fluidas, preset macOS/iOS, Modo Juego e identidad visual
+
+**Pedido:** barra superior editable con reordenamiento, separación en píldoras y transparencia; pantalla de energía centrada tipo GNOME para `Alt+F4` y Menú Inicio; letras sincronizadas fluidas en `TopHub`; Modo Juego para reducir animaciones; preset visual `macOS / iOS Glass`; detección de StartAllBack; logo minimalista embebido en procesos e instalador; y correcciones de pruebas de estrés.
+
+- **Identidad visual (`apps/resources/`):** logo minimalista `docs/media/logo.png` + `loom.ico` multi-resolución (16–256 px) compilado vía `loom_embed_rc` en `loom-shell.exe`, `loom-host.exe`, `DCompWindow` y `LoomDesktop-Setup-1.1.0.exe`.
+- **Barra superior editable (`ii_bar`):** modos `Continua`, `Flotante` y `Píldoras`, transparencia `0–70%` y modo edición interactivo (arrastrar módulos horizontalmente, clic derecho para ocultar/mostrar, botones `Restablecer` y `Listo`).
+- **Pantalla de energía (`power_overlay` + `start_blocker`):** `PowerOverlay` modal centrado con 5 acciones táctiles (`L/S/R/P/O`, flechas, `Esc`) disparado desde el Menú Inicio y desde `Alt+F4` solo cuando el escritorio (`Progman`/`WorkerW`) tiene el foco.
+- **Letras animadas (`top_hub`):** píldora activa deslizante con muelles, interpolación suave por línea a 60/120 fps y máscaras de fundido superior/inferior en la pestaña `Música`.
+- **Preset `macOS / iOS Glass` + Modo Juego:** preset a 1 clic en `Configuración → Estilo` (barra y dock traslúcidos con borde especular, zoom de iconos, Dynamic Island en obsidiana) y `Modo juego` (`m3e::SetReducedMotion`, pausa nieve y ondas, botón rápido en el panel derecho + aviso OSD).
+- **Compatibilidad y pruebas de estrés:** detección de StartAllBack en instalador Inno Setup y `Configuración → Sistema`; corrección de doble pulsación `Win` (cola FIFO en hilo emisor + `0x97` sin modificadores + `IsRestorableFocusTarget`), nieve aterrizando en la píldora del Dock (`PillScreenRect`) y `dock_magnify` desactivado por defecto.
+- **Verificación:** `clang-release` sin errores, `ctest` 3/3 en verde, instalación silenciosa de `LoomDesktop-Setup-1.1.0.exe` y verificación visual en vivo en el Escritorio 2 (`PowerOverlay`, `macOS / iOS Glass`, `Píldoras` y arrastrar módulos en modo edición).
+
+---
+
 ## 2026-12-07 · Grafo del proyecto para Obsidian
 
 **Pedido:** organizar todo el proyecto como un grafo de Obsidian, para que otros agentes entiendan de

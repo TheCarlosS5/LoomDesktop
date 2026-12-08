@@ -63,9 +63,19 @@ Resumen de los hitos de `docs/BITACORA.md`; los detalles están allí.
     - Pestaña "Anime" de [[sidebar_left]] renombrada a **Imágenes**; tema navideño del dock dejado solo
       con gorritos (sin luces).
 
+    - Pruebas de estrés y pulido v1.0.1:
+      - Arreglada doble pulsación rápida de la tecla Win en [[start_blocker]] (`0xE8` + guarda
+        `releasing`/`deferred_win_vk` + sin `MOD_NOREPEAT` + `RecentlyDismissed`).
+      - [[snow]] ahora se posa, apila y se sacude sobre la píldora del [[dock]] (`Dock::PillScreenRect`)
+        sin convertir el dock en ventana normal.
+      - Efecto de zoom estilo macOS del [[dock]] desactivado por defecto (`dock_magnify = false`).
+      - Pestaña **Música** de [[top_hub]] rediseñada en dos columnas: reproductor compacto + **letra
+        sincronizada en vivo** (LRCLIB) con ecualizador M3E de respaldo.
+
 **Meta a largo plazo (nivel crDroid):**
-- Personalización profunda tipo Custom ROM: más relojes, más widgets, tonos de notificación y barra
-  superior configurable (activar/reordenar elementos).
+- Personalización profunda tipo Custom ROM: más relojes, más widgets, tonos de notificación, barra
+  superior configurable (activar/reordenar elementos) y **pantalla de apagado centrada estilo
+  GNOME/M3E** (`Alt+F4` en escritorio y botón de apagado del menú Inicio con botones grandes centrados).
 
 **Pendiente** (según `ARCHITECTURE.md`):
 - Varios monitores.

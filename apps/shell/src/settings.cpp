@@ -42,6 +42,7 @@ LoomSettings LoadSettings() {
     LoomSettings s;
     const Json j = Json::Parse(core::ToUtf8(sys::ReadTextFile(sys::LoomDataPath(kFile))));
     if (!j.IsObject()) return s;
+    if (!j["uiPreset"].IsNull()) s.ui_preset = j["uiPreset"].str("m3e");
     ReadBool(j, "dark", s.dark);
     ReadBool(j, "wallpaperColor", s.wallpaper_color);
     if (!j["accent"].IsNull()) s.accent = 0xFF000000u | (static_cast<uint32_t>(j["accent"].num()) & 0xFFFFFFu);
@@ -59,6 +60,11 @@ LoomSettings LoadSettings() {
     ReadBool(j, "dockMagnify", s.dock_magnify);
     if (!j["season"].IsNull()) s.season = j["season"].str("none");
     ReadBool(j, "snow", s.snow);
+    ReadBool(j, "gameMode", s.game_mode);
+    ReadInt(j, "barStyle", s.bar_style, 0, 2);
+    ReadInt(j, "barTransparency", s.bar_transparency, 0, 80);
+    if (!j["barOrder"].IsNull()) s.bar_order = j["barOrder"].str(s.bar_order);
+    if (!j["barHidden"].IsNull()) s.bar_hidden = j["barHidden"].str();
     ReadBool(j, "clock24h", s.clock_24h);
     ReadBool(j, "screenCorners", s.screen_corners);
     ReadBool(j, "utilityButtons", s.utility_buttons);
@@ -84,6 +90,7 @@ LoomSettings LoadSettings() {
 
 void SaveSettings(const LoomSettings& s) {
     std::string out = "{\n";
+    out += "  \"uiPreset\": " + core::JsonQuote(std::string_view(s.ui_preset)) + ",\n";
     out += "  \"dark\": " + Bool(s.dark) + ",\n";
     out += "  \"wallpaperColor\": " + Bool(s.wallpaper_color) + ",\n";
     out += "  \"accent\": " + std::to_string(s.accent & 0xFFFFFFu) + ",\n";
@@ -98,6 +105,11 @@ void SaveSettings(const LoomSettings& s) {
     out += "  \"dockMagnify\": " + Bool(s.dock_magnify) + ",\n";
     out += "  \"season\": " + core::JsonQuote(std::string_view(s.season)) + ",\n";
     out += "  \"snow\": " + Bool(s.snow) + ",\n";
+    out += "  \"gameMode\": " + Bool(s.game_mode) + ",\n";
+    out += "  \"barStyle\": " + std::to_string(s.bar_style) + ",\n";
+    out += "  \"barTransparency\": " + std::to_string(s.bar_transparency) + ",\n";
+    out += "  \"barOrder\": " + core::JsonQuote(std::string_view(s.bar_order)) + ",\n";
+    out += "  \"barHidden\": " + core::JsonQuote(std::string_view(s.bar_hidden)) + ",\n";
     out += "  \"clock24h\": " + Bool(s.clock_24h) + ",\n";
     out += "  \"screenCorners\": " + Bool(s.screen_corners) + ",\n";
     out += "  \"utilityButtons\": " + Bool(s.utility_buttons) + ",\n";
