@@ -8,6 +8,43 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · Dock sin parpadeo, iconos de la bandeja y paquete para otra PC
+
+**Pedido:** al salir del dock y volver rápido, se veía un dock duplicado más arriba durante un
+instante; en la bandeja faltaban apps en segundo plano; un `.exe` completo para probar en otra PC,
+que en una instalación nueva no tenga tema y traiga un reloj.
+
+- **Dock duplicado:**
+  - Causa: al pasar el ratón, la ventana del dock crecía hacia arriba para dejar sitio a la
+    ampliación. `SetWindowPos` la movía al momento, pero el dibujo nuevo llegaba un fotograma
+    después. Mientras tanto se veía el dibujo viejo en la posición nueva: el dock subido.
+  - Ahora la ventana tiene siempre el tamaño ampliado (si la ampliación está activa). Fuera del
+    hover, `SetWindowRgn` limita la zona que recibe el ratón a la barra, así que el espacio de arriba
+    no tapa clics.
+  - Comprobado con 20 capturas seguidas entrando y saliendo rápido: ningún dock duplicado.
+- **Iconos de la bandeja:**
+  - Las apps entregan su icono a la primera ventana `Shell_TrayWnd` del orden en pantalla. Explorer
+    vuelve a mostrar su barra cada pocos segundos, Loom la oculta, y en ese momento la ventana de
+    Explorer queda delante de la de Loom.
+  - Loom solo lo corregía cada 10 s. Lo que una app añadía mientras tanto, al arrancar o al responder
+    al aviso «TaskbarCreated», se iba a Explorer. En una prueba, Loom recibió 1 icono de 7.
+  - Ahora un `SetWinEventHook` sobre Explorer (mostrar, ocultar y reordenar) devuelve la ventana de
+    Loom al frente en el acto. Explorer queda delante ~30 ms cada vez (0,5 % del tiempo, medido en
+    40 s).
+  - Además: un segundo aviso 3 s después de arrancar, comprobación cada 1 s, y un nuevo aviso (como
+    mucho una vez por minuto) si alguna vez se escapó.
+  - Resultado: llegan todos, incluido `zapfast.exe`, que faltaba.
+  - El registro dice qué iconos van llegando («Tray: icon ...»).
+- **Instalación nueva:** el tema de temporada viene en «Ninguno», y un archivo sin ese valor también
+  lo toma así. El reloj del escritorio y los colores del fondo ya eran lo predeterminado. Tu
+  `settings.json` guarda «auto», así que en este equipo no cambia nada.
+- **Paquete portátil** en `out\LoomDesktop` y `out\LoomDesktop-2026-12-07.zip` (9,3 MB):
+  - Contiene los dos `.exe`, las fuentes, la licencia, la guía y un `LEEME.txt`.
+  - El runtime de C++ va enlazado estático, así que solo usa DLL de Windows (comprobado con
+    `llvm-objdump`).
+  - Probado arrancando desde esa carpeta.
+- **Comprobación:** compilación completa y 3/3 pruebas.
+
 ## 2026-12-07 · Dock como en macOS, tamaño de Loom, fondos, NSFW, Navidad y nieve
 
 **Pedido:** que el dock se amplíe como en macOS; un escalado propio para pantallas grandes y

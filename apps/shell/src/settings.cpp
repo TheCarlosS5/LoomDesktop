@@ -55,7 +55,7 @@ LoomSettings LoadSettings() {
     ReadInt(j, "rightPanel", s.right_panel, 70, 150);
     ReadInt(j, "dockSize", s.dock_size, 60, 160);
     ReadBool(j, "dockMagnify", s.dock_magnify);
-    if (!j["season"].IsNull()) s.season = j["season"].str("auto");
+    if (!j["season"].IsNull()) s.season = j["season"].str("none");
     ReadBool(j, "snow", s.snow);
     ReadBool(j, "clock24h", s.clock_24h);
     ReadBool(j, "screenCorners", s.screen_corners);

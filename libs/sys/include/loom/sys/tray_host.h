@@ -70,18 +70,27 @@ private:
     LRESULT OnCopyData(WPARAM wp, const COPYDATASTRUCT* cds);
     BOOL OnNotifyIcon(DWORD message, const void* nid_data, size_t size);
     LRESULT Forward(UINT msg, WPARAM wp, LPARAM lp);
-    void KeepOnTop();
+    /// Returns true when Explorer's tray window had got in front and Loom's was raised again.
+    bool KeepOnTop();
     void Prune();
     void Changed();
     void Broadcast();
     Entry* Find(const std::wstring& key);
+    /// Explorer shows, hides and reorders its taskbar now and then, and its tray window lands in
+    /// front of Loom's: watch for that and step back in front at once.
+    void HookExplorer();
+    void UnhookExplorer();
+    static void CALLBACK OnExplorerEvent(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD);
 
     HWND hwnd_ = nullptr;
+    HWINEVENTHOOK explorer_hook_ = nullptr;
     int icon_px_ = 20;
     std::function<void()> on_change_;
     std::vector<Entry> entries_;
     bool change_posted_ = false;
     ULONGLONG own_broadcast_at_ = 0;
+    int check_ticks_ = 0;
+    bool rebroadcast_due_ = false;  // icons may have gone to Explorer while it was in front
 };
 
 } // namespace loom::sys

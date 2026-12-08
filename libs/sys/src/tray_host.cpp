@@ -22,7 +22,7 @@ constexpr wchar_t kClass[] = L"Shell_TrayWnd";
 constexpr DWORD kTraySignature = 0x34753423;
 constexpr UINT kWmChanged = WM_APP + 0x51;
 constexpr UINT_PTR kTimerCheck = 1;
-constexpr UINT kCheckMs = 10000;
+constexpr UINT kCheckMs = 1000;  // Explorer's tray window gets in front now and then
 constexpr UINT_PTR kTimerRebroadcast = 2;
 
 // What Shell_NotifyIcon sends in WM_COPYDATA (dwData 1). Handles are 32-bit so 32- and 64-bit
@@ -117,6 +117,8 @@ bool IsDuplicateSystemIcon(const std::wstring& ident) {
     return false;
 }
 
+TrayHost* g_tray = nullptr;  // the one live notification area (for the WinEvent callback)
+
 UINT TaskbarCreatedMessage() {
     static const UINT msg = RegisterWindowMessageW(L"TaskbarCreated");
     return msg;
@@ -148,16 +150,23 @@ bool TrayHost::Start(int icon_px, std::function<void()> on_change) {
     }
     // As Explorer's: apps at a lower integrity level can still reach the notification area.
     ChangeWindowMessageFilterEx(hwnd_, WM_COPYDATA, MSGFLT_ALLOW, nullptr);
+    g_tray = this;
     KeepOnTop();
+    HookExplorer();
     SetTimer(hwnd_, kTimerCheck, kCheckMs, nullptr);
-    // Ask every app to add its icons again, now to Loom (as after an Explorer restart).
+    // Ask every app to add its icons again, now to Loom (as after an Explorer restart). Once
+    // more a little later: Explorer reshuffles its windows as Loom starts, and an answer sent in
+    // that moment goes to Explorer.
     Broadcast();
+    SetTimer(hwnd_, kTimerRebroadcast, 3000, nullptr);
     loom::core::LogInfo(L"Tray: Loom's notification area is active");
     return true;
 }
 
 void TrayHost::Stop() {
     if (!hwnd_) return;
+    UnhookExplorer();
+    if (g_tray == this) g_tray = nullptr;
     KillTimer(hwnd_, kTimerCheck);
     DestroyWindow(hwnd_);
     hwnd_ = nullptr;
@@ -242,11 +251,33 @@ void TrayHost::Send(const std::wstring& key, Click click, POINT anchor) {
     }
 }
 
-void TrayHost::KeepOnTop() {
+bool TrayHost::KeepOnTop() {
     // Shell_NotifyIcon talks to the first "Shell_TrayWnd" in z-order: stay above Explorer's.
     if (hwnd_ && FindWindowW(kClass, nullptr) != hwnd_) {
         SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        return true;
     }
+    return false;
+}
+
+void TrayHost::HookExplorer() {
+    UnhookExplorer();
+    DWORD pid = 0;
+    GetWindowThreadProcessId(FindExplorerTrayWindow(), &pid);
+    if (!pid) return;
+    explorer_hook_ = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_REORDER, nullptr, &TrayHost::OnExplorerEvent, pid, 0,
+                                     WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+}
+
+void TrayHost::UnhookExplorer() {
+    if (explorer_hook_) UnhookWinEvent(explorer_hook_);
+    explorer_hook_ = nullptr;
+}
+
+void CALLBACK TrayHost::OnExplorerEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG id_object, LONG, DWORD, DWORD) {
+    if (!g_tray || id_object != OBJID_WINDOW || !hwnd) return;
+    if (event != EVENT_OBJECT_REORDER && GetAncestor(hwnd, GA_ROOT) != hwnd) return;  // top-level windows only
+    g_tray->KeepOnTop();
 }
 
 void TrayHost::Broadcast() {
@@ -320,6 +351,7 @@ BOOL TrayHost::OnNotifyIcon(DWORD message, const void* data, size_t size) {
         const std::wstring exe_name = Lower(slash == std::wstring::npos ? fresh.exe : fresh.exe.substr(slash + 1));
         fresh.ident = exe_name + (has_guid ? GuidText(nid.guidItem) : L"#" + std::to_wstring(nid.uID));
         apply(fresh);
+        loom::core::LogInfo(L"Tray: icon " + fresh.ident + (fresh.hidden ? L" (hidden)" : L"") + (fresh.icon ? L"" : L" (no image yet)"));
         entries_.push_back(std::move(fresh));
         Changed();
     };
@@ -401,6 +433,7 @@ LRESULT CALLBACK TrayHost::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         // Loom's and apps re-add their icons there. Move back in front and ask again.
         if (GetTickCount64() - self->own_broadcast_at_ > 3000) {
             self->KeepOnTop();
+            self->HookExplorer();  // a new Explorer process
             SetTimer(hwnd, kTimerRebroadcast, 2000, nullptr);
         }
         return 0;
@@ -414,8 +447,15 @@ LRESULT CALLBACK TrayHost::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_TIMER:
             if (wp == kTimerCheck) {
-                self->KeepOnTop();
-                self->Prune();
+                // The hook missed a change and Explorer's window was in front for a while: apps
+                // that added an icon meanwhile sent it there. Ask them all again (at most once a
+                // minute).
+                if (self->KeepOnTop()) self->rebroadcast_due_ = true;
+                if (self->rebroadcast_due_ && GetTickCount64() - self->own_broadcast_at_ > 60000) {
+                    self->rebroadcast_due_ = false;
+                    self->Broadcast();
+                }
+                if (++self->check_ticks_ % 10 == 0) self->Prune();
             } else if (wp == kTimerRebroadcast) {
                 KillTimer(hwnd, kTimerRebroadcast);
                 self->KeepOnTop();

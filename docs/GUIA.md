@@ -19,7 +19,12 @@ Esta guía describe lo que hay **hoy**. El historial de cambios, con el porqué 
 
 Mientras Loom corre, **la barra de tareas de Windows se oculta** y el dock la reemplaza. Al salir (o si
 Loom se cae, o en el siguiente arranque) se restaura tal como estaba. Los iconos de la bandeja del
-sistema no se ven mientras tanto (Loom aún no tiene bandeja propia).
+sistema pasan a la [bandeja de Loom](#bandeja-del-sistema), en la barra.
+
+**Llevarlo a otra PC:** basta la carpeta `out\LoomDesktop` (o su `.zip`): `loom-shell.exe`,
+`loom-host.exe` y `assetsonts`, siempre juntos. No necesita instalar nada (el runtime de C++ va
+dentro). La primera vez arranca con los colores del fondo de pantalla, un reloj en el escritorio y sin
+tema de temporada. Windows SmartScreen puede avisar porque no está firmado.
 
 ## Atajos de teclado
 
@@ -304,7 +309,7 @@ La ventana se mueve arrastrando su cabecera.
 
 **Tema de Navidad:** gorritos de Papá Noel en el botón de inicio del dock, en el botón izquierdo de la
 barra, en el avatar del Inicio y en el widget de perfil, y lucecitas de colores sobre el dock. En
-«Automático» sale del 1 de diciembre al 6 de enero.
+«Automático» sale del 1 de diciembre al 6 de enero. En una instalación nueva viene en «Ninguno».
 
 **Nieve (easter egg):** caen copos sobre el escritorio y se amontonan en el borde de arriba de las
 ventanas y sobre el dock. Si mueves o cierras la ventana, su nieve se cae. Los montones se derriten poco

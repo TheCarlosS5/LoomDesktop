@@ -19,7 +19,7 @@ struct LoomSettings {
     int ui_scale = 100;               // Loom's size on top of Windows' scaling, % (applies on restart)
     int left_panel = 100;             // side panels' width, % of ii's 460 DIP
     int right_panel = 100;
-    std::string season = "auto";      // "auto" (Christmas in December), "christmas" or "none"
+    std::string season = "none";      // "auto" (Christmas in December), "christmas" or "none"
     bool snow = false;                // snow falling onto the windows
 
     // Bar

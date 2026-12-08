@@ -486,7 +486,12 @@ void Dock::SetSize(int percent) {
 }
 
 void Dock::SetMagnify(bool on) {
-    magnify_ = on;
+    if (on != magnify_) {
+        magnify_ = on;
+        if (!on) grown_ = false;
+        window_width_px_ = 0;
+        if (Hwnd()) Relayout();
+    }
     UpdateMagnify();
     RequestFrame();
 }
@@ -500,12 +505,24 @@ void Dock::SetChristmas(bool on) {
 void Dock::Grow(bool on) {
     if (on == grown_) return;
     grown_ = on;
-    const int old_width = window_width_px_;
-    window_width_px_ = 0;
-    Relayout();
-    // The window widened around its centre: keep the pointer where it is on screen.
-    if (pointer_x_ >= 0.0f && old_width > 0) pointer_x_ += static_cast<float>(window_width_px_ - old_width) * 0.5f / U();
-    Reposition();
+    ApplyHitRegion();
+}
+
+void Dock::ApplyHitRegion() {
+    if (!Hwnd()) return;
+    if (!magnify_ || grown_) {
+        SetWindowRgn(Hwnd(), nullptr, TRUE);
+        return;
+    }
+    RECT r{};
+    GetWindowRect(Hwnd(), &r);
+    const int win_w = r.right - r.left, win_h = r.bottom - r.top;
+    const float scale = U();
+    const int bar_w = static_cast<int>(std::ceil((std::max(ContentWidth(false), ContentWidth(true)) + 2 * kPad + 2 * kElev) * scale)) + 2;
+    const int bar_h = static_cast<int>(std::ceil(kWindowHeight * scale));
+    const int x0 = std::max(0, (win_w - bar_w) / 2);
+    // The system owns the region once set.
+    SetWindowRgn(Hwnd(), CreateRectRgn(x0, std::max(0, win_h - bar_h), std::min(win_w, x0 + bar_w), win_h), TRUE);
 }
 
 void Dock::UpdateMagnify() {
@@ -583,8 +600,8 @@ float Dock::ContentWidth(bool animated) const {
 }
 
 void Dock::Relayout() {
-    // Grow at once, shrink once animations settle: the window never clips the dock.
-    const float logical = std::max(ContentWidth(false), ContentWidth(true)) + 2 * kPad + 2 * kElev + (grown_ ? kMagExtraW : 0.0f);
+    // Always with the zoom's room when it is on (see ApplyHitRegion).
+    const float logical = std::max(ContentWidth(false), ContentWidth(true)) + 2 * kPad + 2 * kElev + (magnify_ ? kMagExtraW : 0.0f);
     const int width = static_cast<int>(std::ceil(logical * U())) + 2;
     if (width == window_width_px_) return;
     window_width_px_ = width;
@@ -596,7 +613,7 @@ void Dock::Reposition() {
     MONITORINFO mi{sizeof(mi)};
     GetMonitorInfoW(monitor, &mi);
     const float scale = U();
-    const int h = static_cast<int>(std::lround((kWindowHeight + (grown_ ? kMagHead : 0.0f)) * scale));
+    const int h = static_cast<int>(std::lround((kWindowHeight + (magnify_ ? kMagHead : 0.0f)) * scale));
     const int cx = (mi.rcMonitor.left + mi.rcMonitor.right) / 2;
     const int content = static_cast<int>(std::lround((ContentWidth(false) + 2 * kPad) * scale));
 
@@ -616,6 +633,7 @@ void Dock::Reposition() {
     }
     work_ = mi.rcWork;
     SetBounds(cx - window_width_px_ / 2, bottom - h, window_width_px_, h);
+    ApplyHitRegion();
     if (edge_) {
         const int strip = std::max(2, static_cast<int>(std::lround(2.0f * DpiScale())));
         // Bottom of the work area: the screen edge, or the line just above a bottom taskbar.

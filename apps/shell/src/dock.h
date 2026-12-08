@@ -172,6 +172,9 @@ private:
     [[nodiscard]] float U() const { return DpiScale() * size_; }
     void UpdateMagnify();
     void Grow(bool on);  // room above and beside the dock while the zoom is on
+    /// The window always keeps the zoom's room (resizing it showed the old frame at the new
+    /// position for a moment); outside a hover only the bar itself takes the pointer.
+    void ApplyHitRegion();
 
     sys::WindowTracker& tracker_;
     sys::ServiceThread& thread_;
