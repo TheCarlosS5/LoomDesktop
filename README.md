@@ -19,6 +19,8 @@ Native **Material 3 Expressive (M3E)** desktop environment for Windows 11, writt
 - [docs/GUIA.md](docs/GUIA.md): user guide (Spanish): shortcuts, panels, launcher prefixes, files.
 - [docs/BITACORA.md](docs/BITACORA.md): development log (Spanish): what changed, why, how it was verified.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): engine, services and roadmap.
+- [docs/vault/](docs/vault/00%20Inicio.md): Obsidian vault (Spanish), one linked note per module plus
+  architecture, rules for agents and known pitfalls. Open the folder as a vault; start at `00 Inicio`.
 
 ## Architecture Targets
 

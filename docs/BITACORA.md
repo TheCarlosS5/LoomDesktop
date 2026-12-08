@@ -8,6 +8,27 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · Grafo del proyecto para Obsidian
+
+**Pedido:** organizar todo el proyecto como un grafo de Obsidian, para que otros agentes entiendan de
+qué trata y qué hace cada módulo.
+
+- **Ubicación:** `docs/vault/`. Se abre esa carpeta como bóveda en Obsidian.
+- **Contenido:** 91 notas en español enlazadas con `[[...]]`:
+  - `00 Inicio` (mapa), `Para agentes` (reglas, compilar, probar, documentar), `Glosario`.
+  - `Arquitectura/`: procesos, hilos, motor de ventanas, convivencia con Windows, tema, escalado,
+    datos, compilación, licencias, trampas conocidas e historia.
+  - Una nota por módulo en `loom-shell/`, `loom_m3e/`, `loom_sys/` y `loom_core/`, más `loom-host`,
+    `Pruebas` y `Dependencias externas`.
+- **Formato:**
+  - Cada nota de módulo se llama como su archivo de código, para encontrarla por nombre.
+  - Lleva cabecera YAML con `tipo`, `capa`, `fuente` (archivos), `aliases` y `tags`.
+- **Comprobado con un script:** ningún enlace roto, y todas las notas tienen al menos un enlace
+  entrante. Los datos concretos (claves de registro, nombres de funciones, límites de `loom-host`) se
+  verificaron en el código.
+- **Mantenimiento:** a partir de ahora, cada hito actualiza también la nota del módulo y
+  `Historia del proyecto`.
+
 ## 2026-12-07 · Dock sin parpadeo, iconos de la bandeja y paquete para otra PC
 
 **Pedido:** al salir del dock y volver rápido, se veía un dock duplicado más arriba durante un
