@@ -19,10 +19,12 @@ El proceso visible de Loom, en `apps/shell/src/`. [[shell-main]] lo arma y conec
   - [[start_menu]]: Inicio propio.
   - [[launcher]]: buscador (Alt+Espacio).
 - **Paneles:**
+  - [[top_hub]]: hub superior centrado M3E (Resumen, Música, Rendimiento) al hacer clic en reloj, fecha, música o recursos.
   - [[sidebar_left]]: IA ([[gemini]]) e imágenes ([[booru]]).
   - [[sidebar_right]]: ajustes rápidos ([[sidebar_right_quick]]), calendario y tareas.
 - **Escritorio:**
   - [[widgets]]: widgets del escritorio (+ [[lyrics]]).
+  - [[wallpaper_carousel]]: carrusel horizontal de fondos de pantalla (`Ctrl+Win+Shift+W`).
   - [[snow]]: nieve; decoraciones de [[seasonal]].
 - **Herramientas:**
   - [[settings_window]]: ajustes de Loom.

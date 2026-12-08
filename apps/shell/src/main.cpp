@@ -12,8 +12,11 @@
 #include "osd.h"
 #include "settings.h"
 #include "settings_window.h"
+#include "top_hub.h"
+#include "wallpaper_carousel.h"
 
 #include "loom/core/crash.h"
+#include "loom/core/json.h"
 #include "loom/core/log.h"
 #include "loom/m3e/render/gpu.h"
 #include "loom/m3e/text/type_engine.h"
@@ -41,6 +44,7 @@ std::wstring ExeDirectory() {
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
     const std::wstring args = cmdline ? cmdline : L"";
@@ -50,10 +54,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
         CoUninitialize();
         return 0;
     }
+    if (args.find(L"--quit") != std::wstring::npos) {
+        // Graceful exit for installer upgrades/uninstall: closes the bar so the taskbar restores cleanly.
+        if (HWND bar_hwnd = FindWindowW(nullptr, L"LoomDesktop Bar")) {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(bar_hwnd, &pid);
+            HANDLE proc = pid ? OpenProcess(SYNCHRONIZE, FALSE, pid) : nullptr;
+            PostMessageW(bar_hwnd, WM_CLOSE, 0, 0);
+            if (proc) {
+                WaitForSingleObject(proc, 3000);
+                CloseHandle(proc);
+            }
+        }
+        loom::sys::TaskbarHider::RestorePending();
+        CoUninitialize();
+        return 0;
+    }
 
-    // One shell per session. "--customize" (the desktop's "Personalizar Loom") opens the widget
-    // editor of the running shell, or starts one that opens it.
+    // One shell per session. "--customize" opens the widget editor of the running shell;
+    // "--open-settings" opens the settings window of the running shell.
     const bool customize = args.find(L"--customize") != std::wstring::npos;
+    const bool open_settings = args.find(L"--open-settings") != std::wstring::npos;
     HANDLE single = CreateMutexW(nullptr, TRUE, L"Local\\LoomDesktop.Shell");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         if (customize) {
@@ -63,7 +84,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 AllowSetForegroundWindow(pid);  // this process got the click: let Loom take the focus
                 PostMessageW(editor, RegisterWindowMessageW(L"LoomDesktop.Customize"), 0, 0);
             }
+        } else if (open_settings) {
+            if (HWND bar_hwnd = FindWindowW(nullptr, L"LoomDesktop Bar")) {
+                DWORD pid = 0;
+                GetWindowThreadProcessId(bar_hwnd, &pid);
+                AllowSetForegroundWindow(pid);
+                PostMessageW(bar_hwnd, RegisterWindowMessageW(L"LoomDesktop.OpenSettings"), 0, 0);
+            }
         }
+        CoUninitialize();
         return 0;
     }
 
@@ -82,9 +111,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
     // Explorer's taskbar hides while Loom runs (--keep-taskbar to keep it); every exit path
     // restores it: normal exit, crash handler, loom-host, or the next start.
     loom::shell::LoomSettings settings = loom::shell::LoadSettings();
+    loom::m3e::TypeEngine::Get().SetMainFamily(loom::core::FromUtf8(settings.ui_font));
     // Loom's own size on top of Windows' scaling: every window takes its DPI from it.
     loom::m3e::SetUiScale(static_cast<float>(settings.ui_scale) / 100.0f);
-    const bool open_settings = args.find(L"--open-settings") != std::wstring::npos;
     bool restart = false;
     loom::sys::TaskbarHider taskbar;
     if (args.find(L"--keep-taskbar") == std::wstring::npos && settings.hide_taskbar) {
@@ -111,6 +140,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             // ii's OSD under the bar for volume/brightness changed with the bar's wheel.
             loom::shell::Osd osd;
             const bool osd_ok = osd.Init(bar.CurrentColors());
+            if (osd_ok) {
+                osd.SeedState(bar.Battery(), bar.Network(), bar.Audio());
+                bar.on_battery = [&osd](const loom::sys::BatteryState& b) { osd.OnBattery(b); };
+            }
             const bool right_ok = right.Init(bar.CurrentColors());
             // The right panel's color picker tile.
             loom::shell::ColorPicker picker;
@@ -118,11 +151,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             if (right_ok) {
                 bar.on_right_sidebar = [&right] { right.Toggle(); };
                 if (picker_ok) right.on_color_picker = [&picker] { picker.Start(); };
+                if (osd_ok) {
+                    right.on_radio = [&osd](const loom::sys::RadioState& r) { osd.OnRadio(r); };
+                }
                 bar.on_audio = [&right, &osd, osd_ok](const loom::sys::AudioState& a) {
                     right.SetAudio(a);
-                    if (osd_ok) osd.OnVolume(a.volume, a.muted);
+                    if (osd_ok) osd.OnAudio(a);
                 };
-                bar.on_network = [&right](const loom::sys::NetworkState& n) { right.SetNetwork(n); };
+                bar.on_network = [&right, &osd, osd_ok](const loom::sys::NetworkState& n) {
+                    right.SetNetwork(n);
+                    if (osd_ok) osd.OnNetwork(n);
+                };
                 bar.on_brightness_step = [&right, &osd, osd_ok](float d) {
                     if (osd_ok) osd.ExpectBrightness();
                     right.StepBrightness(d);
@@ -130,6 +169,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 bar.on_volume_wheel = [&osd, osd_ok] {
                     if (osd_ok) osd.ExpectVolume();
                 };
+            } else if (osd_ok) {
+                bar.on_network = [&osd](const loom::sys::NetworkState& n) { osd.OnNetwork(n); };
             }
             // Caelestia's edge sliders: volume, mic and brightness from the middle of the side edges.
             loom::shell::EdgeSliders edge(services, right);
@@ -141,7 +182,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 };
                 bar.on_audio = [&right, &osd, &edge, osd_ok, edge_ok](const loom::sys::AudioState& a) {
                     right.SetAudio(a);
-                    if (osd_ok) osd.OnVolume(a.volume, a.muted);
+                    if (osd_ok) osd.OnAudio(a);
                     if (edge_ok) edge.SetAudio(a);
                 };
             }
@@ -180,6 +221,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             };
             bar.SetTrayHost(&tray);
             apply_tray(settings.tray_enabled);
+            // Top-center M3E Hub (clock / date / media / resources dropdown).
+            loom::shell::TopHub top_hub(services);
+            const bool hub_ok = top_hub.Init(bar.CurrentColors(), bar.IsDark());
+            if (hub_ok) {
+                top_hub.SetClock24h(settings.clock_24h);
+                top_hub.SetMedia(bar.Media());
+                top_hub.SetAudio(bar.Audio());
+                bar.on_top_hub = [&top_hub](int tab) { top_hub.Toggle(static_cast<loom::shell::TopHub::Tab>(tab)); };
+            }
+            // Wallpaper carousel overlay (Win+Alt+W) with configurable folder.
+            loom::shell::WallpaperCarousel carousel;
+            const bool carousel_ok = carousel.Init(bar.CurrentColors(), settings.wallpaper_dir);
+            if (hub_ok && carousel_ok) {
+                top_hub.on_open_wallpapers = [&carousel] { carousel.Open(); };
+            }
             // Desktop widgets (clock, photo, CPU/RAM, music) and their editor.
             loom::shell::DesktopWidgets widgets(services);
             const bool widgets_ok = widgets.Init(bar.CurrentColors(), bar.IsDark());
@@ -187,10 +243,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 widgets.SetClock24h(settings.clock_24h);
                 widgets.SetLyricsEnabled(settings.lyrics);
                 widgets.SetMedia(bar.Media());
-                bar.on_media = [&widgets](const loom::sys::MediaState& m) { widgets.SetMedia(m); };
-                bar.on_resources = [&widgets](const loom::sys::ResourceState& r) { widgets.SetResources(r); };
                 loom::shell::DesktopWidgets::RegisterDesktopMenu();
                 if (customize) widgets.OpenEditor();
+            }
+            bar.on_media = [&widgets, &top_hub, widgets_ok, hub_ok](const loom::sys::MediaState& m) {
+                if (widgets_ok) widgets.SetMedia(m);
+                if (hub_ok) top_hub.SetMedia(m);
+            };
+            bar.on_resources = [&widgets, &top_hub, widgets_ok, hub_ok](const loom::sys::ResourceState& r) {
+                if (widgets_ok) widgets.SetResources(r);
+                if (hub_ok) top_hub.SetResources(r);
+            };
+            if (right_ok) {
+                bar.on_audio = [&right, &osd, &edge, &top_hub, osd_ok, edge_ok, hub_ok](const loom::sys::AudioState& a) {
+                    right.SetAudio(a);
+                    if (osd_ok) osd.OnAudio(a);
+                    if (edge_ok) edge.SetAudio(a);
+                    if (hub_ok) top_hub.SetAudio(a);
+                };
+            } else {
+                bar.on_audio = [&osd, &top_hub, osd_ok, hub_ok](const loom::sys::AudioState& a) {
+                    if (osd_ok) osd.OnAudio(a);
+                    if (hub_ok) top_hub.SetAudio(a);
+                };
             }
             loom::sys::WindowTracker tracker;
             loom::shell::Dock dock(tracker, services.thread);
@@ -219,18 +294,42 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             const bool settings_ok = settings_window.Init(bar.CurrentColors(), settings);
             if (settings_ok) {
                 right.on_loom_settings = [&settings_window] { settings_window.Open(); };
+                bar.on_open_settings = [&settings_window] { settings_window.Open(); };
                 start.on_loom_settings = [&settings_window] { settings_window.Open(); };
                 launcher.on_settings = [&settings_window] { settings_window.Open(); };
+                if (hub_ok) top_hub.on_open_settings = [&settings_window] { settings_window.Open(); };
                 settings_window.shortcut_taken = [&hotkeys](int id) { return hotkeys.Taken(id); };
-                settings_window.on_sticker_changed = [&right, right_ok] {
+                settings_window.on_sticker_changed = [&right, &top_hub, right_ok, hub_ok] {
                     if (right_ok) right.ReloadSticker();
+                    if (hub_ok) top_hub.ReloadArt();
                 };
                 settings_window.on_open_widgets = [&widgets, widgets_ok] {
                     if (widgets_ok) widgets.OpenEditor();
                 };
+                if (carousel_ok) {
+                    settings_window.on_open_wallpapers = [&carousel] { carousel.Open(); };
+                    carousel.on_dir_changed = [&](const std::wstring& dir) {
+                        settings.wallpaper_dir = dir;
+                        loom::shell::SaveSettings(settings);
+                        settings_window.Sync(settings);
+                    };
+                }
                 settings_window.on_change = [&](const loom::shell::LoomSettings& s) {
+                    const bool font_changed = s.ui_font != settings.ui_font;
                     settings = s;
                     loom::shell::SaveSettings(settings);
+                    if (font_changed) {
+                        loom::m3e::TypeEngine::Get().SetMainFamily(loom::core::FromUtf8(settings.ui_font));
+                        bar.RequestFrame();
+                        if (dock_ok) dock.RequestFrame();
+                        if (left_ok) left.RequestFrame();
+                        if (right_ok) right.RequestFrame();
+                        if (hub_ok) top_hub.RequestFrame();
+                        if (carousel_ok) carousel.RequestFrame();
+                        if (widgets_ok) widgets.RedrawAll();
+                    }
+                    if (carousel_ok) carousel.SetDirectory(settings.wallpaper_dir);
+                    if (hub_ok) top_hub.SetClock24h(settings.clock_24h);
                     bar.ApplySettings(settings, true);
                     if (dock_ok) {
                         dock.SetEnabled(settings.dock_enabled);
@@ -267,13 +366,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 settings.dark = dark;
                 loom::shell::SaveSettings(settings);
                 if (settings_ok) settings_window.Sync(settings);
+                if (osd_ok) osd.OnDarkMode(dark);
             };
             bar.on_wallpaper_seed = [&](uint32_t seed) {
                 if (settings_ok) settings_window.SetWallpaperSeed(seed);
             };
-            bar.on_theme = [&dock, &left, &right, &picker, &launcher, &settings_window, &osd, &start, &edge, &widgets, &bar, widgets_ok, dock_ok](const loom::m3e::ii::Colors& c) {
+            bar.on_theme = [&dock, &left, &right, &picker, &launcher, &settings_window, &osd, &start, &edge, &widgets, &top_hub, &carousel, &bar,
+                            widgets_ok, dock_ok, hub_ok, carousel_ok](const loom::m3e::ii::Colors& c) {
                 edge.SetColors(c);
                 if (widgets_ok) widgets.SetColors(c, bar.IsDark());
+                if (hub_ok) top_hub.SetColors(c, bar.IsDark());
+                if (carousel_ok) carousel.SetColors(c);
                 if (dock_ok) dock.SetColors(c);
                 left.SetColors(c);
                 right.SetColors(c);
@@ -300,6 +403,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     loom::shell::SaveSettings(settings);
                     if (settings_ok) settings_window.Sync(settings);
                 };
+                dock.on_layout_changed = [&left, &right, left_ok, right_ok] {
+                    if (left_ok) left.OnDockLayoutChanged();
+                    if (right_ok) right.OnDockLayoutChanged();
+                };
                 dock.SetForeground(bar.ActiveWindow());
             } else {
                 loom::core::LogError(L"Dock creation failed; continuing with the bar only");
@@ -317,6 +424,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 if (settings_ok) {
                     hotkeys.Add(kHotkeySettings, MOD_WIN | MOD_ALT, 'I', L"Win+Alt+I", L"Loom settings",
                                 [&settings_window] { settings_window.Toggle(); });
+                }
+                if (carousel_ok) {
+                    hotkeys.Add(kHotkeyWallpapers, MOD_CONTROL | MOD_WIN | MOD_SHIFT, 'W', L"Ctrl+Win+Shift+W", L"wallpaper carousel",
+                                [&carousel] { carousel.Toggle(); });
                 }
                 hotkeys.Add(kHotkeyDarkMode, MOD_CONTROL | MOD_WIN | MOD_SHIFT, 'D', L"Ctrl+Win+Shift+D", L"dark mode",
                             [&bar] { bar.ToggleDark(); });
@@ -361,8 +472,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             bar.on_foreground = nullptr;
             bar.on_left_sidebar = nullptr;
             bar.on_right_sidebar = nullptr;
+            bar.on_open_settings = nullptr;
+            bar.on_top_hub = nullptr;
             bar.on_audio = nullptr;
             bar.on_network = nullptr;
+            bar.on_battery = nullptr;
+            right.on_radio = nullptr;
             bar.on_brightness_step = nullptr;
             bar.on_dark_changed = nullptr;
             bar.on_volume_wheel = nullptr;

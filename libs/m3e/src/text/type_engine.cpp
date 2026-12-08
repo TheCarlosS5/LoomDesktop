@@ -82,8 +82,19 @@ bool TypeEngine::HasFamily(const wchar_t* family) const {
     return FamilyExists(collection_.Get(), family);
 }
 
+void TypeEngine::SetMainFamily(std::wstring family) {
+    if (family == main_family_) return;
+    main_family_ = std::move(family);
+    formats_.clear();
+    ellipsis_.Reset();
+}
+
 const wchar_t* TypeEngine::Resolve(const wchar_t* family) const {
     if (family == fonts::kMain || wcscmp(family, fonts::kMain) == 0) {
+        if (!main_family_.empty() && HasFamily(main_family_.c_str())) return main_family_.c_str();
+        return has_main_ ? fonts::kMain : fonts::kFallback;
+    }
+    if (!HasFamily(family) && wcscmp(family, fonts::kIcons) != 0) {
         return has_main_ ? fonts::kMain : fonts::kFallback;
     }
     return family;

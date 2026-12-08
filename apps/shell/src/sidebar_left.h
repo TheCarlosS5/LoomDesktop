@@ -28,6 +28,8 @@ public:
     void SetColors(const m3e::ii::Colors& colors);
     /// Panel width in % of ii's 460 DIP (Loom settings).
     void SetWidthPercent(int percent);
+    /// Reposition if open when the pinned dock's reserved band or width changes.
+    void OnDockLayoutChanged();
     [[nodiscard]] bool IsOpen() const noexcept { return open_; }
 
 protected:
@@ -94,8 +96,11 @@ private:
 
     // geometry
     void Reposition();
+    void ApplyHitRegion();
     [[nodiscard]] float PanelWidth() const;
     float base_width_ = 460.0f;
+    int hit_right_px_ = 0;
+    int hit_height_px_ = 0;
     [[nodiscard]] float ExtendedWidth() const { return base_width_ + 290.0f; }
     Page& Current() { return tab_ == Tab::Ai ? ai_page_ : anime_page_; }
 

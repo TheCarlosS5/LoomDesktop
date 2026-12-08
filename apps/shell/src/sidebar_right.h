@@ -43,6 +43,8 @@ public:
     void SetColors(const m3e::ii::Colors& colors);
     /// Panel width in % of ii's 460 DIP (Loom settings).
     void SetWidthPercent(int percent);
+    /// Reposition if open when the pinned dock's reserved band or width changes.
+    void OnDockLayoutChanged();
     void SetAudio(const sys::AudioState& audio);
     void SetNetwork(const sys::NetworkState& network);
     /// ii: scrolling over the bar's left side changes brightness.
@@ -61,6 +63,8 @@ public:
     std::function<void()> on_color_picker;
     /// Each brightness reading (for the OSD).
     std::function<void(float)> on_brightness;
+    /// Wi-Fi / Bluetooth radio state changes (for the OSD).
+    std::function<void(const sys::RadioState&)> on_radio;
 
 protected:
     bool OnTick(float dt) override;

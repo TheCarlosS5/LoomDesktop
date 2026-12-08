@@ -62,40 +62,4 @@ void DrawSantaHat(m3e::Painter& p, float cx, float base_y, float width, float ti
     ctx->SetTransform(old);
 }
 
-void DrawFairyLights(m3e::Painter& p, float x0, float x1, float y, float spacing) {
-    if (x1 - x0 < spacing) return;
-    ID2D1DeviceContext5* ctx = p.Ctx();
-    // The wire sags between hooks.
-    ComPtr<ID2D1Factory> factory;
-    ctx->GetFactory(&factory);
-    const int n = static_cast<int>((x1 - x0) / spacing);
-    const float step = (x1 - x0) / static_cast<float>(n);
-    std::vector<D2D1_POINT_2F> pts;
-    for (int i = 0; i <= n * 4; ++i) {
-        const float t = static_cast<float>(i) / 4.0f;
-        const float frac = t - std::floor(t);
-        pts.push_back(D2D1::Point2F(x0 + step * t, y + 3.0f * std::sin(frac * 3.14159265f)));
-    }
-    ComPtr<ID2D1PathGeometry> wire;
-    ComPtr<ID2D1GeometrySink> sink;
-    if (SUCCEEDED(factory->CreatePathGeometry(&wire)) && SUCCEEDED(wire->Open(&sink))) {
-        sink->BeginFigure(pts[0], D2D1_FIGURE_BEGIN_HOLLOW);
-        sink->AddLines(pts.data() + 1, static_cast<UINT32>(pts.size() - 1));
-        sink->EndFigure(D2D1_FIGURE_END_OPEN);
-        sink->Close();
-        auto green = MakeBrush(ctx, ColorRgba{0.16f, 0.36f, 0.22f, 0.9f});
-        ctx->DrawGeometry(wire.Get(), green.Get(), 1.2f);
-    }
-    static const ColorRgba kBulbs[] = {
-        {1.00f, 0.32f, 0.30f, 1.0f}, {1.00f, 0.80f, 0.25f, 1.0f}, {0.35f, 0.85f, 0.45f, 1.0f}, {0.35f, 0.65f, 1.00f, 1.0f}, {0.95f, 0.45f, 0.90f, 1.0f}};
-    for (int i = 0; i < n; ++i) {
-        const float bx = x0 + step * (static_cast<float>(i) + 0.5f);
-        const float by = y + 3.0f + 3.5f;
-        const ColorRgba& c = kBulbs[i % 5];
-        p.FillCircle(bx, by, 5.5f, c.WithAlpha(0.25f));  // glow
-        p.FillRoundRect(D2D1::RectF(bx - 2.6f, by - 3.0f, bx + 2.6f, by + 4.0f), 2.6f, c);
-        p.FillRect(D2D1::RectF(bx - 1.6f, by - 4.6f, bx + 1.6f, by - 2.6f), ColorRgba{0.25f, 0.27f, 0.25f, 1.0f});
-    }
-}
-
 } // namespace loom::shell

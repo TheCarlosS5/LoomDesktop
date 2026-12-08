@@ -34,3 +34,8 @@ Cosas que ya fallaron. Léelo antes de tocar ventanas o hablar con Windows.
 10. **Enlazar con Loom abierto falla** con «permission denied». Ciérralo antes.
 11. **Ahorro de CPU.** Las animaciones continuas (como la nieve) van con un temporizador de 33 ms, no
     al ritmo del monitor (12,8 % → 6,6 % de un núcleo).
+12. **`SHAppBarMessage` + `TrayHost` (`Shell_TrayWnd`).** `shell32` pide memoria compartida
+    (`SHAllocShared`) para el PID de la primera ventana `Shell_TrayWnd`. Si la de [[tray_host]] está
+    delante de Explorer, reenviar el `WM_COPYDATA` falla en silencio (`ABM_NEW` o `ABM_SETPOS` no
+    reservan el área de trabajo y el dock fijado tapa las ventanas). Solución: `TrayHost::ScopedYield`
+    cede el z-order a Explorer durante cada llamada a `SHAppBarMessage` en [[appbar]] y [[taskbar]].

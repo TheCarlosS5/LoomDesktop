@@ -177,6 +177,9 @@ void WidgetWindow::DrawClock(Painter& p, D2D1_RECT_F r) {
     const std::wstring mm = TwoDigits(now.wMinute);
     const std::wstring date = DateText(now);
 
+    const std::wstring ss = TwoDigits(now.wSecond);
+    auto font_fam = [](const wchar_t* fam, float size, float weight = 400.0f) { return FontSpec{fam, size, weight, -1.0f}; };
+
     switch (config.style) {
         case 0: {  // Digital: big time, the date under it
             ShadowText(p, hh + L":" + mm, D2D1::RectF(r.left, r.top, r.right, r.top + 130.0f), c.primary, Font(110.0f, 500.0f),
@@ -193,7 +196,8 @@ void WidgetWindow::DrawClock(Painter& p, D2D1_RECT_F r) {
                        DWRITE_TEXT_ALIGNMENT_CENTER);
             break;
         }
-        default: {  // Analog: ii's cookie, or a minimal dial
+        case 2:
+        case 3: {  // Analog: ii's cookie, or a minimal dial
             const float size = r.right - r.left - 10.0f;
             const D2D1_RECT_F face = D2D1::RectF(MidX(r) - size * 0.5f, r.top + 4.0f, MidX(r) + size * 0.5f, r.top + 4.0f + size);
             const float cx = MidX(face), cy = Center(face), rad = size * 0.5f;
@@ -243,6 +247,96 @@ void WidgetWindow::DrawClock(Painter& p, D2D1_RECT_F r) {
             const D2D1_RECT_F pill = D2D1::RectF(MidX(r) - tw * 0.5f, face.bottom + 10.0f, MidX(r) + tw * 0.5f, face.bottom + 42.0f);
             p.FillRoundRect(pill, 16.0f, c.layer0.WithAlpha(0.9f));
             p.Text(date, pill, c.on_layer0, f, DWRITE_TEXT_ALIGNMENT_CENTER);
+            break;
+        }
+        case 4: {  // Nothing Dot Matrix (LMO / Doto)
+            Card(p, r, c);
+            const D2D1_RECT_F inner = Inset(r, 18.0f, 16.0f);
+            // Dot-matrix time with accent pulsing colon & seconds pill.
+            const std::wstring sep = (now.wSecond % 2 == 0) ? L":" : L" ";
+            p.Text(hh + sep + mm, D2D1::RectF(inner.left, inner.top + 4.0f, inner.right - 64.0f, inner.top + 102.0f), c.on_layer0,
+                   font_fam(L"Doto", 84.0f, 800.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            const D2D1_RECT_F sec_pill = D2D1::RectF(inner.right - 62.0f, inner.top + 28.0f, inner.right - 4.0f, inner.top + 74.0f);
+            p.FillRoundRect(sec_pill, 14.0f, c.primary_container);
+            p.Text(ss, sec_pill, c.on_primary_container, font_fam(L"Doto", 28.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            // Dotted seconds bar + uppercase date.
+            const float bar_y = inner.bottom - 38.0f;
+            const float step = (inner.right - inner.left) / 30.0f;
+            const int lit = now.wSecond / 2;
+            for (int i = 0; i < 30; ++i) {
+                p.FillCircle(inner.left + step * (i + 0.5f), bar_y, i <= lit ? 2.6f : 1.7f,
+                             i <= lit ? c.primary : c.outline_variant);
+            }
+            p.Text(date, D2D1::RectF(inner.left, inner.bottom - 24.0f, inner.right, inner.bottom), c.subtext,
+                   font_fam(L"Doto", 15.0f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            break;
+        }
+        case 5: {  // LMO Albert Split: oversized primary HH + light MM | accent bar | weekday + day + month
+            const float split_x = r.left + 258.0f;
+            ShadowText(p, hh, D2D1::RectF(r.left, r.top + 2.0f, split_x - 16.0f, r.top + 98.0f), c.primary,
+                       font_fam(L"Albert Sans", 96.0f, 800.0f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            ShadowText(p, mm, D2D1::RectF(r.left, r.top + 88.0f, split_x - 16.0f, r.top + 186.0f), c.on_layer0,
+                       font_fam(L"Albert Sans", 96.0f, 300.0f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            p.FillRoundRect(D2D1::RectF(split_x, r.top + 26.0f, split_x + 4.0f, r.bottom - 26.0f), 2.0f, c.primary);
+            wchar_t dow[32]{}, mon[32]{};
+            GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &now, L"dddd", dow, 32, nullptr);
+            GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &now, L"MMMM", mon, 32, nullptr);
+            std::wstring wdow = dow, wmon = mon;
+            if (!wdow.empty()) wdow[0] = static_cast<wchar_t>(std::towupper(wdow[0]));
+            if (!wmon.empty()) wmon[0] = static_cast<wchar_t>(std::towupper(wmon[0]));
+            const float rx = split_x + 18.0f;
+            ShadowText(p, wdow, D2D1::RectF(rx, r.top + 30.0f, r.right, r.top + 56.0f), c.primary,
+                       font_fam(L"Albert Sans", 17.0f, 700.0f));
+            ShadowText(p, std::to_wstring(now.wDay), D2D1::RectF(rx, r.top + 56.0f, r.right, r.top + 132.0f), c.on_layer0,
+                       font_fam(L"Albert Sans", 68.0f, 700.0f));
+            ShadowText(p, wmon, D2D1::RectF(rx, r.top + 134.0f, r.right, r.top + 162.0f), c.on_layer0.WithAlpha(0.8f),
+                       font_fam(L"Albert Sans", 17.0f, 500.0f));
+            break;
+        }
+        case 6: {  // crDroid Cyber (Audiowide)
+            Card(p, r, c);
+            const D2D1_RECT_F inner = Inset(r, 20.0f, 16.0f);
+            p.Text(hh + L":" + mm, D2D1::RectF(inner.left, inner.top + 2.0f, inner.right, inner.top + 96.0f), c.primary,
+                   font_fam(L"Audiowide", 76.0f, 400.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            const D2D1_RECT_F bar = D2D1::RectF(inner.left + 20.0f, inner.top + 104.0f, inner.right - 20.0f, inner.top + 110.0f);
+            p.FillRoundRect(bar, 3.0f, c.secondary_container);
+            const float frac = static_cast<float>(now.wSecond) / 59.0f;
+            p.FillRoundRect(D2D1::RectF(bar.left, bar.top, bar.left + std::max(8.0f, (bar.right - bar.left) * frac), bar.bottom), 3.0f, c.primary);
+            p.Text(date + L"  ·  " + ss + L"s", D2D1::RectF(inner.left, inner.bottom - 30.0f, inner.right, inner.bottom), c.on_layer0,
+                   font_fam(L"Audiowide", 13.5f, 400.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            break;
+        }
+        case 7: {  // LMO Art Sketch (Cabin Sketch)
+            ShadowText(p, hh, D2D1::RectF(r.left, r.top + 2.0f, r.right, r.top + 124.0f), c.primary,
+                       font_fam(L"Cabin Sketch", 118.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            ShadowText(p, mm, D2D1::RectF(r.left, r.top + 110.0f, r.right, r.top + 234.0f), c.on_layer0,
+                       font_fam(L"Cabin Sketch", 118.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            const FontSpec df = font_fam(L"Cabin Sketch", 17.0f, 700.0f);
+            const float tw = Painter::TextWidth(date, df) + 28.0f;
+            const D2D1_RECT_F pill = D2D1::RectF(MidX(r) - tw * 0.5f, r.bottom - 42.0f, MidX(r) + tw * 0.5f, r.bottom - 10.0f);
+            p.FillRoundRect(pill, 16.0f, c.primary_container.WithAlpha(0.92f));
+            p.Text(date, pill, c.on_primary_container, df, DWRITE_TEXT_ALIGNMENT_CENTER);
+            break;
+        }
+        case 8: {  // LMO Editorial Serif (Playfair Display)
+            ShadowText(p, hh + L":" + mm, D2D1::RectF(r.left, r.top + 6.0f, r.right, r.top + 136.0f), c.on_layer0,
+                       font_fam(L"Playfair Display", 104.0f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            p.FillRoundRect(D2D1::RectF(MidX(r) - 44.0f, r.top + 144.0f, MidX(r) + 44.0f, r.top + 147.0f), 1.5f, c.primary);
+            ShadowText(p, date, D2D1::RectF(r.left, r.top + 158.0f, r.right, r.bottom - 8.0f), c.on_layer0.WithAlpha(0.9f),
+                       font_fam(L"Playfair Display", 20.0f, 500.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            break;
+        }
+        default: {  // 9: LMO Typewriter (Special Elite)
+            Card(p, r, c);
+            const D2D1_RECT_F inner = Inset(r, 20.0f, 16.0f);
+            const D2D1_RECT_F badge = D2D1::RectF(MidX(inner) - 66.0f, inner.top + 2.0f, MidX(inner) + 66.0f, inner.top + 26.0f);
+            p.FillRoundRect(badge, 12.0f, c.secondary_container);
+            p.Text(T(L"LOCAL TIME", L"HORA LOCAL"), badge, c.on_secondary_container, font_fam(L"Special Elite", 11.5f),
+                   DWRITE_TEXT_ALIGNMENT_CENTER);
+            p.Text(hh + L":" + mm + L":" + ss, D2D1::RectF(inner.left, inner.top + 34.0f, inner.right, inner.top + 114.0f), c.primary,
+                   font_fam(L"Special Elite", 58.0f, 400.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            p.Text(date, D2D1::RectF(inner.left, inner.bottom - 28.0f, inner.right, inner.bottom), c.subtext,
+                   font_fam(L"Special Elite", 15.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
             break;
         }
     }

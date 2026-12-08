@@ -14,6 +14,7 @@ enum HotkeyId : int {
     kHotkeyLeftSidebar,    // Win+Alt+A (ii: Super+A)
     kHotkeyRightSidebar,   // Win+Alt+N (ii: Super+N)
     kHotkeySettings,       // Win+Alt+I (like Win+I for Windows' settings)
+    kHotkeyWallpapers,     // Ctrl+Win+Shift+W (wallpaper carousel)
     kHotkeyDarkMode,       // Ctrl+Win+Shift+D (ii's shortcut)
     kHotkeyStartWin,       // Win+0x97: a lone Win press, turned into this by sys::StartBlocker
     kHotkeyStartCtrlEsc,   // Ctrl+0x97: Ctrl+Esc, likewise

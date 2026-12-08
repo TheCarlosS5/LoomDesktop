@@ -1,4 +1,6 @@
 #include "loom/sys/appbar.h"
+#include "loom/sys/taskbar.h"
+#include "loom/sys/tray_host.h"
 #include "loom/core/log.h"
 
 #include <shellapi.h>
@@ -10,19 +12,38 @@ AppBar::~AppBar() {
 }
 
 bool AppBar::Register(HWND hwnd) {
-    if (registered_) return true;
     hwnd_ = hwnd;
+    want_registered_ = true;
+    const HWND explorer = FindExplorerTrayWindow();
+    if (registered_ && explorer == explorer_tray_) return true;
+    registered_ = false;
+    TrayHost::ScopedYield yield;
     APPBARDATA abd{};
     abd.cbSize = sizeof(abd);
     abd.hWnd = hwnd_;
     abd.uCallbackMessage = kCallbackMessage;
     registered_ = SHAppBarMessage(ABM_NEW, &abd) != FALSE;
-    if (!registered_) loom::core::LogWarn(L"ABM_NEW refused; the bar will overlap windows");
+    if (registered_) {
+        explorer_tray_ = explorer;
+    } else {
+        loom::core::LogWarn(L"ABM_NEW refused; the bar will overlap windows");
+    }
     return registered_;
 }
 
+void AppBar::EnsureRegistered() {
+    if (!want_registered_ || !hwnd_) return;
+    const HWND explorer = FindExplorerTrayWindow();
+    if (!registered_ || (explorer && explorer != explorer_tray_)) {
+        Register(hwnd_);
+    }
+}
+
 void AppBar::Unregister() {
+    want_registered_ = false;
+    explorer_tray_ = nullptr;
     if (!registered_) return;
+    TrayHost::ScopedYield yield;
     APPBARDATA abd{};
     abd.cbSize = sizeof(abd);
     abd.hWnd = hwnd_;
@@ -31,10 +52,12 @@ void AppBar::Unregister() {
 }
 
 RECT AppBar::ReserveTop(const RECT& monitor_rect, int thickness_px) {
+    EnsureRegistered();
     RECT wanted = monitor_rect;
     wanted.bottom = wanted.top + thickness_px;
     if (!registered_) return wanted;
 
+    TrayHost::ScopedYield yield;
     APPBARDATA abd{};
     abd.cbSize = sizeof(abd);
     abd.hWnd = hwnd_;
@@ -49,10 +72,12 @@ RECT AppBar::ReserveTop(const RECT& monitor_rect, int thickness_px) {
 }
 
 RECT AppBar::ReserveBottom(const RECT& area, int thickness_px) {
+    EnsureRegistered();
     RECT wanted = area;
     wanted.top = wanted.bottom - thickness_px;
     if (!registered_) return wanted;
 
+    TrayHost::ScopedYield yield;
     APPBARDATA abd{};
     abd.cbSize = sizeof(abd);
     abd.hWnd = hwnd_;
@@ -65,6 +90,7 @@ RECT AppBar::ReserveBottom(const RECT& area, int thickness_px) {
 }
 
 UINT AppBar::TaskbarEdge(bool* auto_hide) {
+    TrayHost::ScopedYield yield;
     APPBARDATA abd{};
     abd.cbSize = sizeof(abd);
     if (auto_hide) *auto_hide = (SHAppBarMessage(ABM_GETSTATE, &abd) & ABS_AUTOHIDE) != 0;
@@ -74,6 +100,7 @@ UINT AppBar::TaskbarEdge(bool* auto_hide) {
 
 void AppBar::OnWindowPosChanged() {
     if (!registered_) return;
+    TrayHost::ScopedYield yield;
     APPBARDATA abd{};
     abd.cbSize = sizeof(abd);
     abd.hWnd = hwnd_;

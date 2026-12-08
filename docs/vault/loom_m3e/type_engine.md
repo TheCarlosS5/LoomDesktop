@@ -10,7 +10,13 @@ tags: [loom/m3e]
 
 `TypeEngine`: formatos de DirectWrite sobre una colección con las fuentes incluidas y todas las del
 sistema.
-- **`LoadFontsFrom(dir)`:** carga `assets\fonts` junto al exe.
-- **Familias:** `fonts::kMain` (Google Sans Flex), `fonts::kIcons` (Material Symbols Rounded: cada
-  icono se escribe por su nombre, p. ej. `L"music_note"`) y `kFallback` (Segoe UI Variable).
+- **`LoadFontsFrom(dir)`:** carga todos los `.ttf`/`.otf` de `assets\fonts` junto al exe (incluye
+  Google Sans Flex, Material Symbols Rounded y el paquete OFL/Apache inspirado en crDroid y
+  LMOSystemUIClock: Poppins, Nunito, Rubik, Comfortaa, Exo 2, Quicksand, Plus Jakarta Sans, Space
+  Grotesk, JetBrains Mono, Albert Sans, Doto, Audiowide, Cabin Sketch, Special Elite, Playfair Display
+  y Syne).
+- **`SetMainFamily(family)`:** cambia en vivo la fuente global de la interfaz (guardada en `uiFont` de
+  [[settings]]) limpiando la caché de formatos sin reiniciar.
+- **Familias:** `fonts::kMain` (resuelta a la fuente activa), `fonts::kIcons` (Material Symbols
+  Rounded) y `kFallback` (Segoe UI Variable).
 - **Formatos:** de una línea, en caché.

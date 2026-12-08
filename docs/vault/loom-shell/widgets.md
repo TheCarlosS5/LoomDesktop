@@ -10,7 +10,9 @@ tags: [loom/shell]
 
 Cada widget es su propia ventana (`WidgetWindow`), justo encima de la capa de iconos del escritorio:
 queda por debajo de todas las apps.
-- **Tipos:** `Clock`, `Photo`, `Resources`, `Music`, `Weather`, `Calendar`, `Profile` y `Timer`
+- **Tipos:** `Clock` (10 estilos: digital, Pixel apilado, cookie M3, analógico minimal y 6 estilos
+  inspirados en crDroid / LMOSystemUIClock con Doto, Albert Sans, Audiowide, Cabin Sketch, Playfair
+  Display y Special Elite), `Photo`, `Resources`, `Music`, `Weather`, `Calendar`, `Profile` y `Timer`
   (pomodoro). Cada uno tiene estilos y escala (0,6–2×).
 - **Primer arranque:** reloj de ii arriba a la derecha.
 - **Datos:**

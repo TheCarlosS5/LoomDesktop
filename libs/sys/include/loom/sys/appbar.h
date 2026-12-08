@@ -32,8 +32,12 @@ public:
     static UINT TaskbarEdge(bool* auto_hide = nullptr);
 
 private:
+    void EnsureRegistered();
+
     HWND hwnd_ = nullptr;
+    HWND explorer_tray_ = nullptr;
     bool registered_ = false;
+    bool want_registered_ = false;
 };
 
 } // namespace loom::sys
