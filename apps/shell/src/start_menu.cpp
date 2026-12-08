@@ -132,6 +132,7 @@ void StartMenu::Open() {
 void StartMenu::Dismiss() {
     if (!open_) return;
     open_ = false;
+    last_dismiss_at_ = GetTickCount64();
     popup_open_ = false;
     reveal_.SetTarget(0.0f);
     RequestFrame();
@@ -313,6 +314,11 @@ void StartMenu::RunFooter(int index) {
             sys::LaunchShell(L"ms-settings:");
             break;
         case 3: {
+            if (on_power_overlay) {
+                Dismiss();
+                on_power_overlay();
+                break;
+            }
             if (popup_open_ && popup_app_.empty()) {
                 popup_open_ = false;
                 break;

@@ -25,6 +25,7 @@ public:
 
     bool Init(const m3e::ii::Colors& colors);
     void SetColors(const m3e::ii::Colors& colors);
+    void SetMacOsMode(bool on);
 
     /// Seeds initial hardware/system states at startup so no spurious pills appear on launch.
     void SeedState(const sys::BatteryState& battery, const sys::NetworkState& network, const sys::AudioState& audio);
@@ -40,6 +41,7 @@ public:
     void OnRadio(const sys::RadioState& radio);
     void OnNetwork(const sys::NetworkState& network);
     void OnDarkMode(bool dark);
+    void OnGameMode(bool on);
 
     /// Displays an expressive retracting status pill beneath the top bar.
     void ShowStatus(const wchar_t* icon, const std::wstring& title, const std::wstring& badge, Tone tone, UINT timeout_ms = 1750);
@@ -60,6 +62,7 @@ private:
     void Reposition();
 
     m3e::ii::Colors colors_{};
+    bool macos_mode_ = false;
     ULONGLONG expect_volume_until_ = 0;
     ULONGLONG expect_brightness_until_ = 0;
     ULONGLONG last_wifi_radio_at_ = 0;

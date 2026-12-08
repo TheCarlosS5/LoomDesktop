@@ -193,14 +193,58 @@ void TopHub::SetColors(const iis::Colors& colors, bool dark) {
     if (IsVisible()) RequestFrame();
 }
 
+void TopHub::SetMacOsMode(bool on) {
+    if (macos_mode_ == on) return;
+    macos_mode_ = on;
+    if (IsVisible()) RequestFrame();
+}
+
 void TopHub::SetClock24h(bool on) {
     clock_24h_ = on;
     if (IsVisible()) RequestFrame();
 }
 
 void TopHub::SetMedia(const sys::MediaState& media) {
+    const bool song_changed = media.title != media_.title || media.artist != media_.artist;
     media_ = media;
+    if (song_changed) {
+        lyrics_manual_until_ = 0;
+        if (open_ && tab_ == Tab::Media) RequestLyrics();
+    }
     if (IsVisible()) RequestFrame();
+}
+
+void TopHub::RequestLyrics() {
+    if (!lyrics_enabled_ || !Hwnd()) return;
+    if (!media_.has_session || media_.title.empty()) {
+        lyrics_song_.clear();
+        lyrics_.reset();
+        lyrics_loading_ = false;
+        return;
+    }
+    const std::wstring key = media_.title + L"|" + media_.artist;
+    if (key == lyrics_song_) return;
+    lyrics_song_ = key;
+    lyrics_scroll_.Snap(0.0f);
+    lyric_hl_y_.Snap(0.0f);
+    lyric_hl_alpha_.Snap(0.0f);
+    lyric_focus_.clear();
+    last_lyric_active_ = -1;
+    lyrics_manual_until_ = 0;
+    if (auto cached = lyrics_service_.Cached(media_.title, media_.artist)) {
+        lyrics_ = std::move(cached);
+        lyrics_loading_ = false;
+        return;
+    }
+    lyrics_.reset();
+    lyrics_loading_ = true;
+    lyrics_service_.Request(Hwnd(), media_.title, media_.artist, media_.album, media_.duration_s,
+                            [this, key](std::shared_ptr<const Lyrics> res) {
+                                if (key != lyrics_song_) return;
+                                lyrics_ = std::move(res);
+                                lyrics_loading_ = false;
+                                if (IsVisible()) RequestFrame();
+                            });
 }
 
 void TopHub::SetResources(const sys::ResourceState& res) {
@@ -331,8 +375,9 @@ void TopHub::Open(Tab tab) {
     open_ = true;
     Reposition();
     reveal_.SetTarget(1.0f);
-    SetTimer(Hwnd(), kTickTimer, 200, nullptr);
+    SetTimer(Hwnd(), kTickTimer, 160, nullptr);
     StartArtTimer();
+    if (tab_ == Tab::Media) RequestLyrics();
     ShowActivated();
     RequestFrame();
 }
@@ -350,6 +395,7 @@ void TopHub::SetTab(Tab tab) {
     tab_ = tab;
     tab_pos_.SetTarget(static_cast<float>(tab));
     StartArtTimer();
+    if (tab_ == Tab::Media) RequestLyrics();
     RequestFrame();
 }
 
@@ -357,6 +403,62 @@ bool TopHub::OnTick(float dt) {
     bool active = false;
     active |= reveal_.Step(dt);
     active |= tab_pos_.Step(dt);
+
+    if (open_ && tab_ == Tab::Media) {
+        const bool has = media_.has_session && !media_.title.empty();
+        if (has && media_.playing && !m3e::IsReducedMotion()) {
+            media_phase_ += dt * 3.0f;
+            if (media_phase_ > 628.318f) media_phase_ -= 628.318f;
+            active = true;
+        }
+        if (has && lyrics_enabled_ && lyrics_ && !lyrics_->lines.empty()) {
+            const size_t n = lyrics_->lines.size();
+            if (lyric_focus_.size() != n) {
+                lyric_focus_.assign(n, 0.0f);
+                last_lyric_active_ = -1;
+            }
+            const double pos = media_.PositionNow();
+            int cur = -1;
+            if (lyrics_->synced) {
+                cur = lyrics_->LineAt(pos + 0.25);
+            } else if (media_.duration_s > 0.0) {
+                cur = static_cast<int>(std::clamp(pos / media_.duration_s, 0.0, 0.9999) * static_cast<double>(n));
+            }
+            constexpr float kLineH = 34.0f;
+            const float box_h = std::max(80.0f, lyrics_box_.bottom - lyrics_box_.top);
+            const float content_h = static_cast<float>(n) * kLineH + box_h * 0.45f;
+            lyrics_max_scroll_ = std::max(0.0f, content_h - box_h);
+            if (cur >= 0) {
+                const float hl_target = static_cast<float>(cur) * kLineH;
+                if (last_lyric_active_ < 0) lyric_hl_y_.Snap(hl_target);
+                else lyric_hl_y_.SetTarget(hl_target);
+                lyric_hl_alpha_.SetTarget(1.0f);
+                if (GetTickCount64() >= lyrics_manual_until_) {
+                    const float target = std::clamp(hl_target - box_h * 0.34f, 0.0f, lyrics_max_scroll_);
+                    if (last_lyric_active_ < 0) lyrics_scroll_.Snap(target);
+                    else lyrics_scroll_.SetTarget(target);
+                }
+            } else {
+                lyric_hl_alpha_.SetTarget(0.0f);
+            }
+            last_lyric_active_ = cur;
+            const float rate = m3e::IsReducedMotion() ? 1.0f : (1.0f - std::exp(-11.0f * std::min(dt, 0.05f)));
+            for (size_t i = 0; i < n; ++i) {
+                const float tgt = (static_cast<int>(i) == cur) ? 1.0f : 0.0f;
+                const float diff = tgt - lyric_focus_[i];
+                if (std::fabs(diff) > 0.002f) {
+                    lyric_focus_[i] += diff * rate;
+                    active = true;
+                } else {
+                    lyric_focus_[i] = tgt;
+                }
+            }
+        }
+    }
+
+    active |= lyrics_scroll_.Step(dt);
+    active |= lyric_hl_y_.Step(dt);
+    active |= lyric_hl_alpha_.Step(dt);
     if (!open_ && reveal_.value <= 0.001f && IsVisible()) {
         Hide();
         ReleaseGpuSurface();
@@ -458,6 +560,21 @@ void TopHub::OnPointerUp(PointerButton button, float x, float y) {
         case HotId::Next:
             services_.media.Next();
             break;
+        case HotId::Mute:
+            services_.audio.ToggleMute();
+            break;
+        case HotId::LyricsToggle:
+            lyrics_enabled_ = !lyrics_enabled_;
+            if (lyrics_enabled_) {
+                lyrics_song_.clear();
+                RequestLyrics();
+            } else {
+                lyrics_.reset();
+                lyrics_song_.clear();
+                lyrics_loading_ = false;
+            }
+            RequestFrame();
+            break;
         case HotId::CalPrev:
             --cal_offset_;
             RequestFrame();
@@ -484,6 +601,20 @@ void TopHub::OnPointerUp(PointerButton button, float x, float y) {
             break;
         case HotId::None:
             break;
+    }
+}
+
+void TopHub::OnWheel(float delta, float x, float y) {
+    if (!open_ || tab_ != Tab::Media) return;
+    if (Contains(vol_box_, x, y)) {
+        services_.audio.StepVolume(delta > 0.0f ? 0.04f : -0.04f);
+        return;
+    }
+    if (Contains(lyrics_box_, x, y) && lyrics_ && !lyrics_->lines.empty()) {
+        lyrics_manual_until_ = GetTickCount64() + 5000;
+        const float next = std::clamp(lyrics_scroll_.target - delta * 46.0f, 0.0f, lyrics_max_scroll_);
+        lyrics_scroll_.SetTarget(next);
+        RequestFrame();
     }
 }
 
@@ -854,67 +985,203 @@ void TopHub::DrawDashboard(Painter& p, D2D1_RECT_F r) {
 
 void TopHub::DrawMediaTab(Painter& p, D2D1_RECT_F r) {
     const bool has = media_.has_session && !media_.title.empty();
-    p.PushRoundMask(r, iis::rounding::kNormal);
+    const float left_w = std::round((r.right - r.left - kGap) * 0.45f);
+    const D2D1_RECT_F player_r = D2D1::RectF(r.left, r.top, r.left + left_w, r.bottom);
+    const D2D1_RECT_F lyrics_r = D2D1::RectF(player_r.right + kGap, r.top, r.right, r.bottom);
+
+    // ---- Left card: Compact Expressive Media Player ----
+    p.PushRoundMask(player_r, iis::rounding::kNormal);
     if (ID2D1Bitmap1* ban = BannerBitmap(p.Ctx())) {
-        const float side = std::max(r.right - r.left, r.bottom - r.top) * 1.15f;
-        const D2D1_RECT_F dst = D2D1::RectF(MidX(r) - side * 0.5f, Center(r) - side * 0.5f, MidX(r) + side * 0.5f, Center(r) + side * 0.5f);
+        const float side = std::max(player_r.right - player_r.left, player_r.bottom - player_r.top) * 1.2f;
+        const D2D1_RECT_F dst = D2D1::RectF(MidX(player_r) - side * 0.5f, Center(player_r) - side * 0.5f,
+                                            MidX(player_r) + side * 0.5f, Center(player_r) + side * 0.5f);
         p.Ctx()->DrawBitmap(ban, &dst, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, nullptr, nullptr);
-        p.FillRect(r, colors_.layer0.WithAlpha(dark_ ? 0.60f : 0.48f));
+        p.FillRect(player_r, colors_.layer0.WithAlpha(dark_ ? 0.64f : 0.52f));
     } else {
-        p.FillRect(r, colors_.layer1);
+        p.FillRect(player_r, colors_.layer1);
     }
     p.PopLayer();
 
-    const float pad = 24.0f;
-    const float art_s = (r.bottom - r.top) - pad * 2.0f;
-    const D2D1_RECT_F art_r = D2D1::RectF(r.left + pad, r.top + pad, r.left + pad + art_s, r.bottom - pad);
+    const float pad = 16.0f;
+    const float art_s = 88.0f;
+    const D2D1_RECT_F art_r = D2D1::RectF(player_r.left + pad, player_r.top + pad, player_r.left + pad + art_s, player_r.top + pad + art_s);
     if (ID2D1Bitmap1* cov = CoverBitmap(p.Ctx())) {
         const auto* art = media_.art.get();
         const float iw = static_cast<float>(art->width), ih = static_cast<float>(art->height), side = std::min(iw, ih);
         const D2D1_RECT_F src = D2D1::RectF((iw - side) * 0.5f, (ih - side) * 0.5f, (iw + side) * 0.5f, (ih + side) * 0.5f);
-        p.Shadow(art_r, 22.0f, ColorRgba{0, 0, 0, 0.35f}, 10.0f, 3.0f);
-        p.PushRoundMask(art_r, 22.0f);
+        p.Shadow(art_r, 16.0f, ColorRgba{0, 0, 0, 0.35f}, 8.0f, 3.0f);
+        p.PushRoundMask(art_r, 16.0f);
         p.Ctx()->DrawBitmap(cov, &art_r, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, &src, nullptr);
         p.PopLayer();
     } else {
-        p.FillRoundRect(art_r, 22.0f, colors_.layer2);
-        p.Icon(L"album", MidX(art_r), Center(art_r), 64.0f, colors_.subtext);
+        p.FillRoundRect(art_r, 16.0f, colors_.layer2);
+        p.Icon(L"album", MidX(art_r), Center(art_r), 38.0f, colors_.subtext);
     }
 
     const ColorRgba fg = colors_.on_layer0;
-    const float tx = art_r.right + 28.0f;
-    const float tr = r.right - pad;
-    p.Text(has ? media_.title : std::wstring(T(L"Nothing playing right now", L"No hay música sonando")),
-           D2D1::RectF(tx, art_r.top + 8.0f, tr, art_r.top + 42.0f), fg, Font(24.0f, 700.0f));
-    p.Text(has ? media_.artist : std::wstring(T(L"Open Spotify, YouTube or any media player", L"Abre Spotify, YouTube o cualquier reproductor")),
-           D2D1::RectF(tx, art_r.top + 44.0f, tr, art_r.top + 68.0f), fg.WithAlpha(0.82f), Font(15.5f, 500.0f));
+    const float tx = art_r.right + 14.0f;
+    const float tr = player_r.right - pad;
+    p.Text(has ? media_.title : std::wstring(T(L"Nothing playing", L"Nada sonando")),
+           D2D1::RectF(tx, art_r.top + 6.0f, tr, art_r.top + 32.0f), fg, Font(15.5f, 700.0f));
+    p.Text(has ? media_.artist : std::wstring(T(L"Open Spotify or YouTube", L"Abre Spotify o YouTube")),
+           D2D1::RectF(tx, art_r.top + 34.0f, tr, art_r.top + 56.0f), fg.WithAlpha(0.82f), Font(13.0f, 500.0f));
     if (has && !media_.album.empty()) {
-        p.Text(media_.album, D2D1::RectF(tx, art_r.top + 70.0f, tr, art_r.top + 90.0f), fg.WithAlpha(0.62f), Font(13.0f, 500.0f));
+        p.Text(media_.album, D2D1::RectF(tx, art_r.top + 58.0f, tr, art_r.top + 76.0f), fg.WithAlpha(0.60f), Font(11.5f, 500.0f));
     }
 
     const double pos = media_.PositionNow();
     const float frac = (has && media_.duration_s > 0.0) ? static_cast<float>(std::clamp(pos / media_.duration_s, 0.0, 1.0)) : 0.0f;
-    const float prog_y = art_r.bottom - 94.0f;
-    DrawWavyProgress(p, D2D1::RectF(tx, prog_y, tr, prog_y + 18.0f), frac, static_cast<float>(pos) * 3.0f, colors_.primary,
-                     fg.WithAlpha(0.24f));
+    const float prog_y = art_r.bottom + 26.0f;
+    DrawWavyProgress(p, D2D1::RectF(player_r.left + pad, prog_y, tr, prog_y + 16.0f), frac,
+                     m3e::IsReducedMotion() ? 0.0f : media_phase_, colors_.primary, fg.WithAlpha(0.24f));
     if (has && media_.duration_s > 0.0) {
-        p.Text(Duration(pos), D2D1::RectF(tx, prog_y + 18.0f, tx + 70.0f, prog_y + 34.0f), fg.WithAlpha(0.72f), Font(12.0f, 500.0f));
-        p.Text(Duration(media_.duration_s), D2D1::RectF(tr - 70.0f, prog_y + 18.0f, tr, prog_y + 34.0f), fg.WithAlpha(0.72f),
-               Font(12.0f, 500.0f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        p.Text(Duration(pos), D2D1::RectF(player_r.left + pad, prog_y + 17.0f, player_r.left + pad + 56.0f, prog_y + 32.0f),
+               fg.WithAlpha(0.72f), Font(11.5f, 500.0f));
+        p.Text(Duration(media_.duration_s), D2D1::RectF(tr - 56.0f, prog_y + 17.0f, tr, prog_y + 32.0f),
+               fg.WithAlpha(0.72f), Font(11.5f, 500.0f), DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
 
-    const float by = art_r.bottom - 26.0f;
-    const float bx = tx + 96.0f;
+    // Transport controls + compact volume chip
+    const float by = player_r.bottom - 34.0f;
+    const float bx = player_r.left + pad + 92.0f;
     p.PushOpacity(has ? 1.0f : 0.45f);
-    const D2D1_RECT_F play_r = D2D1::RectF(bx - 34.0f, by - 24.0f, bx + 34.0f, by + 24.0f);
-    p.FillRoundRect(play_r, media_.playing ? 16.0f : 24.0f, IsHover(HotId::Play) ? colors_.primary.Mix(colors_.on_primary, 0.88f) : colors_.primary);
-    p.Icon(media_.playing ? L"pause" : L"play_arrow", bx, by, 30.0f, colors_.on_primary, 1.0f);
+    const D2D1_RECT_F play_r = D2D1::RectF(bx - 28.0f, by - 21.0f, bx + 28.0f, by + 21.0f);
+    p.FillRoundRect(play_r, media_.playing ? 14.0f : 21.0f,
+                    IsHover(HotId::Play) ? colors_.primary.Mix(colors_.on_primary, 0.88f) : colors_.primary);
+    p.Icon(media_.playing ? L"pause" : L"play_arrow", bx, by, 26.0f, colors_.on_primary, 1.0f);
     if (has) AddHot(play_r, HotId::Play);
-    for (const auto& [id, icon, x] : {std::tuple{HotId::Prev, L"skip_previous", bx - 68.0f},
-                                      std::tuple{HotId::Next, L"skip_next", bx + 68.0f}}) {
-        p.FillCircle(x, by, 21.0f, IsHover(id) ? fg.WithAlpha(0.18f) : fg.WithAlpha(0.08f));
-        p.Icon(icon, x, by, 26.0f, fg, 1.0f);
-        if (has) AddHot(D2D1::RectF(x - 21.0f, by - 21.0f, x + 21.0f, by + 21.0f), id);
+    for (const auto& [id, icon, x] : {std::tuple{HotId::Prev, L"skip_previous", bx - 54.0f},
+                                      std::tuple{HotId::Next, L"skip_next", bx + 54.0f}}) {
+        p.FillCircle(x, by, 18.0f, IsHover(id) ? fg.WithAlpha(0.18f) : fg.WithAlpha(0.08f));
+        p.Icon(icon, x, by, 22.0f, fg, 1.0f);
+        if (has) AddHot(D2D1::RectF(x - 18.0f, by - 18.0f, x + 18.0f, by + 18.0f), id);
+    }
+    p.PopLayer();
+
+    vol_box_ = D2D1::RectF(tr - 74.0f, by - 17.0f, tr, by + 17.0f);
+    p.FillRoundRect(vol_box_, iis::rounding::kFull, IsHover(HotId::Mute) ? fg.WithAlpha(0.16f) : fg.WithAlpha(0.09f));
+    p.Icon(audio_.muted ? L"volume_off" : audio_.volume < 0.45f ? L"volume_down" : L"volume_up",
+           vol_box_.left + 17.0f, by, 17.0f, audio_.muted ? colors_.error : fg);
+    p.Text(audio_.muted ? L"0%" : (std::to_wstring(static_cast<int>(std::lround(audio_.volume * 100.0f))) + L"%"),
+           D2D1::RectF(vol_box_.left + 28.0f, vol_box_.top, vol_box_.right - 8.0f, vol_box_.bottom), fg,
+           Font(11.5f, 600.0f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+    AddHot(vol_box_, HotId::Mute);
+
+    // ---- Right card: Live Synchronized Lyrics (LRCLIB) + Visualizer fallback ----
+    p.FillRoundRect(lyrics_r, iis::rounding::kNormal, colors_.layer1);
+    const D2D1_RECT_F lhead = D2D1::RectF(lyrics_r.left + 14.0f, lyrics_r.top + 10.0f, lyrics_r.right - 12.0f, lyrics_r.top + 38.0f);
+    p.Icon(L"lyrics", lhead.left + 10.0f, Center(lhead), 17.0f, colors_.primary, 1.0f);
+    const std::wstring ltitle = !lyrics_enabled_ ? T(L"Lyrics paused", L"Letras desactivadas")
+                                : (lyrics_ && lyrics_->synced) ? T(L"Synced lyrics", L"Letra sincronizada")
+                                                               : T(L"Lyrics", L"Letra");
+    p.Text(ltitle, D2D1::RectF(lhead.left + 24.0f, lhead.top, lhead.right - 84.0f, lhead.bottom), colors_.on_layer1, Font(13.0f, 600.0f));
+    const D2D1_RECT_F lbtn = D2D1::RectF(lhead.right - 74.0f, lhead.top + 2.0f, lhead.right, lhead.bottom - 2.0f);
+    p.FillRoundRect(lbtn, iis::rounding::kFull,
+                    lyrics_enabled_ ? (IsHover(HotId::LyricsToggle) ? colors_.primary_container_hover : colors_.primary_container)
+                                    : (IsHover(HotId::LyricsToggle) ? colors_.layer2_hover : colors_.layer2));
+    p.Text(lyrics_enabled_ ? T(L"Active", L"Activa") : T(L"Off", L"Apagada"), lbtn,
+           lyrics_enabled_ ? colors_.on_primary_container : colors_.subtext, Font(11.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    AddHot(lbtn, HotId::LyricsToggle);
+
+    lyrics_box_ = D2D1::RectF(lyrics_r.left + 12.0f, lhead.bottom + 4.0f, lyrics_r.right - 12.0f, lyrics_r.bottom - 12.0f);
+    p.PushRoundMask(lyrics_box_, iis::rounding::kSmall);
+
+    if (has && lyrics_enabled_ && lyrics_ && !lyrics_->lines.empty()) {
+        const size_t n = lyrics_->lines.size();
+        if (lyric_focus_.size() != n) lyric_focus_.assign(n, 0.0f);
+        int active = -1;
+        if (lyrics_->synced) {
+            active = lyrics_->LineAt(pos + 0.25);
+        } else if (media_.duration_s > 0.0) {
+            active = static_cast<int>(std::clamp(pos / media_.duration_s, 0.0, 0.9999) * static_cast<double>(n));
+        }
+
+        const float line_h = 34.0f;
+        const float box_h = lyrics_box_.bottom - lyrics_box_.top;
+        const float content_h = static_cast<float>(n) * line_h + box_h * 0.45f;
+        lyrics_max_scroll_ = std::max(0.0f, content_h - box_h);
+        if (GetTickCount64() >= lyrics_manual_until_ && active >= 0) {
+            const float target = std::clamp(static_cast<float>(active) * line_h - box_h * 0.34f, 0.0f, lyrics_max_scroll_);
+            lyrics_scroll_.SetTarget(target);
+        }
+
+        const float y0 = lyrics_box_.top + 10.0f - lyrics_scroll_.value;
+        // Gliding highlight pill smoothly tracks the active lyric line.
+        const float hl_a = std::clamp(lyric_hl_alpha_.value, 0.0f, 1.0f);
+        if (hl_a > 0.01f) {
+            const float hy = y0 + lyric_hl_y_.value;
+            const D2D1_RECT_F hl = D2D1::RectF(lyrics_box_.left + 4.0f, hy + 1.0f, lyrics_box_.right - 4.0f, hy + line_h - 1.0f);
+            p.FillRoundRect(hl, 11.0f, colors_.primary_container.WithAlpha((dark_ ? 0.48f : 0.64f) * hl_a));
+        }
+
+        for (size_t i = 0; i < n; ++i) {
+            const float ly = y0 + static_cast<float>(i) * line_h;
+            if (ly + line_h < lyrics_box_.top - 8.0f || ly > lyrics_box_.bottom + 8.0f) continue;
+            const float f = std::clamp(lyric_focus_[i], 0.0f, 1.0f);
+            const bool is_next = static_cast<int>(i) == active + 1;
+            const ColorRgba base_col = is_next ? colors_.on_layer1.WithAlpha(0.84f)
+                                               : colors_.subtext.WithAlpha(static_cast<int>(i) < active ? 0.42f : 0.62f);
+            const ColorRgba tc = ColorRgba::Lerp(base_col, colors_.on_primary_container, f);
+            const float slide_x = 5.0f * f;
+            const float font_sz = 13.0f + 2.4f * f;
+            const D2D1_RECT_F row = D2D1::RectF(lyrics_box_.left + 12.0f + slide_x, ly, lyrics_box_.right - 10.0f, ly + line_h);
+            p.Text(lyrics_->lines[i].text, row, tc, Font(font_sz, f > 0.45f ? 700.0f : 500.0f));
+        }
+
+        // Soft top & bottom gradient fade masks so scrolling lyrics melt cleanly into the edges.
+        auto draw_fade = [&](float y_a, float y_b, const ColorRgba& c_a, const ColorRgba& c_b) {
+            const D2D1_GRADIENT_STOP stops[2] = {{0.0f, c_a.ToD2D()}, {1.0f, c_b.ToD2D()}};
+            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> coll;
+            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> brush;
+            if (SUCCEEDED(p.Ctx()->CreateGradientStopCollection(stops, 2, &coll)) &&
+                SUCCEEDED(p.Ctx()->CreateLinearGradientBrush(
+                    D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, y_a), D2D1::Point2F(0, y_b)), coll.Get(), &brush))) {
+                p.Ctx()->FillRectangle(D2D1::RectF(lyrics_box_.left, std::min(y_a, y_b), lyrics_box_.right, std::max(y_a, y_b)),
+                                       brush.Get());
+            }
+        };
+        draw_fade(lyrics_box_.top, lyrics_box_.top + 20.0f, colors_.layer1, colors_.layer1.WithAlpha(0.0f));
+        draw_fade(lyrics_box_.bottom - 22.0f, lyrics_box_.bottom, colors_.layer1.WithAlpha(0.0f), colors_.layer1);
+    } else if (has && lyrics_enabled_ && lyrics_loading_) {
+        const float cx = MidX(lyrics_box_), cy = Center(lyrics_box_);
+        p.FillCircle(cx, cy - 16.0f, 24.0f, colors_.primary_container.WithAlpha(0.6f));
+        p.Icon(L"graphic_eq", cx, cy - 16.0f, 24.0f, colors_.on_primary_container);
+        p.Text(T(L"Fetching synced lyrics…", L"Buscando letra sincronizada…"),
+               D2D1::RectF(lyrics_box_.left + 12.0f, cy + 16.0f, lyrics_box_.right - 12.0f, cy + 36.0f), colors_.subtext,
+               Font(12.5f, 500.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    } else if (has) {
+        // Expressive M3E ambient equalizer when a track has no lyrics (or lyrics toggled off).
+        const float cx = MidX(lyrics_box_), cy = Center(lyrics_box_) - 12.0f;
+        constexpr int kBars = 15;
+        const float bar_w = 8.0f, bar_gap = 6.0f;
+        const float total_w = kBars * bar_w + (kBars - 1) * bar_gap;
+        const float x0 = cx - total_w * 0.5f;
+        const float t = m3e::IsReducedMotion() ? 0.0f : media_phase_ * 1.4f;
+        for (int i = 0; i < kBars; ++i) {
+            const float dist = std::fabs(static_cast<float>(i) - (kBars - 1) * 0.5f) / ((kBars - 1) * 0.5f);
+            const float env = 1.0f - 0.55f * dist * dist;
+            const float wave = (media_.playing && !m3e::IsReducedMotion())
+                ? (0.32f + 0.68f * (0.5f + 0.5f * std::sin(t * (1.3f + (i % 4) * 0.35f) + static_cast<float>(i) * 0.85f)))
+                : 0.22f;
+            const float bh = std::max(10.0f, 68.0f * env * wave);
+            const D2D1_RECT_F bar = D2D1::RectF(x0 + i * (bar_w + bar_gap), cy - bh * 0.5f, x0 + i * (bar_w + bar_gap) + bar_w, cy + bh * 0.5f);
+            p.FillRoundRect(bar, 4.0f, i % 2 == 0 ? colors_.primary.WithAlpha(media_.playing ? 0.85f : 0.35f)
+                                                  : colors_.primary_container);
+        }
+        p.Text(lyrics_enabled_ ? T(L"No lyrics found for this track", L"Sin letra disponible para esta pista")
+                               : T(L"Lyrics are turned off", L"Letras desactivadas"),
+               D2D1::RectF(lyrics_box_.left + 12.0f, cy + 48.0f, lyrics_box_.right - 12.0f, cy + 68.0f), colors_.subtext,
+               Font(12.0f, 500.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    } else {
+        const float cx = MidX(lyrics_box_), cy = Center(lyrics_box_) - 14.0f;
+        p.FillCircle(cx, cy, 28.0f, colors_.layer2);
+        p.Icon(L"queue_music", cx, cy, 28.0f, colors_.subtext);
+        p.Text(T(L"Live lyrics appear here", L"La letra en vivo aparecerá aquí"),
+               D2D1::RectF(lyrics_box_.left + 16.0f, cy + 36.0f, lyrics_box_.right - 16.0f, cy + 56.0f), colors_.on_layer1,
+               Font(13.5f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        p.Text(T(L"Play music in Spotify, YouTube or any app", L"Abre Spotify, YouTube o tu reproductor"),
+               D2D1::RectF(lyrics_box_.left + 14.0f, cy + 56.0f, lyrics_box_.right - 14.0f, cy + 74.0f), colors_.subtext,
+               Font(11.5f, 500.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     p.PopLayer();
 }
@@ -997,8 +1264,8 @@ void TopHub::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     p.PushOpacity(std::min(1.0f, v * 1.35f));
 
     p.Shadow(card, kRadius, ColorRgba{0, 0, 0, 0.48f}, 12.0f, 4.0f);
-    p.FillRoundRect(card, kRadius, colors_.layer0);
-    p.StrokeRoundRect(card, kRadius, colors_.layer0_border, 1.0f);
+    p.FillRoundRect(card, kRadius, macos_mode_ ? colors_.layer0.WithAlpha(0.80f) : colors_.layer0);
+    p.StrokeRoundRect(card, kRadius, macos_mode_ ? ColorRgba{1.0f, 1.0f, 1.0f, 0.20f} : colors_.layer0_border, 1.0f);
 
     const D2D1_RECT_F head = D2D1::RectF(card.left + kPad, card.top + 6.0f, card.right - kPad, card.top + 6.0f + kHeaderH);
     DrawHeader(p, head);

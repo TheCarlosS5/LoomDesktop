@@ -115,10 +115,13 @@ public:
     void SetSize(int percent);
     void SetMagnify(bool on);
     void SetChristmas(bool on);
+    void SetMacOsMode(bool on);
     /// The user toggled the pin button (saved with the settings).
     std::function<void(bool pinned)> on_pinned;
     /// Fired when the pinned dock's reserved band or visible bar rect changes (side panels reposition).
     std::function<void()> on_layout_changed;
+    /// Visible pill rect in screen pixels (empty while hidden/animating out), used by Snowfall.
+    [[nodiscard]] RECT PillScreenRect() const;
 
     // From the preview and edge trigger windows.
     void OnPreviewHover(bool hovered);
@@ -221,8 +224,9 @@ private:
     float size_ = 1.0f;
     float eff_scale_ = 1.0f;  // <= size_; shrinks automatically so many apps never overflow the monitor
     float mag_gain_ = 1.0f;   // 0..1 taper on magnification width when near full monitor width
-    bool magnify_ = true;
+    bool magnify_ = false;
     bool christmas_ = false;
+    bool macos_mode_ = false;
     bool grown_ = false;
     bool repositioning_ = false;
     float pointer_x_ = -1.0f;

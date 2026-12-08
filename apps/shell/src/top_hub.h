@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ii_bar.h"
+#include "lyrics.h"
 
 #include "loom/m3e/motion/spring.h"
 #include "loom/m3e/render/dcomp_window.h"
@@ -38,6 +39,7 @@ public:
     [[nodiscard]] bool IsOpen() const noexcept { return open_; }
 
     void SetColors(const m3e::ii::Colors& colors, bool dark);
+    void SetMacOsMode(bool on);
     void SetClock24h(bool on);
     void SetMedia(const sys::MediaState& media);
     void SetResources(const sys::ResourceState& res);
@@ -54,12 +56,16 @@ protected:
     void OnPointerLeave() override;
     void OnPointerDown(m3e::PointerButton button, float x, float y) override;
     void OnPointerUp(m3e::PointerButton button, float x, float y) override;
+    void OnWheel(float delta, float x, float y) override;
     void OnKeyDown(UINT vk) override;
     void OnTimer(UINT_PTR id) override;
     bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
 
 private:
-    enum class HotId { None, Tab, Wallpapers, Settings, Prev, Play, Next, CalPrev, CalNext, CalToday, GoPerf, GoMedia, ArtPick, ArtClear };
+    enum class HotId {
+        None, Tab, Wallpapers, Settings, Prev, Play, Next, Mute, LyricsToggle,
+        CalPrev, CalNext, CalToday, GoPerf, GoMedia, ArtPick, ArtClear
+    };
     struct Hot {
         D2D1_RECT_F rect{};
         HotId id = HotId::None;
@@ -74,6 +80,7 @@ private:
     void PickArt();
     void ClearArt();
     void DrawArt(m3e::Painter& p, D2D1_RECT_F box);
+    void RequestLyrics();
     const Hot* HitTest(float x, float y) const;
     [[nodiscard]] bool IsHover(HotId id, int a = 0) const { return hover_.id == id && hover_.a == a; }
     void AddHot(D2D1_RECT_F r, HotId id, int a = 0) { hots_.push_back({r, id, a}); }
@@ -92,6 +99,7 @@ private:
     Services& services_;
     m3e::ii::Colors colors_{};
     bool dark_ = true;
+    bool macos_mode_ = false;
     bool clock_24h_ = true;
     bool open_ = false;
     Tab tab_ = Tab::Dashboard;
@@ -127,6 +135,23 @@ private:
     uint64_t art_gen_ = 0;
     bool art_custom_ = false;
     bool picking_ = false;
+
+    // Live lyrics for the Media tab (LRCLIB, cached per session)
+    LyricsService lyrics_service_;
+    bool lyrics_enabled_ = true;
+    bool lyrics_loading_ = false;
+    std::wstring lyrics_song_;
+    std::shared_ptr<const Lyrics> lyrics_;
+    m3e::SpringValue lyrics_scroll_{0.0f, m3e::springs::kDefaultSpatial, 0.25f};
+    m3e::SpringValue lyric_hl_y_{0.0f, m3e::springs::kDefaultSpatial, 0.25f};
+    m3e::SpringValue lyric_hl_alpha_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+    std::vector<float> lyric_focus_;
+    int last_lyric_active_ = -1;
+    float media_phase_ = 0.0f;
+    float lyrics_max_scroll_ = 0.0f;
+    ULONGLONG lyrics_manual_until_ = 0;
+    D2D1_RECT_F lyrics_box_{};
+    D2D1_RECT_F vol_box_{};
 
     std::vector<Hot> hots_;
     Hot hover_{};

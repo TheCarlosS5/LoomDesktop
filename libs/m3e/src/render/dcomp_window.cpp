@@ -48,6 +48,10 @@ bool RegisterWindowClassOnce() {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = DefWindowProcW;  // replaced per instance below via WndProcStatic
     wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hIcon = static_cast<HICON>(LoadImageW(wc.hInstance, MAKEINTRESOURCEW(101), IMAGE_ICON,
+                                             GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR));
+    wc.hIconSm = static_cast<HICON>(LoadImageW(wc.hInstance, MAKEINTRESOURCEW(101), IMAGE_ICON,
+                                               GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.lpszClassName = kWindowClassName;
     registered = RegisterClassExW(&wc) != 0 || GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
@@ -238,14 +242,45 @@ void DCompWindow::Show() {
     RequestFrame();
 }
 
+namespace {
+
+bool IsRestorableFocusTarget(HWND hwnd) {
+    if (!hwnd || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return false;
+    BOOL cloaked = FALSE;
+    if (SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked) return false;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (!pid || pid == GetCurrentProcessId()) return false;
+    HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (proc) {
+        wchar_t path[MAX_PATH * 2]{};
+        DWORD len = static_cast<DWORD>(std::size(path));
+        const bool ok = QueryFullProcessImageNameW(proc, 0, path, &len) != FALSE;
+        CloseHandle(proc);
+        if (ok) {
+            std::wstring exe = path;
+            const size_t slash = exe.find_last_of(L'\\');
+            if (slash != std::wstring::npos) exe = exe.substr(slash + 1);
+            for (wchar_t& ch : exe) ch = static_cast<wchar_t>(towlower(ch));
+            // Never return focus to Windows' own Start / Search / Shell overlays (which stay
+            // visible in the Z-order and would pop Windows Start back onto screen when Loom hides).
+            if (exe == L"startmenuexperiencehost.exe" || exe == L"searchhost.exe" ||
+                exe == L"searchapp.exe" || exe == L"shellexperiencehost.exe") {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+} // namespace
+
 void DCompWindow::ShowActivated() {
     if (!hwnd_) return;
     visible_ = true;
     const HWND previous = GetForegroundWindow();
-    DWORD pid = 0;
-    if (previous) GetWindowThreadProcessId(previous, &pid);
-    if (previous && previous != hwnd_ && pid != GetCurrentProcessId()) focus_return_ = previous;
-    else if (!previous) focus_return_ = nullptr;
+    if (previous && previous != hwnd_ && IsRestorableFocusTarget(previous)) focus_return_ = previous;
+    else focus_return_ = nullptr;
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
     SetFocus(hwnd_);
@@ -267,9 +302,14 @@ void DCompWindow::Hide() {
     if (!hwnd_) return;
     const HWND back = focus_return_;
     focus_return_ = nullptr;
-    const bool give_back = back && GetForegroundWindow() == hwnd_ && !loom::core::LaunchedRecently() && IsWindow(back) &&
-                           IsWindowVisible(back) && !IsIconic(back);
-    if (give_back) SetForegroundWindow(back);  // while still in front, so Windows allows it
+    if (GetForegroundWindow() == hwnd_ && !loom::core::LaunchedRecently()) {
+        if (IsRestorableFocusTarget(back)) {
+            SetForegroundWindow(back);  // while still in front, so Windows allows it
+        } else if (HWND desktop = GetShellWindow()) {
+            // Prevent Windows' Z-order fallback from activating a background SearchHost / Start window.
+            SetForegroundWindow(desktop);
+        }
+    }
     ShowWindow(hwnd_, SW_HIDE);
 }
 

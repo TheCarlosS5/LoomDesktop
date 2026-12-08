@@ -205,6 +205,7 @@ void WallpaperCarousel::Open() {
         return;
     }
     open_ = true;
+    if (!random_busy_) status_text_.clear();
     Reposition();
     ScanFolder();
     reveal_.SetTarget(1.0f);

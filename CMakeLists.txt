@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(LoomDesktop VERSION 1.0.0 LANGUAGES CXX)
+project(LoomDesktop VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -123,6 +123,24 @@ target_link_libraries(loom_m3e PUBLIC
 )
 
 # 6. Applications
+find_program(LOOM_RC_EXE NAMES rc.exe llvm-rc.exe)
+function(loom_embed_rc target rc_rel)
+    if(LOOM_RC_EXE)
+        set(rc_in "${CMAKE_CURRENT_SOURCE_DIR}/${rc_rel}")
+        set(res_out "${CMAKE_CURRENT_BINARY_DIR}/${target}.res")
+        add_custom_command(
+            OUTPUT "${res_out}"
+            COMMAND "${LOOM_RC_EXE}" /nologo /fo "${res_out}" "${rc_in}"
+            DEPENDS "${rc_in}" "${CMAKE_CURRENT_SOURCE_DIR}/apps/resources/loom.ico"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/apps/resources"
+            COMMENT "Compiling Win32 resources for ${target}"
+            VERBATIM
+        )
+        set_source_files_properties("${res_out}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+        target_sources(${target} PRIVATE "${res_out}")
+    endif()
+endfunction()
+
 add_executable(loom-shell WIN32
     apps/shell/src/main.cpp
     apps/shell/src/ii_bar.cpp
@@ -149,9 +167,11 @@ add_executable(loom-shell WIN32
     apps/shell/src/settings.cpp
     apps/shell/src/settings_window.cpp
     apps/shell/src/osd.cpp
+    apps/shell/src/power_overlay.cpp
     apps/shell/src/top_hub.cpp
     apps/shell/src/wallpaper_carousel.cpp
 )
+loom_embed_rc(loom-shell apps/resources/loom_shell.rc)
 target_link_libraries(loom-shell PRIVATE loom_m3e loom_sys loom_core ole32 shcore secur32)
 
 # Bundled fonts (fetched by tools/dev/fetch-deps.ps1) next to the executable.
@@ -170,6 +190,7 @@ endif()
 add_executable(loom-host WIN32
     apps/host/src/main.cpp
 )
+loom_embed_rc(loom-host apps/resources/loom_host.rc)
 target_link_libraries(loom-host PRIVATE loom_core loom_sys user32 ole32)
 
 # 7. Unit tests (CTest)
