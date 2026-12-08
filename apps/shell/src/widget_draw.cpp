@@ -1,5 +1,6 @@
 // Drawing of each desktop widget type.
 #include "widgets.h"
+#include "seasonal.h"
 
 #include "loom/m3e/render/gpu.h"
 
@@ -911,6 +912,7 @@ void WidgetWindow::DrawProfile(Painter& p, D2D1_RECT_F r) {
             p.Text(initial, D2D1::RectF(cx - radius, cy - radius, cx + radius, cy + radius), c.on_primary_container, Font(radius * 0.9f, 700.0f),
                    DWRITE_TEXT_ALIGNMENT_CENTER);
         }
+        if (owner_.Christmas()) DrawSantaHat(p, cx - radius * 0.3f, cy - radius * 0.55f, radius * 1.15f, -18.0f);
     };
     if (compact) {
         const float cx = MidX(r);

@@ -34,6 +34,7 @@ public:
     void Dismiss();
     [[nodiscard]] bool IsOpen() const noexcept { return open_; }
     void SetColors(const m3e::ii::Colors& colors);
+    void SetChristmas(bool on) { christmas_ = on; }
 
     /// Typing or a click on the search pill: open the launcher with this text.
     std::function<void(const std::wstring&)> on_search;
@@ -108,6 +109,7 @@ private:
     Launcher& launcher_;
     m3e::ii::Colors colors_{};
     std::wstring user_name_;
+    bool christmas_ = false;
 
     std::vector<sys::CatalogApp> apps_;           // alphabetical
     std::map<std::wstring, std::wstring> names_;  // id -> name

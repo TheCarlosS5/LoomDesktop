@@ -71,7 +71,8 @@ int StyleCount(WidgetType t) {
 
 UINT PrimaryDpi() {
     UINT dpi = 96, dpi_y = 96;
-    GetDpiForMonitor(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), MDT_EFFECTIVE_DPI, &dpi, &dpi_y);
+    dpi = loom::m3e::LoomDpiForMonitor(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY));
+    (void)dpi_y;
     return dpi;
 }
 
@@ -684,6 +685,12 @@ void DesktopWidgets::SetResources(const sys::ResourceState& resources) {
     for (auto& w : widgets_) {
         if (w->config.type == WidgetType::Resources) w->Redraw();
     }
+}
+
+void DesktopWidgets::SetChristmas(bool on) {
+    if (on == christmas_) return;
+    christmas_ = on;
+    for (auto& w : widgets_) w->Redraw();
 }
 
 void DesktopWidgets::SetLyricsEnabled(bool enabled) {

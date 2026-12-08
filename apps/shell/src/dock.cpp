@@ -1,4 +1,6 @@
 #include "dock.h"
+#include "seasonal.h"
+#include "shell_layout.h"
 #include "start_icons.h"
 
 #include "loom/core/log.h"
@@ -37,6 +39,13 @@ constexpr float kPinButton = 35.0f;
 constexpr float kIconSize = 35.0f;
 constexpr float kDotW = 10.0f;
 constexpr float kDotH = 4.0f;
+// macOS-style zoom: the button under the pointer grows to kMagMax, its neighbours less,
+// within kMagRange (dock units).
+constexpr float kMagMax = 1.6f;
+constexpr float kMagRange = 140.0f;
+constexpr float kMagHead = (kMagMax - 1.0f) * kButton + 6.0f;  // room above the bar
+constexpr float kMagExtraW = 150.0f;                           // and beside it
+constexpr float kPi = 3.14159265f;
 
 // Preview popup (DockApps.qml)
 constexpr float kPreviewMaxW = 300.0f;
@@ -368,8 +377,9 @@ bool Dock::Init(const ii::Colors& colors, bool taskbar_hidden) {
     MONITORINFO mi{sizeof(mi)};
     GetMonitorInfoW(monitor, &mi);
     UINT dpi = 96, dpi_y = 96;
-    GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &dpi_y);
-    const float scale = static_cast<float>(dpi) / 96.0f;
+    dpi = loom::m3e::LoomDpiForMonitor(monitor);
+    (void)dpi_y;
+    const float scale = static_cast<float>(dpi) / 96.0f * size_;
     const int h = static_cast<int>(std::lround(kWindowHeight * scale));
     const int w = static_cast<int>(std::lround(300.0f * scale));
     if (!Create(L"LoomDesktop Dock", mi.rcWork.left, mi.rcWork.bottom - h, w, h, dpi)) return false;
@@ -388,8 +398,8 @@ bool Dock::Init(const ii::Colors& colors, bool taskbar_hidden) {
         }
     }
 
-    // Exactly the on-screen size: drawn 1:1, no second resampling.
-    const int icon_px = std::clamp(static_cast<int>(std::lround(kIconSize * scale)), 16, 256);
+    // Big enough for the largest dock size and the zoom; drawn down with high-quality filtering.
+    const int icon_px = std::clamp(static_cast<int>(std::lround(kIconSize * static_cast<float>(dpi) / 96.0f * 2.4f)), 32, 256);
     tracker_.Start(thread_, Hwnd(), pins_, icon_px);
     Reposition();
     UpdateReveal();
@@ -464,6 +474,53 @@ void Dock::SetStartOpen(bool open) {
     UpdateReveal();
 }
 
+void Dock::SetSize(int percent) {
+    const float size = static_cast<float>(std::clamp(percent, 60, 160)) / 100.0f;
+    if (std::fabs(size - size_) < 0.001f) return;
+    size_ = size;
+    if (!Hwnd()) return;  // Init creates the window at this size
+    window_width_px_ = 0;
+    Relayout();
+    Reposition();
+    RequestFrame();
+}
+
+void Dock::SetMagnify(bool on) {
+    magnify_ = on;
+    UpdateMagnify();
+    RequestFrame();
+}
+
+void Dock::SetChristmas(bool on) {
+    if (on == christmas_) return;
+    christmas_ = on;
+    RequestFrame();
+}
+
+void Dock::Grow(bool on) {
+    if (on == grown_) return;
+    grown_ = on;
+    const int old_width = window_width_px_;
+    window_width_px_ = 0;
+    Relayout();
+    // The window widened around its centre: keep the pointer where it is on screen.
+    if (pointer_x_ >= 0.0f && old_width > 0) pointer_x_ += static_cast<float>(window_width_px_ - old_width) * 0.5f / U();
+    Reposition();
+}
+
+void Dock::UpdateMagnify() {
+    const bool on = magnify_ && hovered_ && pointer_x_ >= 0.0f;
+    auto zoom = [&](float base_cx) {
+        if (!on) return 1.0f;
+        const float d = std::fabs(pointer_x_ - base_cx);
+        if (d >= kMagRange) return 1.0f;
+        const float c = std::cos(d / kMagRange * kPi * 0.5f);
+        return 1.0f + (kMagMax - 1.0f) * c * c;
+    };
+    for (auto& it : items_) it.mag.SetTarget(it.gone ? 1.0f : zoom(it.base_cx));
+    apps_mag_.SetTarget(zoom(apps_base_cx_));
+}
+
 bool Dock::WantShown() const {
     return pinned_ || hovered_ || preview_hovered_ || edge_hovered_ || desktop_focused_ || start_open_ || (preview_ && preview_->IsOpen());
 }
@@ -527,8 +584,8 @@ float Dock::ContentWidth(bool animated) const {
 
 void Dock::Relayout() {
     // Grow at once, shrink once animations settle: the window never clips the dock.
-    const float logical = std::max(ContentWidth(false), ContentWidth(true)) + 2 * kPad + 2 * kElev;
-    const int width = static_cast<int>(std::ceil(logical * DpiScale())) + 2;
+    const float logical = std::max(ContentWidth(false), ContentWidth(true)) + 2 * kPad + 2 * kElev + (grown_ ? kMagExtraW : 0.0f);
+    const int width = static_cast<int>(std::ceil(logical * U())) + 2;
     if (width == window_width_px_) return;
     window_width_px_ = width;
     Reposition();
@@ -538,24 +595,30 @@ void Dock::Reposition() {
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     MONITORINFO mi{sizeof(mi)};
     GetMonitorInfoW(monitor, &mi);
-    const float scale = DpiScale();
-    const int h = static_cast<int>(std::lround(kWindowHeight * scale));
+    const float scale = U();
+    const int h = static_cast<int>(std::lround((kWindowHeight + (grown_ ? kMagHead : 0.0f)) * scale));
     const int cx = (mi.rcMonitor.left + mi.rcMonitor.right) / 2;
+    const int content = static_cast<int>(std::lround((ContentWidth(false) + 2 * kPad) * scale));
 
     int bottom = mi.rcWork.bottom;
-    if (pinned_) {
+    g_dock_reserve = RECT{};
+    g_dock_bar = RECT{};
+    if (pinned_ && enabled_) {
         // ii's exclusive zone: the dock minus its shadow margin and bottom gap.
         const int thickness = static_cast<int>(std::lround((kWindowHeight - kElev) * scale));
         RECT area = mi.rcMonitor;
         const RECT granted = appbar_.ReserveBottom(area, thickness);
         bottom = granted.bottom;
+        // The side panels may use the band beside the dock.
+        g_dock_reserve = granted;
+        // The dock's visible pill (no shadow): a panel may come right up beside it.
+        g_dock_bar = RECT{cx - content / 2, granted.top, cx + content / 2, granted.bottom};
     }
     work_ = mi.rcWork;
     SetBounds(cx - window_width_px_ / 2, bottom - h, window_width_px_, h);
     if (edge_) {
-        const int strip = std::max(2, static_cast<int>(std::lround(2.0f * scale)));
+        const int strip = std::max(2, static_cast<int>(std::lround(2.0f * DpiScale())));
         // Bottom of the work area: the screen edge, or the line just above a bottom taskbar.
-        const int content = static_cast<int>(std::lround((ContentWidth(false) + 2 * kPad) * scale));
         edge_->SetBounds(cx - content / 2, mi.rcWork.bottom - strip, content, strip);
     }
 }
@@ -600,9 +663,9 @@ void Dock::OnTimer(UINT_PTR id) {
             if (!preview_->IsOpenFor(it.app.id)) {
                 RECT r{};
                 GetWindowRect(Hwnd(), &r);
-                const float scale = DpiScale();
+                const float scale = U();
                 const int anchor = r.left + static_cast<int>(std::lround((it.rect.left + it.rect.right) * 0.5f * scale));
-                const int bottom = r.top + static_cast<int>(std::lround(kElev * scale));
+                const int bottom = r.top + static_cast<int>(std::lround((std::min(it.rect.top, apps_rect_.top) - 2.0f) * scale));
                 preview_->Present(it.app, anchor, bottom, work_);
             }
         } else if (!preview_hovered_) {
@@ -706,22 +769,30 @@ void Dock::ClickApp(size_t index) {
 // ---------------------------------------------------------------------------- input
 
 Dock::Hit Dock::HitTest(float x, float y, size_t* index) const {
+    const float top = LogicalHeight() / size_ - kWindowHeight;  // room above the bar while zoomed
     const float offset = (1.0f - reveal_.value) * kWindowHeight;
-    if (y < kElev + offset || y > kWindowHeight - kGaps + offset) return Hit::None;
+    const float bar_top = top + kElev + offset, bar_bottom = top + kWindowHeight - kGaps + offset;
+    if (y > bar_bottom) return Hit::None;
     for (size_t i = 0; i < items_.size(); ++i) {
         const auto& it = items_[i];
-        if (!it.gone && x >= it.rect.left && x < it.rect.right) {
+        if (!it.gone && x >= it.rect.left && x < it.rect.right && y >= std::min(bar_top, it.rect.top)) {
             if (index) *index = i;
             return Hit::App;
         }
     }
-    if (Contains(pin_rect_, x, y)) return Hit::Pin;
     if (Contains(apps_rect_, x, y)) return Hit::Apps;
+    if (y < bar_top) return Hit::None;
+    if (Contains(pin_rect_, x, y)) return Hit::Pin;
     return Hit::None;
 }
 
 void Dock::OnPointerMove(float x, float y) {
+    x /= size_;
+    y /= size_;
+    if (!hovered_ && magnify_) Grow(true);
     hovered_ = true;
+    pointer_x_ = x;
+    UpdateMagnify();
     size_t index = 0;
     const Hit hit = HitTest(x, y, &index);
     const bool changed = hit != hover_hit_ || index != hover_index_;
@@ -739,6 +810,8 @@ void Dock::OnPointerMove(float x, float y) {
 
 void Dock::OnPointerLeave() {
     hovered_ = false;
+    pointer_x_ = -1.0f;
+    UpdateMagnify();
     hover_hit_ = Hit::None;
     pin_hover_.SetTarget(0.0f);
     apps_hover_.SetTarget(0.0f);
@@ -749,13 +822,13 @@ void Dock::OnPointerLeave() {
 }
 
 void Dock::OnPointerDown(PointerButton, float x, float y) {
-    pressed_hit_ = HitTest(x, y, &pressed_index_);
+    pressed_hit_ = HitTest(x / size_, y / size_, &pressed_index_);
     RequestFrame();
 }
 
 void Dock::OnPointerUp(PointerButton button, float x, float y) {
     size_t index = 0;
-    const Hit hit = HitTest(x, y, &index);
+    const Hit hit = HitTest(x / size_, y / size_, &index);
     const Hit pressed = pressed_hit_;
     pressed_hit_ = Hit::None;
     RequestFrame();
@@ -807,7 +880,7 @@ bool Dock::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
             if (msg == WM_DISPLAYCHANGE || wp == SPI_SETWORKAREA) Reposition();
             return false;
         case WM_DPICHANGED:
-            SetDpi(HIWORD(wp));
+            SetDpi(loom::m3e::LoomDpi(HIWORD(wp)));
             Reposition();
             result = 0;
             return true;
@@ -825,12 +898,16 @@ bool Dock::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
 bool Dock::OnTick(float dt) {
     bool active = false;
     for (SpringValue* s : {&reveal_, &pin_hover_, &pin_on_, &apps_hover_}) active |= s->Step(dt);
+    bool zooming = apps_mag_.Step(dt);
     bool items_moving = false;
     for (auto& it : items_) {
         items_moving |= it.presence.Step(dt);
         active |= it.hover.Step(dt);
+        zooming |= it.mag.Step(dt);
     }
-    active |= items_moving;
+    active |= items_moving || zooming;
+    // The zoom settled after the pointer left: give the extra room back.
+    if (grown_ && !hovered_ && !zooming) Grow(false);
     if (!items_moving) {
         const size_t before = items_.size();
         items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& i) { return i.gone && i.presence.value <= 0.001f; }),
@@ -846,7 +923,7 @@ bool Dock::OnTick(float dt) {
     return active;
 }
 
-ID2D1Bitmap1* Dock::IconBitmap(ID2D1DeviceContext5* ctx, const sys::AppEntry& app) {
+ID2D1Bitmap1* Dock::IconBitmap(ID2D1DeviceContext5* ctx, const sys::AppEntry& app, D2D1_RECT_F* src) {
     if (!app.icon || app.icon->width <= 0) return nullptr;
     Icon& icon = icons_[app.id];
     const uint64_t gen = GpuContext::Get().Generation();
@@ -857,43 +934,101 @@ ID2D1Bitmap1* Dock::IconBitmap(ID2D1DeviceContext5* ctx, const sys::AppEntry& ap
         icon.generation = gen;
         const auto props = D2D1::BitmapProperties1(
             D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-        const D2D1_SIZE_U size = D2D1::SizeU(static_cast<UINT32>(app.icon->width), static_cast<UINT32>(app.icon->height));
+        const int iw = app.icon->width, ih = app.icon->height;
+        const D2D1_SIZE_U size = D2D1::SizeU(static_cast<UINT32>(iw), static_cast<UINT32>(ih));
         const auto& pixels = monochrome_ ? app.icon->mono : app.icon->color;
         ctx->CreateBitmap(size, pixels.data(), size.width * 4, props, &icon.mono);
+        // Many icons (Store apps, plated logos) leave a wide transparent margin and look smaller
+        // than the rest: measure the opaque part and draw that part at full size.
+        int x0 = iw, y0 = ih, x1 = -1, y1 = -1;
+        const auto& color = app.icon->color;
+        for (int y = 0; y < ih; ++y) {
+            for (int x = 0; x < iw; ++x) {
+                if (color[(static_cast<size_t>(y) * iw + x) * 4 + 3] > 24) {
+                    x0 = std::min(x0, x);
+                    y0 = std::min(y0, y);
+                    x1 = std::max(x1, x);
+                    y1 = std::max(y1, y);
+                }
+            }
+        }
+        icon.src = D2D1::RectF(0, 0, static_cast<float>(iw), static_cast<float>(ih));
+        if (x1 >= x0 && y1 >= y0) {
+            const float side = static_cast<float>(std::max(x1 - x0 + 1, y1 - y0 + 1));
+            if (side < 0.88f * static_cast<float>(std::max(iw, ih))) {
+                // Keep a thin margin (6%) so the zoomed-in part doesn't touch the edges.
+                const float half = side / 0.94f * 0.5f;
+                const float mx = (x0 + x1 + 1) * 0.5f, my = (y0 + y1 + 1) * 0.5f;
+                icon.src = D2D1::RectF(mx - half, my - half, mx + half, my + half);
+            }
+        }
     }
+    if (src) *src = icon.src;
     return icon.mono.Get();
 }
 
-void Dock::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
+void Dock::OnRender(ID2D1DeviceContext5* ctx, float w_dip, float h_dip) {
     Painter p(ctx);
+    // Everything below is in dock units: DIPs times the dock's size setting.
+    D2D1_MATRIX_3X2_F base{};
+    ctx->GetTransform(&base);
+    ctx->SetTransform(D2D1::Matrix3x2F::Scale(size_, size_) * base);
+    const float w = w_dip / size_, h = h_dip / size_;
+    const float top = h - kWindowHeight;  // room above the bar while the zoom is on
     const float offset = std::round((1.0f - reveal_.value) * kWindowHeight);
 
     // Animated content width (presence springs) so apps grow and shrink in place.
     bool any_pinned = false;
     float unpinned_presence = 0.0f;
+    float extra = (apps_mag_.value - 1.0f) * kButton;  // zoomed buttons widen the dock
     for (const auto& it : items_) {
+        const float pv = std::clamp(it.presence.value, 0.0f, 1.0f);
         if (it.app.pinned) any_pinned = true;
-        else unpinned_presence = std::max(unpinned_presence, std::clamp(it.presence.value, 0.0f, 1.0f));
+        else unpinned_presence = std::max(unpinned_presence, pv);
+        extra += kButton * pv * (it.mag.value - 1.0f);
     }
     const float content = ContentWidth(true);
-    const float bg_w = content + 2 * kPad;
+    const float bg_w = content + extra + 2 * kPad;
     const float left = std::round((w - bg_w) * 0.5f);
-    const D2D1_RECT_F bg = D2D1::RectF(left, kElev + offset, left + bg_w, kWindowHeight - kGaps + offset);
+    const float base_left = std::round((w - content - 2 * kPad) * 0.5f);
+    const D2D1_RECT_F bg = D2D1::RectF(left, top + kElev + offset, left + bg_w, top + kWindowHeight - kGaps + offset);
     const float cy = (bg.top + bg.bottom) * 0.5f;
+    const float line = cy + kButton * 0.5f;  // buttons stand on this line and grow upwards
 
     p.Shadow(bg, iis::rounding::kLarge, ColorRgba{0, 0, 0, 0.40f});
     p.FillRoundRect(bg, iis::rounding::kLarge, colors_.layer0);
     p.StrokeRoundRect(bg, iis::rounding::kLarge, colors_.layer0_border, 1.0f);
+    if (christmas_) DrawFairyLights(p, bg.left + 18.0f, bg.right - 18.0f, bg.top - 1.0f, 26.0f);
 
     float x = bg.left + kPad;
+    float bx = base_left + kPad;  // the same walk without zoom: where the zoom is measured from
+
+    auto draw_icon = [&](ID2D1Bitmap1* bmp, D2D1_RECT_F src, D2D1_RECT_F dst) {
+        ctx->DrawBitmap(bmp, &dst, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, &src, nullptr);
+        if (monochrome_) {
+            // ii: ColorOverlay primary @ 10%
+            const auto previous = ctx->GetAntialiasMode();
+            ctx->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
+            Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> tint;
+            const ColorRgba t = colors_.primary.WithAlpha(0.10f);
+            ctx->CreateSolidColorBrush(D2D1::ColorF(t.r, t.g, t.b, t.a), &tint);
+            if (tint) ctx->FillOpacityMask(bmp, tint.Get(), &dst, &src);
+            ctx->SetAntialiasMode(previous);
+        }
+    };
 
     // Start ("apps") button: first, as Windows' Start, or last, as in ii.
     auto draw_start = [&] {
-        const D2D1_RECT_F r = D2D1::RectF(x, cy - kButton * 0.5f, x + kButton, cy + kButton * 0.5f);
+        const float m = apps_mag_.value, side = kButton * m;
+        const D2D1_RECT_F r = D2D1::RectF(x, line - side, x + side, line);
         apps_rect_ = r;
-        p.FillRoundRect(r, iis::rounding::kNormal, pressed_hit_ == Hit::Apps ? colors_.layer1_active : Over(colors_.layer1_hover, apps_hover_.value));
-        DrawStartIcon(p, start_icon_, (r.left + r.right) * 0.5f, cy, kButton * 0.5f, colors_.on_layer0);
+        apps_base_cx_ = bx + kButton * 0.5f;
+        p.FillRoundRect(r, iis::rounding::kNormal * m, pressed_hit_ == Hit::Apps ? colors_.layer1_active : Over(colors_.layer1_hover, apps_hover_.value));
+        // As big as the app icons around it.
+        DrawStartIcon(p, start_icon_, (r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, (kIconSize - 3.0f) * m, colors_.on_layer0);
+        if (christmas_) DrawSantaHat(p, (r.left + r.right) * 0.5f - 6.0f * m, r.top + 15.0f * m, 26.0f * m, -16.0f);
         x = r.right;
+        bx += kButton;
     };
     // Pin toggle
     auto draw_pin = [&] {
@@ -904,6 +1039,7 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
         const ColorRgba fg = ColorRgba::Lerp(colors_.on_layer0, colors_.on_primary, pin_on_.value);
         p.Icon(L"keep", (r.left + r.right) * 0.5f, cy, iis::font_size::kLarger, fg, pin_on_.value);
         x = r.right;
+        bx += kPinButton;
     };
 
     auto separator = [&](float sx, float alpha) {
@@ -911,8 +1047,10 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
     };
     start_left_ ? draw_start() : draw_pin();
     x += kRowSpacing;
+    bx += kRowSpacing;
     separator(x, 1.0f);
     x += 1.0f + kRowSpacing;
+    bx += 1.0f + kRowSpacing;
 
     // Apps
     bool separator_drawn = false;
@@ -922,27 +1060,34 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
         if (!it.app.pinned && any_pinned && !separator_drawn) {
             separator_drawn = true;
             x += kAppSpacing * unpinned_presence;
+            bx += kAppSpacing * unpinned_presence;
             separator(x, unpinned_presence);
             x += (1.0f + kAppSpacing) * unpinned_presence;
+            bx += (1.0f + kAppSpacing) * unpinned_presence;
         }
-        const float bw = kButton * pv;
-        it.rect = D2D1::RectF(x, cy - kButton * 0.5f, x + bw, cy + kButton * 0.5f);
+        const float m = it.mag.value;
+        const float side = kButton * m;
+        const float bw = side * pv;
+        it.base_cx = bx + kButton * pv * 0.5f;
+        it.rect = D2D1::RectF(x, line - side, x + bw, line);
         if (pv > 0.01f) {
             p.Ctx()->PushAxisAlignedClip(it.rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
             p.PushOpacity(pv);
-            const D2D1_RECT_F full = D2D1::RectF(x + (bw - kButton) * 0.5f, it.rect.top, x + (bw + kButton) * 0.5f, it.rect.bottom);
+            const D2D1_RECT_F full = D2D1::RectF(x + (bw - side) * 0.5f, it.rect.top, x + (bw + side) * 0.5f, it.rect.bottom);
             const bool pressed = pressed_hit_ == Hit::App && idx == pressed_index_;
-            p.FillRoundRect(full, iis::rounding::kNormal, pressed ? colors_.layer1_active : Over(colors_.layer1_hover, it.hover.value));
+            p.FillRoundRect(full, iis::rounding::kNormal * m, pressed ? colors_.layer1_active : Over(colors_.layer1_hover, it.hover.value));
 
+            // The dots stay on the line; the icon grows above them.
+            const float icon = kIconSize * m;
             const float icx = (full.left + full.right) * 0.5f;
-            const float icon_top = full.top + (kButton - (kIconSize + 2.0f + kDotH)) * 0.5f;
-            const D2D1_RECT_F icon_rect = D2D1::RectF(icx - kIconSize * 0.5f, icon_top, icx + kIconSize * 0.5f, icon_top + kIconSize);
-            if (ID2D1Bitmap1* bmp = IconBitmap(ctx, it.app)) {
-                p.DrawBitmap(bmp, icon_rect);
-                p.TintBitmap(bmp, icon_rect, colors_.primary.WithAlpha(0.10f));  // ii: ColorOverlay primary @ 10%
+            const float dots_y = full.bottom - (kButton - (kIconSize + 2.0f + kDotH)) * 0.5f - kDotH;
+            const D2D1_RECT_F icon_rect = D2D1::RectF(icx - icon * 0.5f, dots_y - 2.0f - icon, icx + icon * 0.5f, dots_y - 2.0f);
+            D2D1_RECT_F src{};
+            if (ID2D1Bitmap1* bmp = IconBitmap(ctx, it.app, &src)) {
+                draw_icon(bmp, src, icon_rect);
             } else {
                 p.FillRoundRect(icon_rect, iis::rounding::kSmall, colors_.secondary_container);
-                p.Icon(L"apps", icx, (icon_rect.top + icon_rect.bottom) * 0.5f, 22.0f, colors_.on_secondary_container);
+                p.Icon(L"apps", icx, (icon_rect.top + icon_rect.bottom) * 0.5f, 22.0f * m, colors_.on_secondary_container);
             }
 
             // Window count dots: up to three; dashes when <= 3 windows, dots beyond.
@@ -952,24 +1097,31 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
                 const float dw = n <= 3 ? kDotW : kDotH;
                 const float total = shown * dw + (shown - 1) * 3.0f;
                 float dx = icx - total * 0.5f;
-                const float dy = icon_rect.bottom + 2.0f;
                 const ColorRgba dc = IsActiveApp(it.app) ? colors_.primary : colors_.on_layer0.Transparentize(0.4f);
                 for (size_t d = 0; d < shown; ++d) {
-                    p.FillRoundRect(D2D1::RectF(dx, dy, dx + dw, dy + kDotH), iis::rounding::kFull, dc);
+                    p.FillRoundRect(D2D1::RectF(dx, dots_y, dx + dw, dots_y + kDotH), iis::rounding::kFull, dc);
                     dx += dw + 3.0f;
                 }
             }
             p.PopLayer();
             p.Ctx()->PopAxisAlignedClip();
         }
-        x += (kButton + kAppSpacing) * pv;
+        x += (side + kAppSpacing) * pv;
+        bx += (kButton + kAppSpacing) * pv;
     }
-    if (std::any_of(items_.begin(), items_.end(), [](const Item& i) { return i.presence.value > 0.0f; })) x -= kAppSpacing;
+    if (std::any_of(items_.begin(), items_.end(), [](const Item& i) { return i.presence.value > 0.0f; })) {
+        x -= kAppSpacing;
+        bx -= kAppSpacing;
+    }
     x += kRowSpacing;
+    bx += kRowSpacing;
 
     separator(x, 1.0f);
     x += 1.0f + kRowSpacing;
+    bx += 1.0f + kRowSpacing;
     start_left_ ? draw_pin() : draw_start();
+    ctx->SetTransform(base);
+    if (hovered_) UpdateMagnify();  // measured from this frame's layout
 }
 
 } // namespace loom::shell

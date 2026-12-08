@@ -46,6 +46,8 @@ public:
     std::function<void()> on_sticker_changed;
     /// "Customize widgets": opens the desktop widgets editor.
     std::function<void()> on_open_widgets;
+    /// Loom's size changed: restart the shell so every window takes the new scale.
+    std::function<void()> on_restart;
 
 protected:
     bool OnTick(float dt) override;

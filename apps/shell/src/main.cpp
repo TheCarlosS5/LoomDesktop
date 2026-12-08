@@ -5,6 +5,7 @@
 #include "sidebar_left.h"
 #include "sidebar_right.h"
 #include "color_picker.h"
+#include "snow.h"
 #include "hotkeys.h"
 #include "launcher.h"
 #include "start_menu.h"
@@ -81,6 +82,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
     // Explorer's taskbar hides while Loom runs (--keep-taskbar to keep it); every exit path
     // restores it: normal exit, crash handler, loom-host, or the next start.
     loom::shell::LoomSettings settings = loom::shell::LoadSettings();
+    // Loom's own size on top of Windows' scaling: every window takes its DPI from it.
+    loom::m3e::SetUiScale(static_cast<float>(settings.ui_scale) / 100.0f);
+    const bool open_settings = args.find(L"--open-settings") != std::wstring::npos;
+    bool restart = false;
     loom::sys::TaskbarHider taskbar;
     if (args.find(L"--keep-taskbar") == std::wstring::npos && settings.hide_taskbar) {
         taskbar.Hide();
@@ -189,7 +194,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             }
             loom::sys::WindowTracker tracker;
             loom::shell::Dock dock(tracker, services.thread);
+            dock.SetSize(settings.dock_size);  // before Init: the window is created at this size
             const bool dock_ok = dock.Init(bar.CurrentColors(), taskbar.IsHiding());
+            // The snow easter egg (Extras, or /nieve in the search).
+            loom::shell::Snowfall snow;
+            const bool snow_ok = snow.Init();
+            // Sizes and seasonal looks that several windows share.
+            auto apply_look = [&] {
+                const bool xmas = settings.Christmas();
+                if (dock_ok) {
+                    dock.SetSize(settings.dock_size);
+                    dock.SetMagnify(settings.dock_magnify);
+                    dock.SetChristmas(xmas);
+                }
+                if (left_ok) left.SetWidthPercent(settings.left_panel);
+                if (right_ok) right.SetWidthPercent(settings.right_panel);
+                if (start_ok) start.SetChristmas(xmas);
+                if (widgets_ok) widgets.SetChristmas(xmas);
+                if (snow_ok) snow.SetEnabled(settings.snow);
+            };
+            apply_look();
             // Loom's own settings panel (personalization): every change applies live and is saved.
             loom::shell::SettingsWindow settings_window(bar);
             const bool settings_ok = settings_window.Init(bar.CurrentColors(), settings);
@@ -223,7 +247,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                         widgets.SetClock24h(settings.clock_24h);
                         widgets.SetLyricsEnabled(settings.lyrics);
                     }
+                    apply_look();
                 };
+                settings_window.on_restart = [&restart] {
+                    restart = true;
+                    PostQuitMessage(0);
+                };
+                if (launcher_ok) {
+                    launcher.on_snow = [&] {
+                        settings.snow = !settings.snow;
+                        loom::shell::SaveSettings(settings);
+                        settings_window.Sync(settings);
+                        apply_look();
+                    };
+                }
+                if (open_settings) settings_window.Open();
             }
             bar.on_dark_changed = [&](bool dark) {
                 settings.dark = dark;
@@ -306,7 +344,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     loom::sys::StartBlocker::Trigger();
                 }
             };
-            bar.on_fullscreen = [&dock, &hotkeys, &edge, dock_ok, edge_ok](bool hidden) {
+            bar.on_fullscreen = [&dock, &hotkeys, &edge, &snow, dock_ok, edge_ok, snow_ok](bool hidden) {
+                if (snow_ok) snow.SetSuspended(hidden);
                 if (dock_ok) dock.SetFullscreenHidden(hidden);
                 if (edge_ok) edge.SetSuspended(hidden);
                 hotkeys.SetSuspended(hidden);
@@ -342,6 +381,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
     taskbar.Restore();
     loom::core::LogInfo(L"loom-shell exiting");
     if (single) CloseHandle(single);
+    if (restart) {
+        // A new shell with the new size; it reopens the settings where the user was.
+        wchar_t exe[MAX_PATH * 2]{};
+        GetModuleFileNameW(nullptr, exe, static_cast<DWORD>(std::size(exe)));
+        std::wstring command = L"\"" + std::wstring(exe) + L"\" --open-settings";
+        STARTUPINFOW si{sizeof(si)};
+        PROCESS_INFORMATION pi{};
+        if (CreateProcessW(exe, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+    }
     CoUninitialize();
     return code;
 }

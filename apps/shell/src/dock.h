@@ -111,6 +111,10 @@ public:
     void SetStartLeft(bool left);
     /// Loom's Start is open: show the dock under it (Win key), even when it auto-hides.
     void SetStartOpen(bool open);
+    /// Size in % (Loom settings), the macOS-style zoom under the pointer, the Christmas look.
+    void SetSize(int percent);
+    void SetMagnify(bool on);
+    void SetChristmas(bool on);
     /// The user toggled the pin button (saved with the settings).
     std::function<void(bool pinned)> on_pinned;
 
@@ -137,13 +141,16 @@ private:
         sys::AppEntry app;
         m3e::SpringValue presence{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
         m3e::SpringValue hover{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+        m3e::SpringValue mag{1.0f, m3e::ii::motion::kElementMoveFast, 0.001f};  // zoom under the pointer
         bool gone = false;
         D2D1_RECT_F rect{};
+        float base_cx = 0.0f;  // centre without zoom, which the zoom is measured from
     };
     struct Icon {
         std::shared_ptr<const sys::IconPixels> source;
         Microsoft::WRL::ComPtr<ID2D1Bitmap1> color, mono;
         uint64_t generation = 0;
+        D2D1_RECT_F src{};  // the opaque part, squared: padded icons are drawn as big as the rest
     };
     enum class Hit { None, Pin, App, Apps };
 
@@ -160,7 +167,11 @@ private:
     /// Row width in DIPs: at the springs' targets, or as currently animated.
     [[nodiscard]] float ContentWidth(bool animated) const;
     [[nodiscard]] bool IsActiveApp(const sys::AppEntry& app) const;
-    ID2D1Bitmap1* IconBitmap(ID2D1DeviceContext5* ctx, const sys::AppEntry& app);
+    ID2D1Bitmap1* IconBitmap(ID2D1DeviceContext5* ctx, const sys::AppEntry& app, D2D1_RECT_F* src);
+    /// px per dock unit: DPI scale times the dock's size setting.
+    [[nodiscard]] float U() const { return DpiScale() * size_; }
+    void UpdateMagnify();
+    void Grow(bool on);  // room above and beside the dock while the zoom is on
 
     sys::WindowTracker& tracker_;
     sys::ServiceThread& thread_;
@@ -201,6 +212,13 @@ private:
     [[nodiscard]] bool WantShown() const;
     m3e::SpringValue apps_hover_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
     D2D1_RECT_F pin_rect_{}, apps_rect_{};
+    float size_ = 1.0f;
+    bool magnify_ = true;
+    bool christmas_ = false;
+    bool grown_ = false;
+    float pointer_x_ = -1.0f;
+    float apps_base_cx_ = 0.0f;
+    m3e::SpringValue apps_mag_{1.0f, m3e::ii::motion::kElementMoveFast, 0.001f};
     int window_width_px_ = 0;
     RECT work_{};
 };

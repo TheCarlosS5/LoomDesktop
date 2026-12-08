@@ -36,7 +36,8 @@ bool Osd::Init(const iis::Colors& colors) {
     colors_ = colors;
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     UINT dpi = 96, dpi_y = 96;
-    GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &dpi_y);
+    dpi = loom::m3e::LoomDpiForMonitor(monitor);
+    (void)dpi_y;
     WindowOptions opts;
     opts.click_through = true;  // never in the way of the mouse
     return Create(L"LoomDesktop OSD", 0, 0, 1, 1, dpi, opts);

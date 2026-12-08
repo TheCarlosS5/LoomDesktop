@@ -26,6 +26,8 @@ public:
     void Open();
     void Dismiss();
     void SetColors(const m3e::ii::Colors& colors);
+    /// Panel width in % of ii's 460 DIP (Loom settings).
+    void SetWidthPercent(int percent);
     [[nodiscard]] bool IsOpen() const noexcept { return open_; }
 
 protected:
@@ -42,7 +44,7 @@ protected:
 
 private:
     enum class Tab { Ai = 0, Anime = 1 };
-    enum class HotId { None, Tab, Send, Suggestion, ModelChip, ClearChip, CopyMessage, Image, NextPage, ToBottom, Field };
+    enum class HotId { None, Tab, Send, Suggestion, ModelChip, ClearChip, CopyMessage, Image, NextPage, ToBottom, Field, NsfwChip, SiteChip, SetWallpaper };
     struct Hot {
         D2D1_RECT_F rect;
         HotId id;
@@ -93,6 +95,8 @@ private:
     // geometry
     void Reposition();
     [[nodiscard]] float PanelWidth() const;
+    float base_width_ = 460.0f;
+    [[nodiscard]] float ExtendedWidth() const { return base_width_ + 290.0f; }
     Page& Current() { return tab_ == Tab::Ai ? ai_page_ : anime_page_; }
 
     // input
@@ -161,6 +165,10 @@ private:
     std::vector<std::unique_ptr<BooruResponse>> booru_;
     std::wstring provider_ = L"yandere";
     uint64_t booru_epoch_ = 0;
+    bool nsfw_ = false;  // adult posts too (/nsfw); saved in booru-nsfw.txt
+    void SetNsfw(bool on);
+    /// How to get and save the current site's key.
+    std::wstring KeyHelp(const BooruProvider& p) const;
 };
 
 } // namespace loom::shell

@@ -53,7 +53,8 @@ bool ColorPicker::Init(const iis::Colors& colors) {
     opts.topmost = true;
     opts.no_activate = false;  // takes Esc
     UINT dpi = 96, dpi_y = 96;
-    GetDpiForMonitor(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), MDT_EFFECTIVE_DPI, &dpi, &dpi_y);
+    dpi = loom::m3e::LoomDpiForMonitor(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY));
+    (void)dpi_y;
     if (!Create(L"LoomDesktop Color Picker", 0, 0, 1, 1, dpi, opts)) return false;
     // Not in screen captures: the magnifier never samples itself.
     SetWindowDisplayAffinity(Hwnd(), WDA_EXCLUDEFROMCAPTURE);

@@ -96,6 +96,7 @@ constexpr ActionDef kActions[] = {
     {L"settings", L"ajustes", L"settings", L"Open Windows Settings", L"Abrir Configuración de Windows"},
     {L"todo", L"tareas", L"done_outline", L"Open calendar and to-do", L"Abrir calendario y tareas"},
     {L"lock", L"bloquear", L"lock", L"Lock the PC", L"Bloquear el equipo"},
+    {L"snow", L"nieve", L"ac_unit", L"Let it snow (again to stop)", L"Que nieve (otra vez para parar)"},
 };
 
 } // namespace
@@ -113,7 +114,8 @@ bool Launcher::Init(const iis::Colors& colors) {
 
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     UINT dpi = 96, dpi_y = 96;
-    GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &dpi_y);
+    dpi = loom::m3e::LoomDpiForMonitor(monitor);
+    (void)dpi_y;
     WindowOptions opts;
     opts.no_activate = false;
     if (!Create(L"LoomDesktop Launcher", 0, 0, 1, 1, dpi, opts)) return false;
@@ -415,6 +417,7 @@ void Launcher::Activate(size_t index) {
             else if (r.target == L"personalize" && on_settings) on_settings();
             else if (r.target == L"todo" && on_right_sidebar) on_right_sidebar();
             else if (r.target == L"lock") LockWorkStation();
+            else if (r.target == L"snow" && on_snow) on_snow();
             break;
     }
 }

@@ -3,6 +3,8 @@
 #include "loom/core/json.h"
 #include "loom/sys/secrets.h"
 
+#include <windows.h>
+
 #include <algorithm>
 #include <string>
 
@@ -19,9 +21,22 @@ void ReadBool(const Json& j, const char* key, bool& out) {
     if (!v.IsNull()) out = v.boolean();
 }
 
+void ReadInt(const Json& j, const char* key, int& out, int lo, int hi) {
+    const Json& v = j[key];
+    if (!v.IsNull()) out = std::clamp(static_cast<int>(v.num()), lo, hi);
+}
+
 std::string Bool(bool v) { return v ? "true" : "false"; }
 
 } // namespace
+
+bool LoomSettings::Christmas() const {
+    if (season == "christmas") return true;
+    if (season != "auto") return false;
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    return now.wMonth == 12 || (now.wMonth == 1 && now.wDay <= 6);
+}
 
 LoomSettings LoadSettings() {
     LoomSettings s;
@@ -35,6 +50,13 @@ LoomSettings LoadSettings() {
         if (v >= 0 && v <= static_cast<int>(m3e::SchemeVariant::Rainbow)) s.variant = static_cast<m3e::SchemeVariant>(v);
     }
     if (!j["contrast"].IsNull()) s.contrast = std::clamp(static_cast<int>(j["contrast"].num()), 0, 2);
+    ReadInt(j, "uiScale", s.ui_scale, 70, 175);
+    ReadInt(j, "leftPanel", s.left_panel, 70, 150);
+    ReadInt(j, "rightPanel", s.right_panel, 70, 150);
+    ReadInt(j, "dockSize", s.dock_size, 60, 160);
+    ReadBool(j, "dockMagnify", s.dock_magnify);
+    if (!j["season"].IsNull()) s.season = j["season"].str("auto");
+    ReadBool(j, "snow", s.snow);
     ReadBool(j, "clock24h", s.clock_24h);
     ReadBool(j, "screenCorners", s.screen_corners);
     ReadBool(j, "utilityButtons", s.utility_buttons);
@@ -65,6 +87,13 @@ void SaveSettings(const LoomSettings& s) {
     out += "  \"accent\": " + std::to_string(s.accent & 0xFFFFFFu) + ",\n";
     out += "  \"variant\": " + std::to_string(static_cast<int>(s.variant)) + ",\n";
     out += "  \"contrast\": " + std::to_string(s.contrast) + ",\n";
+    out += "  \"uiScale\": " + std::to_string(s.ui_scale) + ",\n";
+    out += "  \"leftPanel\": " + std::to_string(s.left_panel) + ",\n";
+    out += "  \"rightPanel\": " + std::to_string(s.right_panel) + ",\n";
+    out += "  \"dockSize\": " + std::to_string(s.dock_size) + ",\n";
+    out += "  \"dockMagnify\": " + Bool(s.dock_magnify) + ",\n";
+    out += "  \"season\": " + core::JsonQuote(std::string_view(s.season)) + ",\n";
+    out += "  \"snow\": " + Bool(s.snow) + ",\n";
     out += "  \"clock24h\": " + Bool(s.clock_24h) + ",\n";
     out += "  \"screenCorners\": " + Bool(s.screen_corners) + ",\n";
     out += "  \"utilityButtons\": " + Bool(s.utility_buttons) + ",\n";

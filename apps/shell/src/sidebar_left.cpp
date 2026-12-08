@@ -1,4 +1,5 @@
 #include "sidebar_left.h"
+#include "shell_layout.h"
 
 #include "loom/core/json.h"
 #include "loom/core/log.h"
@@ -23,8 +24,6 @@ using loom::core::JsonQuote;
 namespace {
 
 // ii: Appearance.sizes / SidebarLeft.qml / SidebarLeftContent.qml / AiChat.qml
-constexpr float kWidth = 460.0f;
-constexpr float kWidthExtended = 750.0f;
 constexpr float kGaps = 5.0f;                       // hyprlandGapsOut
 constexpr float kElev = iis::sizes::kElevationMargin;
 constexpr float kPanelRadius = iis::rounding::kScreen - kGaps + 1.0f;
@@ -92,10 +91,12 @@ bool SidebarLeft::Init(const iis::Colors& colors) {
                      [&](const BooruProvider& p) { return provider_ == p.id; })) {
         provider_ = L"yandere";
     }
+    nsfw_ = sys::ReadTextFile(sys::LoomDataPath(L"booru-nsfw.txt")) == L"1";
 
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     UINT dpi = 96, dpi_y = 96;
-    GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &dpi_y);
+    dpi = loom::m3e::LoomDpiForMonitor(monitor);
+    (void)dpi_y;
     WindowOptions opts;
     opts.no_activate = false;  // the chat needs the keyboard
     if (!Create(L"LoomDesktop Left Sidebar", 0, 0, 1, 1, dpi, opts)) return false;
@@ -108,17 +109,28 @@ void SidebarLeft::SetColors(const iis::Colors& colors) {
 }
 
 float SidebarLeft::PanelWidth() const {
-    return (extended_ ? kWidthExtended : kWidth) - kGaps - kElev;
+    return (extended_ ? ExtendedWidth() : base_width_) - kGaps - kElev;
+}
+
+void SidebarLeft::SetWidthPercent(int percent) {
+    base_width_ = 460.0f * static_cast<float>(std::clamp(percent, 70, 150)) / 100.0f;
+    if (open_) {
+        Reposition();
+        RequestFrame();
+    }
 }
 
 void SidebarLeft::Reposition() {
-    HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
-    MONITORINFO mi{sizeof(mi)};
-    GetMonitorInfoW(monitor, &mi);
     const float scale = DpiScale();
     // Always as wide as the extended sidebar: widening animates inside the window.
-    const int w = static_cast<int>(std::ceil((kWidthExtended + kElev) * scale));
-    SetBounds(mi.rcWork.left, mi.rcWork.top, w, mi.rcWork.bottom - mi.rcWork.top);
+    const int w = static_cast<int>(std::ceil((ExtendedWidth() + kElev) * scale));
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
+    // Down to the screen's bottom beside a pinned dock, when the dock is not under the panel.
+    // Only the card counts (its shadow may run under the dock's).
+    const int panel = static_cast<int>(std::ceil((PanelWidth() + kGaps) * scale));
+    const RECT area = SidePanelArea(mi.rcWork.left, mi.rcWork.left + panel);
+    SetBounds(area.left, area.top, w, area.bottom - area.top);
 }
 
 void SidebarLeft::Toggle() {
@@ -385,6 +397,29 @@ void SidebarLeft::TrimBooru() {
     while (booru_.size() > kMaxBooruResponses) booru_.erase(booru_.begin());
 }
 
+std::wstring SidebarLeft::KeyHelp(const BooruProvider& p) const {
+    std::wstring s = p.key_pair ? T(L"Get your API key and user id at ", L"Consigue tu API key y tu id de usuario en ")
+                                : T(L"Get a free API key at ", L"Consigue una API key gratis en ");
+    s += p.key_url ? p.key_url : L"";
+    s += p.key_pair ? T(L"\nThen type: /key <api_key> <user_id>", L"\nLuego escribe: /key <api_key> <id_de_usuario>")
+                    : T(L"\nThen type: /key <your key>", L"\nLuego escribe: /key <tu key>");
+    s += T(L"\nIt is saved encrypted on this computer only.", L"\nSe guarda cifrada, solo en este equipo.");
+    return s;
+}
+
+void SidebarLeft::SetNsfw(bool on) {
+    nsfw_ = on;
+    sys::WriteTextFile(sys::LoomDataPath(L"booru-nsfw.txt"), on ? L"1" : L"0");
+    const BooruProvider* p = FindBooruProvider(provider_);
+    std::wstring note = on ? T(L"NSFW on: adult posts are shown too (18+).", L"NSFW activado: también se muestran imágenes para adultos (+18).")
+                           : T(L"NSFW off: safe images only.", L"NSFW desactivado: solo imágenes aptas.");
+    if (on && p && !p->has_nsfw) note += std::wstring(L" ") + p->name + T(L" has none; switch with /mode.", L" no tiene; cambia de sitio con /mode.");
+    if (on && provider_ == L"wallhaven" && BooruKey(provider_).empty()) {
+        note += T(L" Wallhaven only shows its NSFW ones with your API key (/key).", L" Wallhaven solo muestra los suyos con tu API key (/key).");
+    }
+    BooruNote(std::move(note));
+}
+
 void SidebarLeft::BooruCommand(const std::wstring& text) {
     const auto [cmd, arg] = SplitCommand(text);
     if (cmd == L"mode") {
@@ -392,13 +427,37 @@ void SidebarLeft::BooruCommand(const std::wstring& text) {
             if (arg == p.id) {
                 provider_ = p.id;
                 sys::WriteTextFile(sys::LoomDataPath(L"booru-provider.txt"), provider_);
-                BooruNote(std::wstring(T(L"Provider set to ", L"Sitio cambiado a ")) + p.name);
+                std::wstring note = std::wstring(T(L"Provider set to ", L"Sitio cambiado a ")) + p.name;
+                if (p.key == BooruProvider::Key::Required && BooruKey(p.id).empty()) {
+                    note += T(L". It needs an API key.\n", L". Necesita una API key.\n") + KeyHelp(p);
+                }
+                BooruNote(std::move(note));
                 return;
             }
         }
-        std::wstring list = T(L"Providers:", L"Sitios:");
-        for (const auto& p : BooruProviders()) list += L"\n" + std::wstring(p.id) + L" — " + p.description;
+        std::wstring list = T(L"Sites:", L"Sitios:");
+        for (const auto& p : BooruProviders()) list += L"\n" + std::wstring(p.id) + L" — " + T(p.description, p.description_es);
         BooruNote(std::move(list));
+    } else if (cmd == L"nsfw") {
+        SetNsfw(arg == L"on" ? true : arg == L"off" ? false : !nsfw_);
+    } else if (cmd == L"key") {
+        const BooruProvider* p = FindBooruProvider(provider_);
+        if (!p || p->key == BooruProvider::Key::None) {
+            BooruNote(std::wstring(p ? p->name : L"") + T(L" needs no API key.", L" no necesita API key."));
+        } else if (arg.empty()) {
+            BooruNote((BooruKey(provider_).empty() ? std::wstring(T(L"No key saved. ", L"No hay key guardada. "))
+                                                   : std::wstring(T(L"A key is saved (/key clear deletes it). ", L"Hay una key guardada (/key clear la borra). "))) +
+                      KeyHelp(*p));
+        } else if (arg == L"clear") {
+            DeleteBooruKey(provider_);
+            BooruNote(T(L"Key deleted.", L"Key borrada."));
+        } else if (p->key_pair && arg.find(L' ') == std::wstring::npos) {
+            BooruNote(KeyHelp(*p));
+        } else if (SaveBooruKey(provider_, arg)) {
+            BooruNote(std::wstring(T(L"Key saved for ", L"Key guardada para ")) + p->name + T(L". Type tags to search.", L". Escribe etiquetas para buscar."));
+        } else {
+            BooruNote(T(L"Couldn't save the key.", L"No se pudo guardar la key."));
+        }
     } else if (cmd == L"clear") {
         ++booru_epoch_;
         booru_.clear();
@@ -424,18 +483,23 @@ void SidebarLeft::BooruSearch(const std::wstring& tags, int page) {
     ScrollToBottom(anime_page_);
 
     const uint64_t epoch = booru_epoch_;
-    const float px_width = (kWidthExtended - kGaps - kElev) * DpiScale();
-    BooruClient::Search(Hwnd(), provider_, tags, page, [this, target, epoch, px_width](BooruPage result) {
+    const float px_width = (ExtendedWidth() - kGaps - kElev) * DpiScale();
+    BooruClient::Search(Hwnd(), provider_, tags, page, nsfw_, [this, target, epoch, px_width](BooruPage result) {
         if (epoch != booru_epoch_ ||
             std::none_of(booru_.begin(), booru_.end(), [&](const auto& b) { return b.get() == target; })) {
             return;
         }
         target->loading = false;
-        if (!result.error.empty()) {
+        if (result.need_key) {
+            const BooruProvider* p = FindBooruProvider(target->provider);
+            target->message = std::wstring(T(L"This site needs an API key. ", L"Este sitio necesita una API key. ")) + (p ? KeyHelp(*p) : L"");
+        } else if (!result.error.empty()) {
             target->message = std::wstring(T(L"That didn't work: ", L"No funcionó: ")) + result.error;
         } else if (result.images.empty()) {
-            target->message = T(L"No safe images found. Check the tags, or type a page number.",
-                                L"No hay imágenes aptas. Revisa las etiquetas o escribe un número de página.");
+            target->message = nsfw_ ? T(L"No images found. Check the tags, or type a page number.",
+                                        L"No hay imágenes. Revisa las etiquetas o escribe un número de página.")
+                                    : T(L"No safe images found. Check the tags, or type a page number.",
+                                        L"No hay imágenes aptas. Revisa las etiquetas o escribe un número de página.");
         }
         for (auto& img : result.images) target->images.push_back(BooruItem{std::move(img)});
         for (size_t i = 0; i < target->images.size(); ++i) {
@@ -475,7 +539,9 @@ void SidebarLeft::UpdateSuggestions() {
             {L"clear", L"Clear chat history", L"Borrar el historial"},
         };
         static const Cmd anime_cmds[] = {
-            {L"mode", L"Choose the image board", L"Elegir el sitio de imágenes"},
+            {L"mode", L"Choose the site (boards and wallpapers)", L"Elegir el sitio (boorus y fondos)"},
+            {L"nsfw", L"Show adult (18+) images too: on / off", L"Mostrar también imágenes para adultos (+18): on / off"},
+            {L"key", L"API key for the current site", L"API key del sitio actual"},
             {L"next", L"Next page", L"Página siguiente"},
             {L"clear", L"Clear results", L"Borrar resultados"},
         };
@@ -497,7 +563,7 @@ void SidebarLeft::UpdateSuggestions() {
         } else if (tab_ == Tab::Anime && cmd == L"/mode") {
             for (const auto& p : BooruProviders()) {
                 if (std::wstring_view(p.id).rfind(arg, 0) == 0) {
-                    page.suggestions.push_back({L"/mode " + std::wstring(p.id), p.name, p.description});
+                    page.suggestions.push_back({L"/mode " + std::wstring(p.id), p.name, T(p.description, p.description_es)});
                 }
             }
         }
@@ -674,6 +740,25 @@ void SidebarLeft::OnPointerUp(PointerButton button, float x, float y) {
         case HotId::ModelChip:
             ai_page_.field.SetText(L"/model ");
             UpdateSuggestions();
+            break;
+        case HotId::NsfwChip:
+            SetNsfw(!nsfw_);
+            break;
+        case HotId::SiteChip:
+            anime_page_.field.SetText(L"/mode ");
+            UpdateSuggestions();
+            break;
+        case HotId::SetWallpaper:
+            if (static_cast<size_t>(hot->a) < booru_.size() &&
+                static_cast<size_t>(hot->b) < booru_[static_cast<size_t>(hot->a)]->images.size()) {
+                const std::wstring url = booru_[static_cast<size_t>(hot->a)]->images[static_cast<size_t>(hot->b)].data.file_url;
+                BooruNote(T(L"Downloading the wallpaper…", L"Descargando el fondo…"));
+                BooruClient::SetAsWallpaper(Hwnd(), url, [this](std::wstring path) {
+                    BooruNote(path.empty() ? T(L"Couldn't set that image as the wallpaper.", L"No se pudo poner esa imagen de fondo.")
+                                           : T(L"Wallpaper set. Loom's colors follow it.", L"Fondo puesto. Los colores de Loom lo siguen."));
+                    RequestFrame();
+                });
+            }
             break;
         case HotId::ClearChip:
             if (tab_ == Tab::Ai) AiCommand(L"/clear");
@@ -864,7 +949,8 @@ float SidebarLeft::DrawInput(Painter& p, D2D1_RECT_F area, Page& page, std::wstr
         for (const auto& pr : BooruProviders()) {
             if (provider_ == pr.id) board = pr.name;
         }
-        chip(L"language", board, HotId::None);
+        chip(FindBooruProvider(provider_) && FindBooruProvider(provider_)->wallpapers ? L"wallpaper" : L"language", board, HotId::SiteChip);
+        chip(nsfw_ ? L"explicit" : L"shield", nsfw_ ? L"NSFW" : T(L"Safe", L"Apto"), HotId::NsfwChip);
     }
     chip(L"delete_sweep", L"", HotId::ClearChip);
 
@@ -1141,12 +1227,19 @@ void SidebarLeft::DrawAnimePage(Painter& p, D2D1_RECT_F page_rect) {
                             p.Icon(item.failed ? L"broken_image" : L"image", (item.rect.left + item.rect.right) * 0.5f,
                                    Center(item.rect), 28.0f, colors_.subtext);
                         }
-                        if (IsHover(HotId::Image, static_cast<int>(ri), static_cast<int>(k))) {
-                            p.FillRect(item.rect, ColorRgba{0, 0, 0, 0.18f});
-                        }
+                        const bool over_set = IsHover(HotId::SetWallpaper, static_cast<int>(ri), static_cast<int>(k));
+                        const bool over = over_set || IsHover(HotId::Image, static_cast<int>(ri), static_cast<int>(k));
+                        if (over) p.FillRect(item.rect, ColorRgba{0, 0, 0, 0.18f});
                         p.PopLayer();
+                        AddHot(item.rect, HotId::Image, static_cast<int>(ri), static_cast<int>(k));
+                        if (over && item.rect.right - item.rect.left > 60.0f) {
+                            // "Set as wallpaper" in the corner.
+                            const D2D1_RECT_F sb = D2D1::RectF(item.rect.right - 38.0f, item.rect.top + 6.0f, item.rect.right - 6.0f, item.rect.top + 38.0f);
+                            p.FillRoundRect(sb, iis::rounding::kFull, over_set ? colors_.primary : colors_.layer0.WithAlpha(0.85f));
+                            p.Icon(L"wallpaper", (sb.left + sb.right) * 0.5f, Center(sb), 18.0f, over_set ? colors_.on_primary : colors_.on_layer0);
+                            AddHot(sb, HotId::SetWallpaper, static_cast<int>(ri), static_cast<int>(k));
+                        }
                     }
-                    AddHot(item.rect, HotId::Image, static_cast<int>(ri), static_cast<int>(k));
                     ix += iw + kImageSpacing;
                 }
                 cy += row.height;
@@ -1168,14 +1261,15 @@ void SidebarLeft::DrawAnimePage(Painter& p, D2D1_RECT_F page_rect) {
 
     if (booru_.empty()) {
         DrawPlaceholder(p, list, L"bookmark_heart", T(L"Anime boorus", L"Boorus de anime"),
-                        T(L"Type tags to search yande.re, Konachan or Danbooru (safe images only)\n/mode to switch site",
-                          L"Escribe etiquetas para buscar en yande.re, Konachan o Danbooru (solo imágenes aptas)\n/mode para cambiar de sitio"));
+                        T(L"Type tags to search anime boards or wallpaper sites (Wallhaven, Unsplash, Pexels)\n/mode to switch site · /nsfw for adult images",
+                          L"Escribe etiquetas para buscar en boorus de anime o sitios de fondos (Wallhaven, Unsplash, Pexels)\n/mode para cambiar de sitio · /nsfw para imágenes de adultos"));
     }
     std::wstring board;
     for (const auto& pr : BooruProviders()) {
         if (provider_ == pr.id) board = pr.name;
     }
-    DrawStatusPill(p, (list.left + list.right) * 0.5f, list.top + 4.0f, {{L"language", board}, {L"shield", T(L"Safe", L"Apto")}});
+    DrawStatusPill(p, (list.left + list.right) * 0.5f, list.top + 4.0f,
+                   {{L"language", board}, {nsfw_ ? L"explicit" : L"shield", nsfw_ ? std::wstring(L"NSFW") : T(L"Safe", L"Apto")}});
 
     if (max_scroll - anime_page_.scroll.value > 40.0f) {
         const D2D1_RECT_F b = D2D1::RectF(list.right - 46.0f, list.bottom - 46.0f, list.right - 6.0f, list.bottom - 6.0f);

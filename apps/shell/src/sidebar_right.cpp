@@ -1,4 +1,5 @@
 #include "sidebar_right.h"
+#include "shell_layout.h"
 
 #include "loom/core/json.h"
 #include "loom/core/log.h"
@@ -23,7 +24,6 @@ using loom::core::JsonQuote;
 namespace {
 
 // ii: SidebarRightContent.qml, QuickSliders.qml, AndroidQuickPanel.qml, BottomWidgetGroup.qml
-constexpr float kWidth = 460.0f;
 constexpr float kGaps = 5.0f;
 constexpr float kElev = iis::sizes::kElevationMargin;
 constexpr float kPanelRadius = iis::rounding::kScreen - kGaps + 1.0f;
@@ -111,7 +111,8 @@ bool SidebarRight::Init(const iis::Colors& colors) {
 
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     UINT dpi = 96, dpi_y = 96;
-    GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &dpi_y);
+    dpi = loom::m3e::LoomDpiForMonitor(monitor);
+    (void)dpi_y;
     WindowOptions opts;
     opts.no_activate = false;  // the to-do field takes text
     if (!Create(L"LoomDesktop Right Sidebar", 0, 0, 1, 1, dpi, opts)) return false;
@@ -138,11 +139,22 @@ void SidebarRight::SetNetwork(const sys::NetworkState& network) {
 }
 
 void SidebarRight::Reposition() {
-    HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     MONITORINFO mi{sizeof(mi)};
-    GetMonitorInfoW(monitor, &mi);
-    const int w = static_cast<int>(std::ceil((kWidth + kElev) * DpiScale()));
-    SetBounds(mi.rcWork.right - w, mi.rcWork.top, w, mi.rcWork.bottom - mi.rcWork.top);
+    GetMonitorInfoW(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
+    const int w = static_cast<int>(std::ceil((width_ + kElev) * DpiScale()));
+    // Down to the screen's bottom beside a pinned dock, when the dock is not under the panel.
+    // Only the card counts (its shadow may run under the dock's).
+    const int card = static_cast<int>(std::ceil(width_ * DpiScale()));
+    const RECT area = SidePanelArea(mi.rcWork.right - card, mi.rcWork.right);
+    SetBounds(area.right - w, area.top, w, area.bottom - area.top);
+}
+
+void SidebarRight::SetWidthPercent(int percent) {
+    width_ = 460.0f * static_cast<float>(std::clamp(percent, 70, 150)) / 100.0f;
+    if (open_) {
+        Reposition();
+        RequestFrame();
+    }
 }
 
 void SidebarRight::Toggle() {
@@ -667,7 +679,7 @@ void SidebarRight::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     detail_body_ = {};
 
     const float v = std::clamp(reveal_.value, 0.0f, 1.0f);
-    const float panel_w = kWidth - kGaps * 2;
+    const float panel_w = width_ - kGaps * 2;
     const float dx = (panel_w + kGaps + kElev) * (1.0f - v);
     const D2D1_RECT_F panel = D2D1::RectF(w - kGaps - panel_w + dx, kGaps, w - kGaps + dx, h - kGaps);
 

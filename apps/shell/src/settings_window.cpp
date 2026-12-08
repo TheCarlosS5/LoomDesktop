@@ -14,6 +14,7 @@
 #include <shobjidl.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cmath>
 #include <filesystem>
 
@@ -38,8 +39,25 @@ constexpr float kSwatch = 40.0f;
 
 // Control keys
 constexpr int kChoiceMode = 1, kChoiceSource = 2, kChoiceVariant = 3, kChoiceContrast = 4, kChoiceTone = 5;
-constexpr int kSwClock = 10, kSwCorners = 11, kSwUtil = 12, kSwTray = 13, kSwTrayMono = 14, kSwEdge = 15, kSwLyrics = 16;
-constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22, kSwDockStartLeft = 23;
+constexpr int kChoiceUiScale = 6, kChoiceLeftW = 7, kChoiceRightW = 8, kChoiceDockSize = 9, kChoiceSeason = 70;
+constexpr int kSwClock = 10, kSwCorners = 11, kSwUtil = 12, kSwTray = 13, kSwTrayMono = 14, kSwEdge = 15, kSwLyrics = 16, kSwSnow = 17;
+constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22, kSwDockStartLeft = 23, kSwDockMagnify = 24;
+
+// Percent steps offered for sizes.
+constexpr int kUiScales[] = {80, 90, 100, 110, 125, 150};
+constexpr int kPanelWidths[] = {80, 90, 100, 115, 130};
+constexpr int kDockSizes[] = {70, 85, 100, 115, 130, 150};
+constexpr const char* kSeasons[] = {"auto", "christmas", "none"};
+
+template <size_t N>
+int IndexOf(const int (&steps)[N], int value) {
+    int best = 0;
+    for (size_t i = 0; i < N; ++i) {
+        if (std::abs(steps[i] - value) < std::abs(steps[best] - value)) best = static_cast<int>(i);
+    }
+    return best;
+}
+
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32;
 constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60;
 
@@ -93,7 +111,8 @@ bool SettingsWindow::Init(const iis::Colors& colors, const LoomSettings& setting
     wallpaper_seed_ = bar_.WallpaperSeed();
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     UINT dpi = 96, dpi_y = 96;
-    GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &dpi_y);
+    dpi = loom::m3e::LoomDpiForMonitor(monitor);
+    (void)dpi_y;
     WindowOptions opts;
     opts.no_activate = false;
     opts.topmost = false;  // a window like any other: the user may switch to the wallpaper picker
@@ -261,6 +280,8 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kSwTaskbar: s.hide_taskbar = !s.hide_taskbar; break;
                     case kSwHotkey: s.launcher_hotkey = !s.launcher_hotkey; break;
                     case kSwStart: s.replace_start = !s.replace_start; break;
+                    case kSwDockMagnify: s.dock_magnify = !s.dock_magnify; break;
+                    case kSwSnow: s.snow = !s.snow; break;
                     default: break;
                 }
             });
@@ -272,12 +293,24 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                 ChooseTone(index);
                 break;
             }
+            if (key == kChoiceUiScale) {
+                // Every window takes its scale when created: Loom restarts to apply it.
+                const int value = kUiScales[std::clamp(index, 0, static_cast<int>(std::size(kUiScales)) - 1)];
+                if (value == settings_.ui_scale) break;
+                Change([value](LoomSettings& s) { s.ui_scale = value; });
+                if (on_restart) on_restart();
+                break;
+            }
             Change([key, index](LoomSettings& s) {
                 switch (key) {
                     case kChoiceMode: s.dark = index == 0; break;
                     case kChoiceSource: s.wallpaper_color = index == 0; break;
                     case kChoiceVariant: s.variant = static_cast<SchemeVariant>(index); break;
                     case kChoiceContrast: s.contrast = index; break;
+                    case kChoiceLeftW: s.left_panel = kPanelWidths[std::clamp(index, 0, 4)]; break;
+                    case kChoiceRightW: s.right_panel = kPanelWidths[std::clamp(index, 0, 4)]; break;
+                    case kChoiceDockSize: s.dock_size = kDockSizes[std::clamp(index, 0, 5)]; break;
+                    case kChoiceSeason: s.season = kSeasons[std::clamp(index, 0, 2)]; break;
                     default: break;
                 }
             });
@@ -580,6 +613,17 @@ void SettingsWindow::DrawStyle(Painter& p, float& y) {
     y = Choices(p, y, kChoiceContrast, {{nullptr, T(L"Standard", L"Estándar")}, {nullptr, T(L"Medium", L"Medio")}, {nullptr, T(L"High", L"Alto")}},
                 settings_.contrast);
 
+    y = Section(p, y + 10.0f, L"aspect_ratio", T(L"Loom's size", L"Tamaño de Loom"));
+    {
+        std::vector<Option> opts;
+        for (int v : kUiScales) opts.push_back({nullptr, std::to_wstring(v) + L" %"});
+        y = Choices(p, y, kChoiceUiScale, opts, IndexOf(kUiScales, settings_.ui_scale));
+    }
+    y = Paragraph(p, y,
+                  T(L"Bar, dock, panels and widgets together, on top of Windows' scaling: bigger for large screens, smaller for small ones. Loom restarts to apply it.",
+                    L"Barra, dock, paneles y widgets a la vez, sobre el escalado de Windows: más grande para pantallas grandes, más pequeño para las pequeñas. Loom se reinicia para aplicarlo."),
+                  colors_.subtext, iis::font_size::kSmaller);
+
     y = Section(p, y + 10.0f, L"visibility", T(L"Preview", L"Vista previa"));
     y = Preview(p, y);
 }
@@ -604,9 +648,18 @@ void SettingsWindow::DrawBar(Painter& p, float& y) {
                   settings_.tray_enabled);
     y = Section(p, y + 12.0f, L"vertical_align_center", T(L"Screen edges", L"Bordes de la pantalla"));
     y = SwitchRow(p, y, kSwEdge, T(L"Sliders on the side edges", L"Deslizadores en los bordes"),
-                  T(L"Touch the middle of the left or right edge: volume, microphone and brightness (as in Caelestia)",
-                    L"Toca la mitad del borde izquierdo o derecho: volumen, micrófono y brillo (como en Caelestia)"),
+                  T(L"Touch the middle of the right edge for the volume, the left one for the brightness (as in Caelestia)",
+                    L"Toca la mitad del borde derecho para el volumen, y la del izquierdo para el brillo (como en Caelestia)"),
                   settings_.edge_sliders);
+    y = Section(p, y + 12.0f, L"view_sidebar", T(L"Side panels", L"Paneles laterales"));
+    {
+        std::vector<Option> opts;
+        for (int v : kPanelWidths) opts.push_back({nullptr, std::to_wstring(v) + L" %"});
+        y = Paragraph(p, y, T(L"Left panel width (AI and images)", L"Ancho del panel izquierdo (IA e imágenes)"), colors_.on_layer1, iis::font_size::kSmall);
+        y = Choices(p, y + 4.0f, kChoiceLeftW, opts, IndexOf(kPanelWidths, settings_.left_panel));
+        y = Paragraph(p, y, T(L"Right panel width (quick settings)", L"Ancho del panel derecho (ajustes rápidos)"), colors_.on_layer1, iis::font_size::kSmall);
+        y = Choices(p, y + 4.0f, kChoiceRightW, opts, IndexOf(kPanelWidths, settings_.right_panel));
+    }
     y = Section(p, y + 12.0f, L"lyrics", T(L"Music", L"Música"));
     y = SwitchRow(p, y, kSwLyrics, T(L"Synced lyrics", L"Letras sincronizadas"),
                   T(L"The music widget shows the song's lyrics. Sends the title and artist to lrclib.net",
@@ -627,6 +680,15 @@ void SettingsWindow::DrawDock(Painter& p, float& y) {
     y = SwitchRow(p, y, kSwDockStartLeft, T(L"Start button on the left", L"Botón de inicio a la izquierda"),
                   T(L"First in the dock, as in Windows; off: last, as in ii", L"El primero del dock, como en Windows; desactivado: el último, como en ii"),
                   settings_.dock_start_left, settings_.dock_enabled);
+    y = SwitchRow(p, y, kSwDockMagnify, T(L"Magnify under the pointer", L"Ampliar al pasar el ratón"),
+                  T(L"The icons grow as the pointer passes, as on macOS", L"Los iconos crecen al pasar el ratón, como en macOS"), settings_.dock_magnify,
+                  settings_.dock_enabled);
+    y = Section(p, y + 12.0f, L"straighten", T(L"Dock size", L"Tamaño del dock"));
+    {
+        std::vector<Option> opts;
+        for (int v : kDockSizes) opts.push_back({nullptr, std::to_wstring(v) + L" %"});
+        y = Choices(p, y, kChoiceDockSize, opts, IndexOf(kDockSizes, settings_.dock_size));
+    }
     y = Section(p, y + 12.0f, L"apps", T(L"Start button", L"Botón de inicio"));
     y = StartIconTiles(p, y);
 }
@@ -831,6 +893,21 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
                   T(L"Loom's own short chimes, in the style of a phone's. Used for every Windows notification; \"Windows\" brings back the sound you had. Click one to hear it.",
                     L"Tonos cortos propios de Loom, al estilo de los de un teléfono. Suenan en todas las notificaciones de Windows; «Windows» devuelve el sonido que tenías. Pulsa uno para oírlo."),
                   colors_.subtext, iis::font_size::kSmaller);
+
+    y = Section(p, y + 10.0f, L"park", T(L"Seasonal theme", L"Tema de temporada"));
+    {
+        const int sel = settings_.season == "christmas" ? 1 : settings_.season == "none" ? 2 : 0;
+        y = Choices(p, y, kChoiceSeason,
+                    {{L"event", T(L"Automatic", L"Automático")}, {L"park", T(L"Christmas", L"Navidad")}, {L"block", T(L"None", L"Ninguno")}}, sel);
+    }
+    y = Paragraph(p, y,
+                  T(L"Christmas: Santa hats on the dock's start button, the bar, Start and the profile widget, and lights on the dock. Automatic turns it on from December to Epiphany.",
+                    L"Navidad: gorritos de Santa en el botón de inicio del dock, la barra, el Inicio y el widget de perfil, y lucecitas en el dock. Automático lo pone de diciembre a Reyes."),
+                  colors_.subtext, iis::font_size::kSmaller);
+    y = SwitchRow(p, y, kSwSnow, T(L"Snow on the windows", L"Nieve sobre las ventanas"),
+                  T(L"Flakes fall over the desktop and pile up on the windows for a while. Also: /snow in the search",
+                    L"Caen copos sobre el escritorio y se quedan un rato encima de las ventanas. También: /nieve en el buscador"),
+                  settings_.snow);
 
     y = Section(p, y + 10.0f, L"widgets", T(L"Desktop widgets", L"Widgets del escritorio"));
     y = Links(p, y, {{L"edit", T(L"Customize widgets", L"Personalizar widgets")}}, kLinkExtras);

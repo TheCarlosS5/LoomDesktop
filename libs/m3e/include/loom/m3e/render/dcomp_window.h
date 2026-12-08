@@ -11,6 +11,15 @@
 
 namespace loom::m3e {
 
+/// Loom's own size on top of Windows' display scaling (1 = as Windows says). Set it before
+/// creating windows: every window takes its DPI from LoomDpiForMonitor().
+void SetUiScale(float scale) noexcept;
+[[nodiscard]] float UiScale() noexcept;
+/// A monitor's effective DPI times Loom's size.
+[[nodiscard]] UINT LoomDpiForMonitor(HMONITOR monitor) noexcept;
+/// A DPI Windows reported (WM_DPICHANGED) times Loom's size.
+[[nodiscard]] UINT LoomDpi(UINT windows_dpi) noexcept;
+
 struct WindowOptions {
     bool topmost = true;
     /// Clicking never activates the window, so the app the user was in keeps focus

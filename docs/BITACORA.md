@@ -8,6 +8,72 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · Dock como en macOS, tamaño de Loom, fondos, NSFW, Navidad y nieve
+
+**Pedido:** que el dock se amplíe como en macOS; un escalado propio para pantallas grandes y
+pequeñas; el volumen solo a la derecha y el brillo solo a la izquierda, sin micrófono; más sitios de
+fondos normales (pidiendo la API key si hace falta) y una opción para ver NSFW; iconos del dock del
+mismo tamaño; tamaño del dock y ancho de los paneles en los ajustes; que los paneles usen el hueco junto
+al dock fijo; un tema navideño con gorritos y nieve que caiga sobre las ventanas.
+
+- **Dock:**
+  - Ampliación con caída coseno² (hasta 1,6× a 140 dip). Cada icono tiene su resorte.
+  - La ventana crece solo mientras el ratón está encima. Al irse y asentarse el zoom, vuelve a su
+    tamaño, así que nunca tapa clics ni quita espacio de trabajo.
+  - El tamaño (70–150 %) es una transformación de todo el dibujo.
+- **Iconos del mismo tamaño:**
+  - Se recortan los márgenes transparentes cuando el contenido ocupa menos del 88 %.
+  - El logo de inicio se dibuja más grande.
+  - Había un fallo: la comprobación de «app antigua sin icono de 256 px» solo se hacía para iconos de
+    hasta 96 px. Como ahora se piden a 2,4×, el elefante de Laragon salía diminuto dentro de un marco.
+    Se hace siempre.
+- **Tamaño de Loom:** un factor sobre el DPI de Windows, aplicado en el punto donde todas las
+  ventanas piden su DPI. Al cambiarlo, Loom se reinicia y abre de nuevo la configuración.
+  - Comprobado: 110 % → nuevo proceso, todo más grande y la configuración abierta. Luego se volvió a
+    100 %.
+- **Deslizadores de los bordes:** el volumen va a la derecha y el brillo a la izquierda, cada uno solo,
+  más alto (210 dip). El micrófono ya no sale.
+  - El brillo marca 0 en este equipo porque es lo que informa el monitor; el panel derecho dice lo
+    mismo.
+- **Paneles:**
+  - Ancho del izquierdo y del derecho (80–130 %).
+  - Con el dock fijo, bajan hasta el borde si su tarjeta no pisa el dock.
+  - Primero no bajaban: la comprobación contaba las sombras y un margen de 12 px. Con 8 apps a 1,25×,
+    el panel izquierdo y el dock quedaban a pocos píxeles. Ahora solo cuenta lo visible.
+- **Sitios de imágenes:**
+  - Se añadieron Safebooru, Gelbooru, Wallhaven, Unsplash y Pexels.
+  - Fondos normales: Wallhaven (sin etiquetas, lo más popular), Unsplash y Pexels.
+  - Claves: `/key` y un mensaje que dice dónde sacarla. Con una clave obligatoria que falta, no se hace
+    la petición; un 401/403 también la pide.
+  - Chip «Apto/NSFW» y `/nsfw`, según cada sitio:
+    - Konachan pasa a `.com`.
+    - Danbooru y Gelbooru usan su filtro de *rating*.
+    - Wallhaven cambia su *purity* (el +18 requiere clave).
+  - Botón «poner de fondo»: se valida la cabecera JPEG/PNG/WebP y la imagen se guarda en
+    `wallpapers\`.
+  - Comprobado con curl: Wallhaven y Safebooru responden sin clave, y Gelbooru, Unsplash y Pexels dan
+    401. En vivo: Wallhaven «mountains» trajo fondos, y Unsplash sin clave mostró la ayuda.
+- **Navidad:**
+  - Gorrito dibujado (cono de béziers, borde de piel y pompón) en el inicio del dock, el botón
+    izquierdo de la barra, el avatar del Inicio y el widget de perfil.
+  - Lucecitas sobre el dock.
+  - «Automático» lo activa del 1 de diciembre al 6 de enero.
+- **Nieve:**
+  - Primera versión, dos fallos:
+    - La capa medía lo mismo que el monitor. Windows la tomó por una app a pantalla completa y
+      escondió la barra y el dock, que parpadeaban. Ahora mide 1 px menos.
+    - Gastaba 12,8 % de un núcleo dibujando al ritmo del monitor. Ahora va a 30 fps con un
+      temporizador.
+  - Segunda versión, con ideas de [RainProject](https://github.com/riyasy/RainProject):
+    - La nieve se amontona por columnas de 3 px con regla de pendiente (pequeños aludes).
+    - Copos grandes con forma de cristal que giran.
+    - Deriva por un campo de flujo.
+    - Al mover, cerrar o tapar una ventana, su nieve vuelve a caer.
+  - RainProject es GPLv3, así que no se copió código; se escribió desde cero. ~6,6 % de un núcleo
+    mientras nieva y 0 % apagada.
+- **Comprobación:** compilación completa y 3/3 pruebas. Los ajustes del usuario se restauraron desde la
+  copia, y el fondo de pantalla no se tocó.
+
 ## 2026-12-07 · Alt+Tab, widgets más fieles, perfil, stickers, tonos y herramientas
 
 **Pedido:** que Alt+Tab no falle; widgets más parecidos a los diseños vistos (Ambxst, Noctalia);

@@ -143,6 +143,8 @@ add_executable(loom-shell WIN32
     apps/shell/src/stickers.cpp
     apps/shell/src/tones.cpp
     apps/shell/src/color_picker.cpp
+    apps/shell/src/seasonal.cpp
+    apps/shell/src/snow.cpp
     apps/shell/src/start_icons.cpp
     apps/shell/src/settings.cpp
     apps/shell/src/settings_window.cpp

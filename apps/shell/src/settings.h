@@ -16,6 +16,11 @@ struct LoomSettings {
     uint32_t accent = 0xFF6750A4;
     m3e::SchemeVariant variant = m3e::SchemeVariant::TonalSpot;
     int contrast = 0;                 // 0 standard, 1 medium, 2 high
+    int ui_scale = 100;               // Loom's size on top of Windows' scaling, % (applies on restart)
+    int left_panel = 100;             // side panels' width, % of ii's 460 DIP
+    int right_panel = 100;
+    std::string season = "auto";      // "auto" (Christmas in December), "christmas" or "none"
+    bool snow = false;                // snow falling onto the windows
 
     // Bar
     bool clock_24h = true;
@@ -30,6 +35,8 @@ struct LoomSettings {
     bool dock_monochrome = true;
     bool dock_pinned = false;
     bool dock_start_left = true;      // Start button first, as Windows' taskbar
+    int dock_size = 100;              // %, 70..150
+    bool dock_magnify = true;         // macOS-style zoom under the pointer
     std::string sticker;              // right sidebar sticker: gallery id, "custom" or "" (none)
     std::string notify_sound = "windows";  // Windows' notification sound: "windows", a Loom tone id or "custom"
     std::wstring notify_sound_custom;      // the WAV chosen for "custom"
@@ -45,6 +52,8 @@ struct LoomSettings {
     bool launcher_hotkey = true;      // Alt+Space
     bool replace_start = true;        // Win / Ctrl+Esc open Loom's Start instead of Windows'
 
+    /// The Christmas look is on (hats on the logos, lights).
+    [[nodiscard]] bool Christmas() const;
     [[nodiscard]] double ContrastLevel() const noexcept { return contrast == 2 ? 1.0 : contrast == 1 ? 0.5 : 0.0; }
 };
 

@@ -132,6 +132,13 @@ en [Configuración de Loom](#configuración-de-loom).
   estrella.
 - Se aparta solo cuando hay una app a pantalla completa y **mientras el Inicio, la búsqueda o el
   centro de notificaciones de Windows están abiertos** (Windows los dibuja justo donde está el dock).
+- **Ampliación como en macOS:** al pasar el ratón, el icono de debajo crece y los vecinos un poco
+  menos. Se apaga en **Configuración de Loom → Dock → Ampliar al pasar el ratón**.
+- **Tamaño:** de 70 % a 150 % en **Configuración de Loom → Dock → Tamaño del dock**.
+- Todos los iconos se ven del mismo tamaño: a los que traen mucho borde transparente se les recorta, y
+  las apps antiguas sin icono grande usan su versión de 48 px en vez de una miniatura enmarcada.
+- **Fijo y paneles:** con el dock fijo, los paneles laterales bajan hasta el borde de la pantalla
+  cuando no tapan el dock. Si son tan anchos que lo pisarían, se quedan a la altura normal.
 
 ## Buscador (`Alt+Espacio`)
 
@@ -176,8 +183,24 @@ Se abre con clic en el lado izquierdo de la barra. Se cierra con `Escape` o al h
 
 Las respuestas llegan en vivo y se muestran con Markdown (código, listas, enlaces).
 
-**Anime (boorus):** busca imágenes por etiquetas en yande.re, Konachan o Danbooru. Solo se piden
-imágenes clasificadas como aptas (*safe/general*).
+**Anime y fondos:** busca imágenes por etiquetas. Cambia de sitio con `/mode` o con el chip del sitio
+debajo del cuadro de texto.
+
+| Sitio | Qué tiene | Clave |
+| --- | --- | --- |
+| yande.re, Konachan, Danbooru, Safebooru | Ilustración anime | No |
+| Gelbooru | Ilustración anime | Sí (gratis, en tu cuenta → Options) |
+| Wallhaven | Fondos de pantalla de todo tipo | Opcional (solo para su contenido +18) |
+| Unsplash | Fotografía libre | Sí (gratis, unsplash.com/oauth/applications) |
+| Pexels | Fotografía libre | Sí (gratis, pexels.com/api) |
+
+- Sin etiquetas, Wallhaven muestra lo más popular.
+- Si un sitio pide clave, el panel dice dónde sacarla. Escribe `/key TU_CLAVE` (Gelbooru:
+  `/key TU_CLAVE TU_ID`); `/key clear` la borra. Se guarda cifrada con DPAPI, una por sitio.
+- **Apto / NSFW:** por defecto solo se piden imágenes aptas. El chip «Apto» (o `/nsfw on`, `/nsfw off`)
+  activa el contenido para adultos en los sitios que lo tienen. Unsplash, Pexels y Safebooru no tienen.
+- **Poner de fondo:** al pasar el ratón sobre una imagen aparece un botón que la descarga en
+  `wallpapers\` y la pone de fondo de pantalla. Loom saca los colores del fondo nuevo, como siempre.
 
 ## Barra lateral derecha (ajustes rápidos)
 
@@ -214,9 +237,10 @@ sonido de Windows, que con la barra de tareas oculta se quedaban abiertos sin po
 - **Abajo:** calendario (flechas para cambiar de mes, clic en el título para volver a hoy) y lista
   de tareas (escribe y `Enter`; casilla para completar; papelera para borrar).
 
-**Deslizadores en los bordes** (como en Caelestia): lleva el ratón a la mitad del borde derecho o
-izquierdo de la pantalla y aparece una columna con volumen, micrófono y brillo. Arrastra hacia arriba o
-abajo, o usa la rueda; clic en el icono de volumen o micrófono los silencia. Se va sola al apartar el
+**Deslizadores en los bordes** (como en Caelestia): lleva el ratón a la mitad del borde derecho para
+el **volumen**, o a la del izquierdo para el **brillo**. Arrastra hacia arriba o abajo, o usa la
+rueda; clic en el icono de volumen lo silencia. Si tu pantalla no deja cambiar el brillo, el borde
+izquierdo no muestra nada. Se va sola al apartar el
 ratón. Se desactiva en Configuración de Loom → Barra → Bordes de la pantalla, y se aparta con las apps
 a pantalla completa.
 
@@ -273,10 +297,19 @@ La ventana se mueve arrastrando su cabecera.
 
 | Página | Opciones |
 | --- | --- |
-| Estilo | Modo oscuro/claro; color del fondo de pantalla o uno de 12 colores fijos; esquema de colores de Material (Expresivo, Tonal, Vibrante, Neutro, Contenido, Fidelidad, Macedonia, Monocromo, Arcoíris); contraste (estándar, medio, alto); vista previa de la paleta |
-| Barra | Reloj de 24 h o de 12 h; esquinas de pantalla redondeadas; botones de utilidad junto al reloj; bandeja del sistema de Loom y sus iconos en gris o a color; deslizadores en los bordes; letras sincronizadas en el widget de música |
-| Dock | Mostrar el dock; iconos monocromos (como ii) o a color; dock fijado; botón de inicio a la izquierda; icono del botón de inicio |
-| Extras | Sticker del panel derecho (galería de chibis: Padoru, Bad Apple!!, Reimu, Cirno, Remilia, Miku… o tu propio GIF); sonido de las notificaciones de Windows (tonos propios de Loom, tu WAV o el de Windows); acceso al editor de widgets |
+| Estilo | Modo oscuro/claro; color del fondo de pantalla o uno de 12 colores fijos; esquema de colores de Material (Expresivo, Tonal, Vibrante, Neutro, Contenido, Fidelidad, Macedonia, Monocromo, Arcoíris); contraste (estándar, medio, alto); **tamaño de Loom** (80 % a 150 %, sobre el escalado de Windows; Loom se reinicia y vuelve a abrir esta ventana); vista previa de la paleta |
+| Barra | Reloj de 24 h o de 12 h; esquinas de pantalla redondeadas; botones de utilidad junto al reloj; bandeja del sistema de Loom y sus iconos en gris o a color; deslizadores en los bordes; ancho de los paneles izquierdo y derecho (80 % a 130 %); letras sincronizadas en el widget de música |
+| Dock | Mostrar el dock; iconos monocromos (como ii) o a color; dock fijado; botón de inicio a la izquierda; ampliar al pasar el ratón; tamaño del dock (70 % a 150 %); icono del botón de inicio |
+| Extras | Sticker del panel derecho (galería de chibis: Padoru, Bad Apple!!, Reimu, Cirno, Remilia, Miku… o tu propio GIF); sonido de las notificaciones de Windows (tonos propios de Loom, tu WAV o el de Windows); **tema de temporada** (Automático, Navidad, Ninguno); **nieve sobre las ventanas**; acceso al editor de widgets |
+
+**Tema de Navidad:** gorritos de Papá Noel en el botón de inicio del dock, en el botón izquierdo de la
+barra, en el avatar del Inicio y en el widget de perfil, y lucecitas de colores sobre el dock. En
+«Automático» sale del 1 de diciembre al 6 de enero.
+
+**Nieve (easter egg):** caen copos sobre el escritorio y se amontonan en el borde de arriba de las
+ventanas y sobre el dock. Si mueves o cierras la ventana, su nieve se cae. Los montones se derriten poco
+a poco. También se activa y se apaga con `/nieve` en el buscador. Se pausa con las apps a pantalla
+completa y gasta unos 7 % de un núcleo mientras nieva.
 | Sistema | Ocultar la barra de tareas de Windows (se aplica al volver a iniciar Loom); usar el Inicio de Loom en lugar del de Windows; abrir el buscador con Alt+Espacio; lista de atajos de teclado y si alguno lo usa otra app; accesos a la Configuración de Windows, al fondo, a los colores y a la carpeta de datos |
 | Acerca de | Versión, créditos y enlaces a esta guía y a la bitácora |
 
@@ -294,7 +327,10 @@ Todo vive en `%LOCALAPPDATA%\LoomDesktop\`:
 | `taskbar-restore` | Estado original de la barra de tareas (existe solo mientras está oculta) |
 | `secrets\*.bin` | Clave de Gemini, cifrada con DPAPI |
 | `ai.json` | Modelo, temperatura e instrucción de sistema de la IA |
-| `booru-provider.txt` | Último booru elegido |
+| `booru-provider.txt` | Último sitio de imágenes elegido |
+| `booru-nsfw.txt` | `1` si el panel de imágenes muestra contenido para adultos |
+| `secrets\images-*.bin` | Claves de Gelbooru, Wallhaven, Unsplash o Pexels, cifradas con DPAPI |
+| `wallpapers\` | Fondos descargados con el botón «Poner de fondo» |
 | `todo.json` | Lista de tareas |
 | `quick-tiles.txt` | Botones rápidos del panel derecho, en orden (y si son grandes) |
 | `sticker.gif` | Sticker del panel derecho (copia del GIF elegido) |

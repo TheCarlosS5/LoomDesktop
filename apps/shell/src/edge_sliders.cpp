@@ -16,7 +16,7 @@ namespace iis = loom::m3e::ii;
 namespace {
 
 constexpr float kSliderW = 44.0f;
-constexpr float kSliderH = 150.0f;
+constexpr float kSliderH = 210.0f;
 constexpr float kGap = 10.0f;
 constexpr float kPad = 10.0f;
 constexpr float kMargin = 18.0f;    // shadow room around the panel
@@ -29,7 +29,8 @@ float MidX(D2D1_RECT_F r) { return (r.left + r.right) * 0.5f; }
 
 UINT PrimaryDpi() {
     UINT dpi = 96, dpi_y = 96;
-    GetDpiForMonitor(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), MDT_EFFECTIVE_DPI, &dpi, &dpi_y);
+    dpi = loom::m3e::LoomDpiForMonitor(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY));
+    (void)dpi_y;
     return dpi;
 }
 
@@ -109,10 +110,10 @@ void EdgeSliders::PlaceStrips() {
 }
 
 std::vector<EdgeSliders::Kind> EdgeSliders::Kinds() const {
+    // One slider per edge: volume on the right, brightness on the left (no microphone).
     std::vector<Kind> out;
-    if (audio_.has_output) out.push_back(kVolume);
-    if (audio_.has_input) out.push_back(kMic);
-    if (right_.BrightnessAvailable()) out.push_back(kBrightness);
+    if (side_ == 1 && audio_.has_output) out.push_back(kVolume);
+    if (side_ == 0 && right_.BrightnessAvailable()) out.push_back(kBrightness);
     return out;
 }
 
@@ -130,7 +131,13 @@ void EdgeSliders::Reposition() {
 void EdgeSliders::Touch(int side) {
     if (!enabled_ || suspended_) return;
     if (open_ && side == side_) return;
+    const int previous = side_;
     side_ = side;
+    if (Kinds().empty()) {
+        // Nothing for this edge (no adjustable screen, no speakers).
+        side_ = previous;
+        return;
+    }
     open_ = true;
     outside_ticks_ = 0;
     brightness_ = right_.BrightnessValue();

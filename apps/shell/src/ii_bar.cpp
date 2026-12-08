@@ -1,4 +1,5 @@
 #include "ii_bar.h"
+#include "seasonal.h"
 #include "strings.h"
 
 #include "loom/core/log.h"
@@ -115,7 +116,8 @@ bool IiBar::Init() {
     GetMonitorInfoW(monitor, &mi);
     monitor_ = mi.rcMonitor;
     UINT dpi_x = 96, dpi_y = 96;
-    GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi_x, &dpi_y);
+    dpi_x = loom::m3e::LoomDpiForMonitor(monitor);
+    (void)dpi_y;
     const float scale = static_cast<float>(dpi_x) / 96.0f;
     const int bar_px = static_cast<int>(std::lround(iis::sizes::kBarHeight * scale));
     const int corner_px = static_cast<int>(std::lround(iis::rounding::kScreen * scale));
@@ -216,7 +218,8 @@ void IiBar::Reposition() {
     GetMonitorInfoW(monitor, &mi);
     monitor_ = mi.rcMonitor;
     UINT dpi_x = 96, dpi_y = 96;
-    GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi_x, &dpi_y);
+    dpi_x = loom::m3e::LoomDpiForMonitor(monitor);
+    (void)dpi_y;
     SetDpi(dpi_x);
     const float scale = DpiScale();
     const int bar_px = static_cast<int>(std::lround(iis::sizes::kBarHeight * scale));
@@ -252,6 +255,7 @@ void IiBar::ToggleDark() {
 
 void IiBar::ApplySettings(const LoomSettings& s, bool animate) {
     use_wallpaper_ = s.wallpaper_color;
+    christmas_ = s.Christmas();
     accent_ = s.accent;
     variant_ = s.variant;
     contrast_ = s.ContrastLevel();
@@ -796,6 +800,7 @@ void IiBar::DrawLeftSide(Painter& p, const Layout& l) {
     p.FillRoundRect(l.left_button, iis::rounding::kFull, hover_bg);
     const float bcx = (l.left_button.left + l.left_button.right) * 0.5f;
     p.Icon(L"auto_awesome", bcx, l.height * 0.5f, iis::font_size::kLarger, colors_.on_layer0, 1.0f);
+    if (christmas_) DrawSantaHat(p, bcx - 2.0f, l.height * 0.5f - 4.0f, 13.0f, -14.0f);
 
     const auto& s = Strings::Get();
     std::wstring top, bottom;

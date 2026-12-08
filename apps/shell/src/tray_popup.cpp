@@ -31,7 +31,8 @@ FontSpec TipFont() { return FontSpec{fonts::kMain, iis::font_size::kSmaller, 400
 UINT PrimaryDpi() {
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     UINT dpi = 96, dpi_y = 96;
-    GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &dpi_y);
+    dpi = loom::m3e::LoomDpiForMonitor(monitor);
+    (void)dpi_y;
     return dpi;
 }
 

@@ -127,7 +127,7 @@ std::shared_ptr<IconPixels> DecodeIcon(IShellItem* item, int px) {
     // nothing like the 256 one, and that one is used.
     RawIcon big, little;
     const bool has_big = GrabShellImage(factory.Get(), wic.Get(), 256, big);
-    const bool has_small = px <= 96 && GrabShellImage(factory.Get(), wic.Get(), 48, little);
+    const bool has_small = GrabShellImage(factory.Get(), wic.Get(), 48, little);
     const RawIcon* src = has_big ? &big : has_small ? &little : nullptr;
     if (!src) return nullptr;
     // Measured: modern icons differ by <= 0.08, framed legacy ones by 0.4 to 0.93.

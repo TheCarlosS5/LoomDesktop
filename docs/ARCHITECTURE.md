@@ -66,6 +66,21 @@ does not replace or patch Windows' shell:
 - The color picker is a fullscreen topmost window excluded from capture
   (`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`), so its `BitBlt` of the screen never sees its
   own magnifier.
+- **UI scale** (`m3e::SetUiScale`, Settings → Style): every window asks `m3e::LoomDpiForMonitor`
+  instead of `GetDpiForMonitor`, and `WM_DPICHANGED` goes through `m3e::LoomDpi`, so one factor
+  (70–175 %) multiplies Windows' own scaling. Changing it restarts the shell
+  (`PostQuitMessage`, then `CreateProcess` with `--open-settings` after the single-instance mutex is
+  released).
+- **Dock band** (`apps/shell/src/shell_layout.h`): while the dock is pinned it publishes the AppBar
+  band it reserved (`g_dock_reserve`) and its visible pill (`g_dock_bar`). `SidePanelArea()` lets a
+  side panel whose card does not overlap the pill extend down over that band.
+- **Snow** (`apps/shell/src/snow.*`): one click-through topmost layer, one pixel shorter than the
+  monitor (a topmost window of exactly the monitor's size makes Explorer send `ABN_FULLSCREENAPP`,
+  which would hide the bar and the dock). It runs on a 33 ms timer, not the compositor clock, and
+  scans `EnumWindows` every 0.35 s for window top edges. Snow heaps per 3 px column with a slope rule.
+  Design ideas from RainProject (GPLv3); none of its code is used.
+- **Image sites** (`apps/shell/src/booru.*`): one table of providers. Keys are DPAPI secrets
+  `images-<id>`; a missing required key short-circuits the request, and a 401/403 asks for one.
 - If the shell exits or crashes, nothing stays hidden or broken: Explorer drops the AppBar
   reservation with the window, and the taskbar is restored as described above.
 

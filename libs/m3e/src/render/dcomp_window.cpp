@@ -4,13 +4,31 @@
 #include "loom/core/log.h"
 
 #include <dwmapi.h>
+#include <shellscalingapi.h>
 #include <windowsx.h>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <vector>
 
 namespace loom::m3e {
+
+namespace {
+float g_ui_scale = 1.0f;
+} // namespace
+
+void SetUiScale(float scale) noexcept { g_ui_scale = std::clamp(scale, 0.5f, 2.5f); }
+float UiScale() noexcept { return g_ui_scale; }
+UINT LoomDpi(UINT windows_dpi) noexcept {
+    return static_cast<UINT>(std::lround(static_cast<float>(windows_dpi ? windows_dpi : 96) * g_ui_scale));
+}
+UINT LoomDpiForMonitor(HMONITOR monitor) noexcept {
+    UINT dpi = 96, dpi_y = 96;
+    if (FAILED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &dpi_y))) dpi = 96;
+    return LoomDpi(dpi);
+}
+
 namespace {
 
 constexpr UINT kWmUiTask = WM_APP + 2;

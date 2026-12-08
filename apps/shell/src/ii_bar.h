@@ -175,6 +175,7 @@ private:
     uint32_t wallpaper_seed_ = 0xFF6750A4;
     bool dark_ = true;
     bool use_wallpaper_ = true;
+    bool christmas_ = false;  // a Santa hat on the left button
     uint32_t accent_ = 0xFF6750A4;
     m3e::SchemeVariant variant_ = m3e::SchemeVariant::TonalSpot;
     double contrast_ = 0.0;

@@ -1,4 +1,5 @@
 #include "start_menu.h"
+#include "seasonal.h"
 #include "loom/core/activity.h"
 
 #include "loom/core/log.h"
@@ -77,7 +78,8 @@ bool StartMenu::Init(const iis::Colors& colors) {
     user_name_ = UserDisplayName();
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     UINT dpi = 96, dpi_y = 96;
-    GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &dpi_y);
+    dpi = loom::m3e::LoomDpiForMonitor(monitor);
+    (void)dpi_y;
     WindowOptions opts;
     opts.no_activate = false;
     return Create(L"LoomDesktop Start", 0, 0, 1, 1, dpi, opts);
@@ -731,6 +733,7 @@ void StartMenu::DrawFooter(Painter& p) {
     if (initial.empty()) p.Icon(L"person", ax, cy, 24.0f, colors_.on_primary_container);
     else p.Text(initial, D2D1::RectF(ax - 20.0f, cy - 20.0f, ax + 20.0f, cy + 20.0f), colors_.on_primary_container,
                 Font(iis::font_size::kLarge, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    if (christmas_) DrawSantaHat(p, ax - 4.0f, cy - 12.0f, 26.0f, -18.0f);
     p.Text(user_name_, D2D1::RectF(ax + 32.0f, foot.top, foot.right - 230.0f, foot.bottom), colors_.on_layer0,
            Font(iis::font_size::kSmall, 500.0f));
 

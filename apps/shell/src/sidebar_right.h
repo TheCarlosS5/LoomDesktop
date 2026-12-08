@@ -41,6 +41,8 @@ public:
     void OpenTodo();
     void Dismiss();
     void SetColors(const m3e::ii::Colors& colors);
+    /// Panel width in % of ii's 460 DIP (Loom settings).
+    void SetWidthPercent(int percent);
     void SetAudio(const sys::AudioState& audio);
     void SetNetwork(const sys::NetworkState& network);
     /// ii: scrolling over the bar's left side changes brightness.
@@ -111,6 +113,7 @@ private:
     static constexpr UINT_PTR kStickerTimer = 4;
 
     void Reposition();
+    float width_ = 460.0f;
     ID2D1Bitmap1* MixerIcon(ID2D1DeviceContext5* ctx, const sys::MixerApp& app);
     void LoadTodos();
     void SaveTodos() const;

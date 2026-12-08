@@ -44,6 +44,8 @@ public:
 
     /// "/todo" and other actions that belong to another panel.
     std::function<void()> on_right_sidebar;
+    /// "/snow" ("/nieve"): the snow easter egg on or off.
+    std::function<void()> on_snow;
 
 protected:
     bool OnTick(float dt) override;

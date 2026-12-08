@@ -185,6 +185,8 @@ public:
     void SetMedia(const sys::MediaState& media);
     void SetResources(const sys::ResourceState& resources);
     void SetLyricsEnabled(bool enabled);
+    void SetChristmas(bool on);
+    [[nodiscard]] bool Christmas() const { return christmas_; }
     void SetClock24h(bool on) {
         clock_24h_ = on;
         for (auto& w : widgets_) w->Redraw();
@@ -233,6 +235,7 @@ private:
     std::shared_ptr<const Lyrics> lyrics_;
     std::wstring lyrics_song_;
     bool lyrics_enabled_ = false;
+    bool christmas_ = false;
     bool clock_24h_ = true;
     std::map<std::wstring, WeatherState> weather_;
     std::vector<std::shared_ptr<sys::HttpCall>> weather_calls_;

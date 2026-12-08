@@ -27,8 +27,8 @@ protected:
     }
 };
 
-/// Caelestia's edge OSD: touching the middle of the left or right screen edge slides in a
-/// column of tall sliders (volume, microphone, brightness). Drag or scroll them; a click on
+/// Caelestia's edge OSD: touching the middle of the right screen edge slides in a tall volume
+/// slider; the left edge, a brightness one. Drag or scroll them; a click on
 /// a slider's icon mutes. Leaves when the pointer does.
 class EdgeSliders final : public m3e::DCompWindow {
 public:
