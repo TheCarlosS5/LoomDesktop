@@ -63,6 +63,7 @@ public:
 
     /// Other surfaces (dock) follow the bar's theme, full-screen state and focus.
     std::function<void(const m3e::ii::Colors&)> on_theme;
+    [[nodiscard]] const sys::MediaState& Media() const { return media_; }
     std::function<void(bool hidden)> on_fullscreen;
     std::function<void(const sys::ActiveWindowInfo&)> on_foreground;
     /// ii: clicking the bar's left side toggles the left sidebar.
@@ -73,6 +74,9 @@ public:
     /// Latest audio/network snapshots for the right sidebar (the bar consumes the mailboxes).
     std::function<void(const sys::AudioState&)> on_audio;
     std::function<void(const sys::NetworkState&)> on_network;
+    /// Each media/resources snapshot (desktop widgets).
+    std::function<void(const sys::MediaState&)> on_media;
+    std::function<void(const sys::ResourceState&)> on_resources;
     std::function<void(float)> on_brightness_step;
     /// The wheel over the right side is about to change the volume (for the OSD).
     std::function<void()> on_volume_wheel;

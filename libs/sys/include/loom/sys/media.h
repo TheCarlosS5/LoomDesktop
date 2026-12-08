@@ -1,6 +1,7 @@
 #pragma once
 
 #include "loom/core/event_bus.h"
+#include "loom/sys/image_decode.h"
 #include "loom/sys/service_thread.h"
 
 #include <windows.h>
@@ -17,6 +18,10 @@ struct MediaState {
     bool playing = false;
     std::wstring title;
     std::wstring artist;
+    std::wstring album;
+    std::wstring app;          // the player's AppUserModelID (e.g. Spotify.exe)
+    /// Cover art (up to 512 px), null when the player shares none. Same pointer while the song lasts.
+    std::shared_ptr<const ImagePixels> art;
     double position_s = 0.0;   // at `stamp`
     double duration_s = 0.0;   // 0 when unknown
     std::chrono::steady_clock::time_point stamp{};

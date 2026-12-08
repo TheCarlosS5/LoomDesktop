@@ -8,6 +8,51 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · Widgets de escritorio
+
+**Pedido:** widgets en el escritorio que se añadan y muevan desde «Personalizar Loom» en el menú del
+escritorio: una foto, consumo de CPU y RAM, un reloj con varios estilos como los de las ROM
+personalizadas y uno de música con la portada y, de fondo, la portada como banner; opción de letras.
+
+- **Ventanas** (`widgets.*`, `widget_draw.cpp`): una ventana pequeña por widget, sin barra de tareas ni
+  Alt+Tab, colocada justo encima de la ventana que tiene los iconos del escritorio. Si algo intenta
+  subirla, `WM_WINDOWPOSCHANGING` la devuelve a su sitio; al mostrar el escritorio se vuelve a colocar.
+  Comprobado con la lista de ventanas: quedan justo encima de `Progman` y debajo de todas las apps.
+- **Editor:** tarjeta abajo con los cuatro tipos y «Listo». Mientras está abierto, los widgets son
+  `topmost` y muestran paleta (estilo), imagen (foto) y `×`. Se guardan en `widgets.json`. La primera
+  vez aparece el reloj «cookie» de ii arriba a la derecha (lejos de los iconos).
+- **Menú del escritorio:** verbo de `DesktopBackground` en `HKCU`, escrito al arrancar y borrado al
+  salir. Lanza `loom-shell --customize`; si Loom ya corre, esa segunda instancia busca el editor por su
+  título, le da permiso de primer plano y le envía un mensaje registrado, y termina.
+- **Reloj:** cuatro estilos; la forma «cookie» de 9 lados se genera una vez como trazado SVG; las
+  manecillas son píldoras giradas. Los analógicos redibujan una vez por segundo; los digitales, una vez
+  por minuto.
+- **Foto:** `DecodeAnimation` (GIF animados incluidos), recortada al centro para llenar la forma.
+- **Música:** el servicio multimedia ahora lee la portada de la sesión (una vez por canción). El fondo es
+  la portada reducida a 10×10 píxeles y dibujada en grande con interpolación cúbica: un difuminado suave
+  sin efectos de GPU. Se refresca cada 250 ms solo mientras suena algo.
+- **Letras** (`lyrics.*`): LRCLIB, primero la búsqueda exacta (título, artista, álbum, duración) y si
+  falla una búsqueda más laxa; títulos de vídeo limpiados de «(Official Video)». Se interpretan las
+  marcas `[mm:ss.xx]`; las letras sin marcas avanzan según la parte de la canción ya sonada. Caché por
+  sesión. Desactivado por defecto (envía datos de la canción a un servicio externo).
+
+Comprobado:
+- el editor se abre desde la segunda instancia y desde el menú del escritorio, que aparece junto a
+  «Personalizar»;
+- añadir Música y CPU/RAM, arrastrar (posición guardada), los cuatro estilos de reloj y quitar
+  funcionan;
+- el estilo digital, más ancho, se salía por la derecha: ahora cada widget se mantiene entero dentro de
+  la pantalla;
+- al salir, la entrada del registro desaparece;
+- el formato de LRCLIB se verificó con una consulta de ejemplo.
+
+No probado: la portada, el banner y las letras con música sonando (no se reprodujo audio en el equipo
+del usuario).
+
+Consumo en reposo con el reloj «cookie»: 0,31 % de un núcleo (el segundero), 42 MB privados.
+
+---
+
 ## 2026-12-07 · Deslizadores en los bordes, como en Caelestia
 
 **Pedido:** que al tocar la mitad de los bordes laterales aparezcan los controles de volumen (como en

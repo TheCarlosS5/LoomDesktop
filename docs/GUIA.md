@@ -214,6 +214,32 @@ a pantalla completa.
 Si la pantalla es baja, el calendario se pliega a una fila («fecha • N tareas»); si lo despliegas
 igualmente, la columna se desplaza con la rueda. Nada se superpone.
 
+## Widgets de escritorio
+
+Viven sobre el fondo de pantalla, debajo de todas las ventanas (como los iconos del escritorio). Para
+añadirlos, moverlos o quitarlos: **clic derecho en el escritorio → Personalizar Loom**. Se abre el editor
+abajo y los widgets flotan encima de todo mientras tanto:
+
+- **Añadir:** Reloj, Foto, CPU y RAM, Música (botones del editor).
+- **Mover:** arrástralos; se alinean a una rejilla de 8 px.
+- **Estilo:** el botón de paleta de cada widget cambia su estilo.
+  - Reloj: digital grande, apilado (horas sobre minutos, como en Pixel), «cookie» de ii (con el
+    segundero como un punto que gira) y analógico minimalista. Usa el formato de 12/24 h de la barra.
+  - Foto: cuadrada, redonda o apaisada. El botón de imagen elige otra foto; los GIF se animan.
+  - CPU y RAM: anillos o barras (CPU, memoria y archivo de paginación).
+  - Música: tarjeta horizontal o cuadrada. Portada, título, artista, progreso y controles; de fondo, la
+    misma portada difuminada como un banner.
+- **Quitar:** la `×` roja.
+- **Listo**, `Enter` o `Esc` cierran el editor y los widgets vuelven al escritorio.
+
+**Letras:** en Configuración de Loom → Barra → Música, «Letras sincronizadas» hace que el widget de
+música muestre la línea que suena y la siguiente. Está desactivado por defecto porque envía el título,
+el artista, el álbum y la duración de la canción a [lrclib.net](https://lrclib.net) (gratis, sin
+cuenta).
+
+La opción del menú del escritorio solo existe mientras Loom corre (se quita al salir). En el menú nuevo
+de Windows 11 aparece bajo «Mostrar más opciones».
+
 ## Configuración de Loom
 
 Solo personaliza Loom; lo de Windows sigue en la Configuración de Windows. Se abre con el engranaje de
@@ -246,6 +272,7 @@ Todo vive en `%LOCALAPPDATA%\LoomDesktop\`:
 | `todo.json` | Lista de tareas |
 | `quick-tiles.txt` | Botones rápidos del panel derecho, en orden (y si son grandes) |
 | `sticker.gif` | Sticker del panel derecho (copia del GIF elegido) |
+| `widgets.json` | Widgets del escritorio: tipo, posición, estilo y foto |
 | `launcher-usage.tsv` | Cuántas veces abriste cada app desde el buscador (para ordenar) |
 
 ## Límites conocidos

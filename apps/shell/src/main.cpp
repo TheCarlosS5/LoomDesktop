@@ -1,5 +1,6 @@
 #include "dock.h"
 #include "edge_sliders.h"
+#include "widgets.h"
 #include "ii_bar.h"
 #include "sidebar_left.h"
 #include "sidebar_right.h"
@@ -48,9 +49,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
         return 0;
     }
 
-    // One shell per session.
+    // One shell per session. "--customize" (the desktop's "Personalizar Loom") opens the widget
+    // editor of the running shell, or starts one that opens it.
+    const bool customize = args.find(L"--customize") != std::wstring::npos;
     HANDLE single = CreateMutexW(nullptr, TRUE, L"Local\\LoomDesktop.Shell");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (customize) {
+            if (HWND editor = FindWindowW(nullptr, loom::shell::DesktopWidgets::kEditorTitle)) {
+                DWORD pid = 0;
+                GetWindowThreadProcessId(editor, &pid);
+                AllowSetForegroundWindow(pid);  // this process got the click: let Loom take the focus
+                PostMessageW(editor, RegisterWindowMessageW(L"LoomDesktop.Customize"), 0, 0);
+            }
+        }
         return 0;
     }
 
@@ -159,6 +170,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             };
             bar.SetTrayHost(&tray);
             apply_tray(settings.tray_enabled);
+            // Desktop widgets (clock, photo, CPU/RAM, music) and their editor.
+            loom::shell::DesktopWidgets widgets(services);
+            const bool widgets_ok = widgets.Init(bar.CurrentColors(), bar.IsDark());
+            if (widgets_ok) {
+                widgets.SetClock24h(settings.clock_24h);
+                widgets.SetLyricsEnabled(settings.lyrics);
+                widgets.SetMedia(bar.Media());
+                bar.on_media = [&widgets](const loom::sys::MediaState& m) { widgets.SetMedia(m); };
+                bar.on_resources = [&widgets](const loom::sys::ResourceState& r) { widgets.SetResources(r); };
+                loom::shell::DesktopWidgets::RegisterDesktopMenu();
+                if (customize) widgets.OpenEditor();
+            }
             loom::sys::WindowTracker tracker;
             loom::shell::Dock dock(tracker, services.thread);
             const bool dock_ok = dock.Init(bar.CurrentColors(), taskbar.IsHiding());
@@ -184,6 +207,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     apply_start(settings.replace_start);
                     apply_tray(settings.tray_enabled);
                     if (edge_ok) edge.SetEnabled(settings.edge_sliders);
+                    if (widgets_ok) {
+                        widgets.SetClock24h(settings.clock_24h);
+                        widgets.SetLyricsEnabled(settings.lyrics);
+                    }
                 };
             }
             bar.on_dark_changed = [&](bool dark) {
@@ -194,8 +221,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             bar.on_wallpaper_seed = [&](uint32_t seed) {
                 if (settings_ok) settings_window.SetWallpaperSeed(seed);
             };
-            bar.on_theme = [&dock, &left, &right, &launcher, &settings_window, &osd, &start, &edge, dock_ok](const loom::m3e::ii::Colors& c) {
+            bar.on_theme = [&dock, &left, &right, &launcher, &settings_window, &osd, &start, &edge, &widgets, &bar, widgets_ok, dock_ok](const loom::m3e::ii::Colors& c) {
                 edge.SetColors(c);
+                if (widgets_ok) widgets.SetColors(c, bar.IsDark());
                 if (dock_ok) dock.SetColors(c);
                 left.SetColors(c);
                 right.SetColors(c);
@@ -250,8 +278,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             // If Windows' Start opens anyway (keys typed into an admin window never reach the hook),
             // replace it: Loom's Start takes the foreground and Windows' closes on its own.
             ULONGLONG last_replace = 0;
-            bar.on_foreground = [&dock, &start, &start_blocker, &last_replace, dock_ok, start_ok](const loom::sys::ActiveWindowInfo& info) {
+            bar.on_foreground = [&dock, &start, &start_blocker, &last_replace, &widgets, dock_ok, start_ok,
+                                 widgets_ok](const loom::sys::ActiveWindowInfo& info) {
                 if (dock_ok) dock.SetForeground(info);
+                if (widgets_ok) widgets.OnForeground(info);
                 if (start_ok && info.start_overlay && start_blocker.running() && !start_blocker.RecentWinCombo() && !start.IsOpen() &&
                     GetTickCount64() - last_replace > 1500) {
                     last_replace = GetTickCount64();
@@ -281,6 +311,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             bar.on_dark_changed = nullptr;
             bar.on_volume_wheel = nullptr;
             bar.on_wallpaper_seed = nullptr;
+            bar.on_media = nullptr;
+            bar.on_resources = nullptr;
+            loom::shell::DesktopWidgets::UnregisterDesktopMenu();
             services.thread.Stop();
         } else {
             loom::core::LogError(L"Failed to create the bar");

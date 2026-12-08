@@ -46,6 +46,11 @@ does not replace or patch Windows' shell:
 - No system hotkey is intercepted. Loom's own shortcut: `Ctrl+Alt+Shift+Q` quits the shell.
 - Until Loom has its own panels, the bar opens Windows' equivalents (quick settings, notification
   center, Task View, Snipping Tool).
+- Desktop widgets are ordinary tool windows kept just above the window that hosts the desktop icons
+  (Progman, or the WorkerW holding `SHELLDLL_DefView`): re-pinned in `WM_WINDOWPOSCHANGING` and when
+  the desktop takes the foreground; topmost only while the editor is open. The desktop menu entry
+  "Personalizar Loom" is a plain `HKCU\Software\Classes\DesktopBackground\Shell` verb, written at
+  start and deleted on exit; it runs `loom-shell --customize`, which posts to the running shell.
 - If the shell exits or crashes, nothing stays hidden or broken: Explorer drops the AppBar
   reservation with the window, and the taskbar is restored as described above.
 
@@ -66,6 +71,10 @@ does not replace or patch Windows' shell:
 | Global shortcuts | `RegisterHotKey` on a message-only window (`apps/shell/src/hotkeys.*`): Alt+Space, Win+Alt+A/N/I, Ctrl+Win+Shift+D | unregistered while `ABN_FULLSCREENAPP` says a full-screen app is in front, and on exit; never forced if another app owns a combination; Alt+Space can be turned off in settings |
 | Settings | `%LOCALAPPDATA%\LoomDesktop\settings.json` (`LoomSettings`) | written on every change; applied live by `main.cpp` |
 | Network | `NotifyNetworkConnectivityHintChange`, WLAN notifications | connectivity/signal events |
+| Wi-Fi networks | Native Wifi (`WlanScan`, `WlanGetAvailableNetworkList`, `WlanSetProfile`, `WlanConnect`) | ACM notifications; rescans every 10 s only while the list is shown |
+| Bluetooth devices | `DeviceWatcher` on paired classic + LE association endpoints; audio connect/disconnect via `KSPROPSETID_BtAudio` one-shot properties on the endpoint's KS filter | watcher events, started when the right sidebar first opens |
+| Cover art | the media session's `Thumbnail()` stream decoded with WIC (512 px) | once per song (up to 4 tries) |
+| Lyrics | LRCLIB (`/api/get`, then `/api/search`) through `HttpStart`; opt-in (`lyrics` setting) | once per song, cached for the session |
 | Battery | `RegisterPowerSettingNotification` | power events |
 | CPU / RAM / page file | `GetSystemTimes`, `GlobalMemoryStatusEx`, PDH | 3 s coalescable timer (as ii) |
 | App windows (dock) | `RegisterShellHookWindow` (`HSHELL_*`), shell item icons via `IShellItemImageFactory` | shell notifications, 80 ms debounce |

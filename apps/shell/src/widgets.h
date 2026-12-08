@@ -1,0 +1,192 @@
+#pragma once
+
+#include "ii_bar.h"
+#include "lyrics.h"
+
+#include "loom/m3e/motion/spring.h"
+#include "loom/m3e/render/dcomp_window.h"
+#include "loom/m3e/render/painter.h"
+#include "loom/m3e/tokens/ii_theme.h"
+#include "loom/sys/foreground.h"
+#include "loom/sys/image_decode.h"
+#include "loom/sys/media.h"
+#include "loom/sys/system_info.h"
+
+#include <wrl/client.h>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace loom::shell {
+
+class DesktopWidgets;
+
+enum class WidgetType { Clock = 0, Photo = 1, Resources = 2, Music = 3 };
+constexpr int kWidgetTypes = 4;
+
+struct WidgetConfig {
+    WidgetType type = WidgetType::Clock;
+    int x = 0, y = 0;     // top-left of the content, physical pixels on the primary monitor
+    int style = 0;
+    std::wstring path;    // photo file
+};
+
+/// One widget on the desktop: its own small window kept just above the desktop icons layer
+/// (under every app), topmost only while the user arranges them.
+class WidgetWindow final : public m3e::DCompWindow {
+public:
+    WidgetWindow(DesktopWidgets& owner, WidgetConfig config);
+
+    bool Init(UINT dpi);
+    void Place();
+    void SetEditing(bool editing);
+    void Redraw() { RequestFrame(); }
+    /// Re-reads the photo (after the path changed).
+    void ReloadPhoto();
+    void UpdateTimer();
+    WidgetConfig config;
+
+protected:
+    bool OnTick(float dt) override;
+    void OnRender(ID2D1DeviceContext5* ctx, float width_dip, float height_dip) override;
+    void OnPointerMove(float x, float y) override;
+    void OnPointerLeave() override;
+    void OnPointerDown(m3e::PointerButton button, float x, float y) override;
+    void OnPointerUp(m3e::PointerButton button, float x, float y) override;
+    void OnTimer(UINT_PTR id) override;
+    bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
+
+private:
+    enum class Hot { None, Body, Remove, Style, Photo, Prev, Play, Next };
+    struct HotRect {
+        D2D1_RECT_F rect;
+        Hot id;
+    };
+    [[nodiscard]] D2D1_SIZE_F ContentSize() const;
+    void AddHot(D2D1_RECT_F r, Hot id) { hots_.push_back({r, id}); }
+    [[nodiscard]] Hot HitTest(float x, float y) const;
+
+    void DrawClock(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawPhoto(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawResources(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawMusic(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawEditChrome(m3e::Painter& p, D2D1_RECT_F r);
+    ID2D1Bitmap1* Bitmap(ID2D1DeviceContext5* ctx, Microsoft::WRL::ComPtr<ID2D1Bitmap1>& slot, const void* key, const void*& slot_key,
+                         uint64_t& slot_gen, int w, int h, const uint8_t* pixels);
+
+    DesktopWidgets& owner_;
+    bool editing_ = false;
+    m3e::SpringValue edit_reveal_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+    std::vector<HotRect> hots_;
+    Hot hover_ = Hot::None;
+    Hot pressed_ = Hot::None;
+    bool dragging_ = false;
+    POINT drag_start_{};
+    POINT origin_{};
+
+    // photo
+    std::shared_ptr<sys::Animation> photo_;
+    size_t photo_frame_ = 0;
+    std::vector<Microsoft::WRL::ComPtr<ID2D1Bitmap1>> photo_bitmaps_;
+    uint64_t photo_generation_ = 0;
+    // music
+    Microsoft::WRL::ComPtr<ID2D1Bitmap1> art_bitmap_, banner_bitmap_;
+    const void* art_key_ = nullptr;
+    const void* banner_key_ = nullptr;
+    uint64_t art_generation_ = 0, banner_generation_ = 0;
+    std::vector<uint8_t> banner_pixels_;  // the cover shrunk to a few pixels: drawn large, it is a soft blur
+};
+
+/// The desktop widgets: clock (several styles), photo, CPU/RAM, music (cover, blurred-cover
+/// banner, lyrics). Arranged in the editor ("Personalizar Loom" in the desktop's right-click
+/// menu, or Loom's settings); saved to widgets.json.
+class DesktopWidgets {
+public:
+    explicit DesktopWidgets(Services& services);
+    ~DesktopWidgets();
+
+    bool Init(const m3e::ii::Colors& colors, bool dark);
+    void SetColors(const m3e::ii::Colors& colors, bool dark);
+    void SetMedia(const sys::MediaState& media);
+    void SetResources(const sys::ResourceState& resources);
+    void SetLyricsEnabled(bool enabled);
+    void SetClock24h(bool on) {
+        clock_24h_ = on;
+        for (auto& w : widgets_) w->Redraw();
+    }
+    [[nodiscard]] bool Clock24h() const { return clock_24h_; }
+    void OnForeground(const sys::ActiveWindowInfo& info);
+    void OpenEditor();
+    void CloseEditor();
+    [[nodiscard]] bool Editing() const noexcept { return editing_; }
+
+    /// The editor window's title: a second `loom-shell --customize` finds it by this.
+    static constexpr const wchar_t* kEditorTitle = L"LoomDesktop Widget Editor";
+    /// "Personalizar Loom" in the desktop's right-click menu (removed again on exit).
+    static void RegisterDesktopMenu();
+    static void UnregisterDesktopMenu();
+
+    // for the widget windows
+    void Add(WidgetType type);
+    void Remove(WidgetWindow* widget);
+    void Save() const;
+    void PinToDesktop(HWND hwnd) const;
+    bool PickPhoto(HWND owner, std::wstring& path);
+    [[nodiscard]] const m3e::ii::Colors& Colors() const { return colors_; }
+    [[nodiscard]] bool Dark() const { return dark_; }
+    [[nodiscard]] const sys::MediaState& Media() const { return media_; }
+    [[nodiscard]] const sys::ResourceState& Resources() const { return resources_; }
+    [[nodiscard]] const Lyrics* CurrentLyrics() const { return lyrics_.get(); }
+    [[nodiscard]] bool LyricsEnabled() const { return lyrics_enabled_; }
+    Services& services() { return services_; }
+
+private:
+    friend class WidgetEditor;
+    void Load();
+    void RequestLyrics();
+
+    Services& services_;
+    m3e::ii::Colors colors_{};
+    bool dark_ = true;
+    sys::MediaState media_{};
+    sys::ResourceState resources_{};
+    LyricsService lyrics_service_;
+    std::shared_ptr<const Lyrics> lyrics_;
+    std::wstring lyrics_song_;
+    bool lyrics_enabled_ = false;
+    bool clock_24h_ = true;
+    bool editing_ = false;
+    UINT dpi_ = 96;
+    std::vector<std::unique_ptr<WidgetWindow>> widgets_;
+    std::vector<std::unique_ptr<WidgetWindow>> graveyard_;  // removed from inside their own handlers
+    std::unique_ptr<class WidgetEditor> editor_;
+};
+
+/// The widget picker: a card at the bottom of the screen with "add" buttons and Done.
+class WidgetEditor final : public m3e::DCompWindow {
+public:
+    explicit WidgetEditor(DesktopWidgets& owner) : owner_(owner) {}
+    bool Init(UINT dpi);
+    void Open();
+    void Close();
+    [[nodiscard]] bool IsOpen() const { return open_; }
+
+protected:
+    bool OnTick(float dt) override;
+    void OnRender(ID2D1DeviceContext5* ctx, float width_dip, float height_dip) override;
+    void OnPointerMove(float x, float y) override;
+    void OnPointerLeave() override;
+    void OnPointerUp(m3e::PointerButton button, float x, float y) override;
+    void OnKeyDown(UINT vk) override;
+    bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
+
+private:
+    DesktopWidgets& owner_;
+    bool open_ = false;
+    m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMove, 0.002f};
+    std::vector<std::pair<D2D1_RECT_F, int>> hots_;  // -1 Done, 0.. add type
+    int hover_ = -2;
+};
+
+} // namespace loom::shell

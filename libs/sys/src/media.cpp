@@ -4,6 +4,7 @@
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Media.Control.h>
+#include <winrt/Windows.Storage.Streams.h>
 
 #include <algorithm>
 
@@ -20,6 +21,23 @@ struct MediaService::Impl {
     GlobalSystemMediaTransportControlsSession session{nullptr};
     winrt::event_token sessions_changed{}, current_changed{};
     winrt::event_token props_changed{}, playback_changed{}, timeline_changed{};
+    // The cover is read once per song (players often send it a moment after the title).
+    std::wstring art_key;
+    std::shared_ptr<const ImagePixels> art;
+    int art_tries = 0;
+
+    static std::shared_ptr<const ImagePixels> ReadArt(
+        const winrt::Windows::Storage::Streams::IRandomAccessStreamReference& ref) {
+        using namespace winrt::Windows::Storage::Streams;
+        if (!ref) return nullptr;
+        const auto stream = ref.OpenReadAsync().get();
+        const uint64_t size = stream.Size();
+        if (!size || size > 16u * 1024u * 1024u) return nullptr;
+        Buffer buffer(static_cast<uint32_t>(size));
+        const auto read = stream.ReadAsync(buffer, static_cast<uint32_t>(size), InputStreamOptions::None).get();
+        const std::string_view bytes(reinterpret_cast<const char*>(read.data()), read.Length());
+        return DecodeImage(bytes, 512, 512);
+    }
 
     void PostRefresh() {
         if (thread) thread->Post([this] { Refresh(); });
@@ -58,9 +76,25 @@ struct MediaService::Impl {
                                             GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
 
                 const auto props = session.TryGetMediaPropertiesAsync().get();
+                s.app = std::wstring(session.SourceAppUserModelId());
                 if (props) {
                     s.title = std::wstring(props.Title());
                     s.artist = std::wstring(props.Artist());
+                    s.album = std::wstring(props.AlbumTitle());
+                    const std::wstring key = s.app + L"|" + s.title + L"|" + s.artist;
+                    if (key != art_key) {
+                        art_key = key;
+                        art = nullptr;
+                        art_tries = 0;
+                    }
+                    if (!art && art_tries < 4) {
+                        ++art_tries;
+                        try {
+                            art = ReadArt(props.Thumbnail());
+                        } catch (...) {
+                        }
+                    }
+                    s.art = art;
                 }
 
                 const auto timeline = session.GetTimelineProperties();

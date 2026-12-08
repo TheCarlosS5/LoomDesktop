@@ -416,6 +416,7 @@ void IiBar::OnSystemStateDirty() {
     if (auto m = services_.media.state.Consume()) {
         media_ = std::move(*m);
         UpdateMediaTimer();
+        if (on_media) on_media(media_);
     }
     if (auto a = services_.audio.state.Consume()) {
         audio_ = *a;
@@ -427,7 +428,10 @@ void IiBar::OnSystemStateDirty() {
         network_ = std::move(*n);
         if (on_network) on_network(network_);
     }
-    if (auto r = services_.resources.state.Consume()) resources_ = *r;
+    if (auto r = services_.resources.state.Consume()) {
+        resources_ = *r;
+        if (on_resources) on_resources(resources_);
+    }
 
     // ii: swap and CPU make room for the song while something is playing.
     const bool has_track = media_.has_session && !media_.title.empty();
