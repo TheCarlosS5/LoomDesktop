@@ -830,14 +830,24 @@ void SidebarLeft::OnRender(ID2D1DeviceContext5* ctx, float, float h) {
     const D2D1_RECT_F panel = D2D1::RectF(kGaps + dx, kGaps, kGaps + panel_w + dx, h - kGaps);
 
     p.PushOpacity(std::min(1.0f, v * 1.5f));
-    p.Shadow(panel, kPanelRadius, ColorRgba{0, 0, 0, 0.45f});
-    p.FillRoundRect(panel, kPanelRadius, colors_.layer0);
-    p.StrokeRoundRect(panel, kPanelRadius, colors_.layer0_border, 1.0f);
+    const float rad = macos_mode_ ? 22.0f : kPanelRadius;
+    if (macos_mode_) {
+        p.GlassPanel(panel, rad, colors_.layer0, dark_, 0.90f, true);
+    } else {
+        p.Shadow(panel, rad, ColorRgba{0, 0, 0, 0.45f});
+        p.FillRoundRect(panel, rad, colors_.layer0);
+        p.StrokeRoundRect(panel, rad, colors_.layer0_border, 1.0f);
+    }
 
     const D2D1_RECT_F inner = Inset(panel, kSidebarPad, kSidebarPad);
     DrawToolbar(p, D2D1::RectF(inner.left, inner.top, inner.right, inner.top + kToolbarH));
     const D2D1_RECT_F page = D2D1::RectF(inner.left, inner.top + kToolbarH + kSidebarPad, inner.right, inner.bottom);
-    p.FillRoundRect(page, iis::rounding::kNormal, colors_.layer1);
+    if (macos_mode_) {
+        p.FillRoundRect(page, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.06f : 0.45f});
+        p.StrokeRoundRect(page, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.11f : 0.65f}, 1.0f);
+    } else {
+        p.FillRoundRect(page, iis::rounding::kNormal, colors_.layer1);
+    }
     if (tab_ == Tab::Ai) DrawAiPage(p, page);
     else DrawAnimePage(p, page);
     p.PopLayer();

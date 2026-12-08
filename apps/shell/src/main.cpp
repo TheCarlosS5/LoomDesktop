@@ -313,23 +313,36 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             auto apply_look = [&] {
                 const bool xmas = settings.Christmas();
                 const bool macos = settings.IsMacOs();
+                const bool dark = bar.IsDark();
                 loom::m3e::SetReducedMotion(settings.game_mode);
                 if (dock_ok) {
                     dock.SetSize(settings.dock_size);
                     dock.SetMagnify(settings.dock_magnify);
                     dock.SetChristmas(xmas);
-                    dock.SetMacOsMode(macos);
+                    dock.SetMacOsMode(macos, dark);
                 }
                 if (hub_ok) top_hub.SetMacOsMode(macos);
                 if (osd_ok) osd.SetMacOsMode(macos);
-                if (power_ok) power_overlay.SetMacOsMode(macos);
-                if (left_ok) left.SetWidthPercent(settings.left_panel);
+                if (power_ok) power_overlay.SetMacOsMode(macos, dark);
+                if (launcher_ok) launcher.SetMacOsMode(macos, dark);
+                if (start_ok) {
+                    start.SetChristmas(xmas);
+                    start.SetMacOsMode(macos, dark);
+                }
+                if (carousel_ok) carousel.SetMacOsMode(macos, dark);
+                if (left_ok) {
+                    left.SetWidthPercent(settings.left_panel);
+                    left.SetMacOsMode(macos, dark);
+                }
                 if (right_ok) {
                     right.SetWidthPercent(settings.right_panel);
                     right.SetGameMode(settings.game_mode);
+                    right.SetMacOsMode(macos, dark);
                 }
-                if (start_ok) start.SetChristmas(xmas);
-                if (widgets_ok) widgets.SetChristmas(xmas);
+                if (widgets_ok) {
+                    widgets.SetChristmas(xmas);
+                    widgets.SetMacOsMode(macos);
+                }
                 if (snow_ok) snow.SetEnabled(settings.snow && !settings.game_mode);
             };
             apply_look();
@@ -432,6 +445,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 loom::shell::SaveSettings(settings);
                 if (settings_ok) settings_window.Sync(settings);
                 if (osd_ok) osd.OnDarkMode(dark);
+                apply_look();
             };
             bar.on_wallpaper_seed = [&](uint32_t seed) {
                 if (settings_ok) settings_window.SetWallpaperSeed(seed);
@@ -452,11 +466,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 osd.SetColors(c);
                 start.SetColors(c);
             };
+            if (start_ok) {
+                start.on_open_changed = [&bar, &dock, dock_ok](bool open) {
+                    bar.SetStartOpen(open);
+                    if (dock_ok) dock.SetStartOpen(open);
+                };
+            }
             if (dock_ok) {
                 // The dock's start button opens Loom's Start (the search when Start is unavailable).
                 if (start_ok) {
                     dock.on_apps = [&start] { start.Toggle(); };
-                    start.on_open_changed = [&dock](bool open) { dock.SetStartOpen(open); };
                 }
                 else if (launcher_ok) dock.on_apps = [&launcher] { launcher.Toggle(); };
                 dock.SetEnabled(settings.dock_enabled);

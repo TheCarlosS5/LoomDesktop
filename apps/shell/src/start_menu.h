@@ -38,6 +38,7 @@ public:
     }
     void SetColors(const m3e::ii::Colors& colors);
     void SetChristmas(bool on) { christmas_ = on; }
+    void SetMacOsMode(bool on, bool dark) { macos_mode_ = on; dark_ = dark; if (IsVisible()) RequestFrame(); }
 
     /// Typing or a click on the search pill: open the launcher with this text.
     std::function<void(const std::wstring&)> on_search;
@@ -115,6 +116,8 @@ private:
     m3e::ii::Colors colors_{};
     std::wstring user_name_;
     bool christmas_ = false;
+    bool macos_mode_ = false;
+    bool dark_ = true;
 
     std::vector<sys::CatalogApp> apps_;           // alphabetical
     std::map<std::wstring, std::wstring> names_;  // id -> name

@@ -2,6 +2,22 @@
 
 Todos los cambios relevantes de **LoomDesktop** se documentan en este archivo.
 
+## [1.2.0] — 2026-12-08
+
+Rediseño completo del modo **macOS / iOS Liquid Glass** en todas las superficies del escritorio y corrección de la tecla `Win` sobre juegos/apps en pantalla completa.
+
+### Novedades principales
+- **Modo `macOS / iOS Liquid Glass` integral (todas las superficies)**:
+  - Nuevo primitivo nativo `Painter::GlassPanel` (vidrio líquido con brillo especular vertical y doble borde luminoso) y `Painter::TrafficLights` (semáforos rojo/amarillo/verde con glifos en hover).
+  - **Barra de menú macOS (`IiBar`)**: logo Apple en la esquina superior izquierda, app activa en negrita (`Finder` en escritorio) en línea horizontal limpia y brillo vítreo continuo/flotante/píldoras.
+  - **Dock macOS (`Dock` + `DockPreview`)**: bandeja en vidrio líquido, logo Apple por defecto con el preset, zoom con muelles suaves y punto indicador circular luminoso bajo las apps abiertas.
+  - **Spotlight (`Launcher`)**: superficie en vidrio líquido, lupa limpia sin contenedor circular y barra de selección azul macOS (`#0A84FF`).
+  - **Centro de Control (`SidebarRight`)**: deslizadores gruesos en píldora blanca estilo iOS/macOS, medallones circulares azules en tarjetas traslúcidas e interruptores verdes iOS (`#34C759`).
+  - **Ajustes del Sistema (`SettingsWindow`)**: semáforos macOS en la esquina superior izquierda (el botón rojo cierra la ventana), controles segmentados azules e interruptores verdes iOS.
+  - **Menú Inicio, `SidebarLeft`, `TopHub`, `PowerOverlay`, `WallpaperCarousel` y Widgets de escritorio**: todos adaptados con vidrio líquido y opacidad calibrada para máxima legibilidad sobre ventanas con texto.
+- **Tecla `Win` en juegos / pantalla completa o ventana completa sin bordes**:
+  - Ahora al abrir el Menú Inicio con `Win` mientras un juego o app está en pantalla completa (`ABN_FULLSCREENAPP`), **tanto la barra superior (`IiBar::SetStartOpen`) como el Dock (`Dock::SetStartOpen`)** emergen juntos por encima (`HWND_TOPMOST`) y vuelven a ocultarse automáticamente al cerrar el Menú Inicio.
+
 ## [1.1.0] — 2026-12-08
 
 Actualización mayor de personalización, animaciones fluidas, identidad visual y pruebas de estrés.

@@ -693,9 +693,14 @@ void SidebarRight::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     const D2D1_RECT_F panel = D2D1::RectF(w - kGaps - panel_w + dx, kGaps, w - kGaps + dx, h - kGaps);
 
     p.PushOpacity(std::min(1.0f, v * 1.5f));
-    p.Shadow(panel, kPanelRadius, ColorRgba{0, 0, 0, 0.45f});
-    p.FillRoundRect(panel, kPanelRadius, colors_.layer0);
-    p.StrokeRoundRect(panel, kPanelRadius, colors_.layer0_border, 1.0f);
+    const float rad = macos_mode_ ? 22.0f : kPanelRadius;
+    if (macos_mode_) {
+        p.GlassPanel(panel, rad, colors_.layer0, dark_, 0.89f, true);
+    } else {
+        p.Shadow(panel, rad, ColorRgba{0, 0, 0, 0.45f});
+        p.FillRoundRect(panel, rad, colors_.layer0);
+        p.StrokeRoundRect(panel, rad, colors_.layer0_border, 1.0f);
+    }
 
     // ---- Layout pass: measured heights, bottom group gives way first, then the column scrolls.
     const D2D1_RECT_F inner = Inset(panel, kPad, kPad);
@@ -821,12 +826,25 @@ void SidebarRight::DrawPowerRow(Painter& p, D2D1_RECT_F r) {
 
 void SidebarRight::DrawSlider(Painter& p, D2D1_RECT_F track, float value, const wchar_t* icon, HotId id, int index) {
     value = std::clamp(value, 0.0f, 1.0f);
+    const float w = track.right - track.left;
+    const float radius = (track.bottom - track.top) * 0.5f;
+    if (macos_mode_) {
+        // Authentic macOS Control Center pill slider: recessed translucent track + bright white fill + subtle thumb.
+        const ColorRgba bg = dark_ ? ColorRgba{1.0f, 1.0f, 1.0f, 0.14f} : ColorRgba{0.0f, 0.0f, 0.0f, 0.10f};
+        p.FillRoundRect(track, radius, bg);
+        p.StrokeRoundRect(track, radius, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.14f : 0.45f}, 0.8f);
+        const float fill_w = std::max(radius * 2.0f, w * value);
+        const D2D1_RECT_F fill = D2D1::RectF(track.left, track.top, track.left + fill_w, track.bottom);
+        p.FillRoundRect(fill, radius, ColorRgba{0.97f, 0.98f, 1.0f, 0.94f});
+        p.FillCircle(fill.right - radius, Center(track), radius - 2.0f, ColorRgba{1.0f, 1.0f, 1.0f, 1.0f});
+        p.Icon(icon, track.left + 16.0f, Center(track), 18.0f, ColorRgba{0.12f, 0.14f, 0.18f, 0.88f}, 1.0f);
+        AddHot(D2D1::RectF(track.left, track.top - 4.0f, track.right, track.bottom + 4.0f), id, index);
+        return;
+    }
     // M3 Expressive slider: active and inactive tracks split by a slim handle that stays
     // inside the track at both ends.
-    const float w = track.right - track.left;
     const float handle_x = track.left + 2.0f + (w - 4.0f) * value;
     const float gap = 5.0f;
-    const float radius = (track.bottom - track.top) * 0.5f;
     const float active_r = handle_x - gap;
     const float inactive_l = handle_x + gap;
     if (track.right - inactive_l > 2.0f) {
@@ -845,7 +863,12 @@ void SidebarRight::DrawSlider(Painter& p, D2D1_RECT_F track, float value, const 
 }
 
 void SidebarRight::DrawSliders(Painter& p, D2D1_RECT_F r) {
-    p.FillRoundRect(r, iis::rounding::kNormal, colors_.layer1);
+    if (macos_mode_) {
+        p.FillRoundRect(r, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.07f : 0.48f});
+        p.StrokeRoundRect(r, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.12f : 0.65f}, 1.0f);
+    } else {
+        p.FillRoundRect(r, iis::rounding::kNormal, colors_.layer1);
+    }
     float y = r.top + kSliderPadV;
     auto row = [&](SliderKind kind, float value, const wchar_t* icon, float right_room) {
         const D2D1_RECT_F track = D2D1::RectF(r.left + 10.0f, y + 5.0f, r.right - 10.0f - right_room, y + kSliderRowH - 5.0f);

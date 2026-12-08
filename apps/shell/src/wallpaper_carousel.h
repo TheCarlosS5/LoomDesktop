@@ -28,6 +28,7 @@ public:
     [[nodiscard]] bool IsOpen() const noexcept { return open_; }
 
     void SetColors(const m3e::ii::Colors& colors);
+    void SetMacOsMode(bool on, bool dark) { macos_mode_ = on; dark_ = dark; if (IsVisible()) RequestFrame(); }
     void SetDirectory(const std::wstring& dir);
 
     /// User picked a new folder inside the carousel (saved to settings.json).
@@ -73,6 +74,8 @@ private:
     [[nodiscard]] bool IsHover(HotId id, int a = 0) const { return hover_.id == id && hover_.a == a; }
 
     m3e::ii::Colors colors_{};
+    bool macos_mode_ = false;
+    bool dark_ = true;
     std::wstring configured_dir_;
     std::wstring active_dir_;
     std::wstring current_wallpaper_;

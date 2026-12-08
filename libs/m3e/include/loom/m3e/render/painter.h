@@ -53,6 +53,10 @@ public:
     void TintBitmap(ID2D1Bitmap* bitmap, D2D1_RECT_F dest, const ColorRgba& c);
     /// Soft drop shadow under a rounded rectangle (ii's StyledRectangularShadow), cheap layered strokes.
     void Shadow(D2D1_RECT_F r, float radius, const ColorRgba& c, float spread = 8.0f, float offset_y = 2.0f);
+    /// Apple Liquid Glass surface: translucent frosted tint, vertical specular sheen and dual-rim edge.
+    void GlassPanel(D2D1_RECT_F r, float radius, const ColorRgba& base, bool dark, float alpha = 0.74f, bool shadow = true);
+    /// macOS window traffic lights (red, yellow, green) starting with the first circle center at (left_x, cy).
+    void TrafficLights(float left_x, float cy, bool hover_group);
 
     static float TextWidth(std::wstring_view text, const FontSpec& font);
 

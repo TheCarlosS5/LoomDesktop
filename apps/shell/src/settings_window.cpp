@@ -361,15 +361,17 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kChoicePreset:
                         if (index == 1) {
                             s.ui_preset = "macos";
-                            s.bar_style = 1;
-                            s.bar_transparency = 30;
+                            s.bar_style = 0;
+                            s.bar_transparency = 38;
                             s.dock_magnify = true;
                             s.dock_monochrome = false;
+                            s.dock_icon = "apple";
                         } else {
                             s.ui_preset = "m3e";
                             s.bar_style = 0;
                             s.bar_transparency = 0;
                             s.dock_magnify = false;
+                            s.dock_icon = "apps";
                         }
                         break;
                     case kChoiceBarStyle: s.bar_style = std::clamp(index, 0, 2); break;
@@ -527,12 +529,22 @@ float SettingsWindow::SwitchRow(Painter& p, float y, int key, const std::wstring
         p.Text(label, D2D1::RectF(body_.left, row.top + 6.0f, text_right, row.top + 24.0f), colors_.on_layer1, Font(iis::font_size::kSmallie, 500.0f));
         p.Text(sub, D2D1::RectF(body_.left, row.top + 24.0f, text_right, row.bottom - 5.0f), colors_.subtext, Font(11.5f));
     }
-    p.FillRoundRect(track, iis::rounding::kFull, ColorRgba::Lerp(colors_.layer2, colors_.primary, t));
-    if (t < 0.99f) p.StrokeRoundRect(Inset(track, 1.0f, 1.0f), iis::rounding::kFull, colors_.subtext.WithAlpha(1.0f - t), 1.5f);
-    const float r = 6.0f + 3.0f * t;
-    const float cx = track.left + 12.0f + (44.0f - 24.0f) * t;
-    p.FillCircle(cx, Center(track), r, ColorRgba::Lerp(colors_.subtext, colors_.on_primary, t));
-    if (t > 0.5f) p.Icon(L"check", cx, Center(track), 13.0f, colors_.primary.WithAlpha((t - 0.5f) * 2.0f));
+    if (settings_.IsMacOs()) {
+        // Authentic iOS / macOS green toggle switch with pure white floating thumb.
+        const ColorRgba ios_green{0.204f, 0.780f, 0.349f, 1.0f};
+        const ColorRgba off_bg = settings_.dark ? ColorRgba{1.0f, 1.0f, 1.0f, 0.20f} : ColorRgba{0.0f, 0.0f, 0.0f, 0.16f};
+        p.FillRoundRect(track, iis::rounding::kFull, ColorRgba::Lerp(off_bg, ios_green, t));
+        const float cx = track.left + 12.0f + (44.0f - 24.0f) * t;
+        p.FillCircle(cx, Center(track) + 0.8f, 9.5f, ColorRgba{0.0f, 0.0f, 0.0f, 0.22f});
+        p.FillCircle(cx, Center(track), 9.5f, ColorRgba{1.0f, 1.0f, 1.0f, 1.0f});
+    } else {
+        p.FillRoundRect(track, iis::rounding::kFull, ColorRgba::Lerp(colors_.layer2, colors_.primary, t));
+        if (t < 0.99f) p.StrokeRoundRect(Inset(track, 1.0f, 1.0f), iis::rounding::kFull, colors_.subtext.WithAlpha(1.0f - t), 1.5f);
+        const float r = 6.0f + 3.0f * t;
+        const float cx = track.left + 12.0f + (44.0f - 24.0f) * t;
+        p.FillCircle(cx, Center(track), r, ColorRgba::Lerp(colors_.subtext, colors_.on_primary, t));
+        if (t > 0.5f) p.Icon(L"check", cx, Center(track), 13.0f, colors_.primary.WithAlpha((t - 0.5f) * 2.0f));
+    }
     p.PopLayer();
 
     if (enabled) hots_.push_back({row, HotId::Switch, key, 0});
@@ -552,10 +564,18 @@ float SettingsWindow::Choices(Painter& p, float y, int key, const std::vector<Op
         const D2D1_RECT_F r = D2D1::RectF(x, y, x + w, y + kChoiceH);
         const bool sel = static_cast<int>(i) == selected;
         const bool hover = IsHover(HotId::Choice, key, static_cast<int>(i));
-        const ColorRgba bg = sel ? colors_.primary : hover ? colors_.secondary_container_hover : colors_.secondary_container;
-        const ColorRgba fg = sel ? colors_.on_primary : colors_.on_secondary_container;
-        // M3 Expressive shape morph: selected pill becomes squarer.
-        p.FillRoundRect(r, sel ? 10.0f : iis::rounding::kFull, bg);
+        const bool mac = settings_.IsMacOs();
+        const ColorRgba mac_blue = settings_.dark ? ColorRgba{0.04f, 0.52f, 1.0f, 1.0f} : ColorRgba{0.0f, 0.48f, 1.0f, 1.0f};
+        const ColorRgba bg = mac
+            ? (sel ? mac_blue
+                   : ColorRgba{1.0f, 1.0f, 1.0f, hover ? (settings_.dark ? 0.14f : 0.72f) : (settings_.dark ? 0.08f : 0.48f)})
+            : (sel ? colors_.primary : hover ? colors_.secondary_container_hover : colors_.secondary_container);
+        const ColorRgba fg = mac
+            ? (sel ? ColorRgba{1.0f, 1.0f, 1.0f, 1.0f} : colors_.on_layer0)
+            : (sel ? colors_.on_primary : colors_.on_secondary_container);
+        // M3 Expressive shape morph vs macOS rounded segmented control.
+        p.FillRoundRect(r, mac ? 9.0f : (sel ? 10.0f : iis::rounding::kFull), bg);
+        if (mac && !sel) p.StrokeRoundRect(r, 9.0f, ColorRgba{1.0f, 1.0f, 1.0f, settings_.dark ? 0.12f : 0.60f}, 0.8f);
         float tx = r.left + 12.0f;
         if (o.icon) {
             p.Icon(o.icon, tx + 8.0f, Center(r), 17.0f, fg, sel ? 1.0f : 0.0f);
@@ -1146,7 +1166,7 @@ void SettingsWindow::DrawAbout(Painter& p, float& y) {
     p.Icon(L"auto_awesome", body_.left + 28.0f, y + 28.0f, 30.0f, colors_.on_primary_container, 1.0f);
     p.Text(L"LoomDesktop", D2D1::RectF(body_.left + 70.0f, y + 4.0f, body_.right, y + 32.0f), colors_.on_layer1,
            Font(iis::font_size::kHuge, 700.0f));
-    p.Text(T(L"Version 1.1.0", L"Versión 1.1.0"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
+    p.Text(T(L"Version 1.2.0", L"Versión 1.2.0"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
            Font(iis::font_size::kSmall));
     y += 72.0f;
     y = Paragraph(p, y,
@@ -1177,35 +1197,53 @@ void SettingsWindow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     // Scale in from the center (ii's window pop-in), with fade.
     const float cx = MidX(panel_), cy = Center(panel_);
     ctx->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F(cx, cy)));
+    const bool mac = settings_.IsMacOs();
+    const float rad = mac ? 18.0f : kRadius;
     p.PushOpacity(std::min(1.0f, v * 1.3f));
-    p.Shadow(panel_, kRadius, ColorRgba{0, 0, 0, 0.5f});
-    p.FillRoundRect(panel_, kRadius, colors_.layer0);
-    p.StrokeRoundRect(panel_, kRadius, colors_.layer0_border, 1.0f);
+    if (mac) {
+        p.GlassPanel(panel_, rad, colors_.layer0, settings_.dark, 0.92f, true);
+    } else {
+        p.Shadow(panel_, rad, ColorRgba{0, 0, 0, 0.5f});
+        p.FillRoundRect(panel_, rad, colors_.layer0);
+        p.StrokeRoundRect(panel_, rad, colors_.layer0_border, 1.0f);
+    }
 
-    // Header: compact title + close (drag anywhere else on it).
+    // Header: macOS Traffic Lights on top-left or M3E icon + close button on right.
     header_ = D2D1::RectF(panel_.left, panel_.top, panel_.right, panel_.top + kHeaderH);
-    p.FillCircle(panel_.left + kRailW * 0.5f, Center(header_), 15.0f, colors_.primary_container);
-    p.Icon(L"palette", panel_.left + kRailW * 0.5f, Center(header_), 17.0f, colors_.on_primary_container, 1.0f);
-    p.Text(T(L"Loom settings", L"Configuración de Loom"), D2D1::RectF(panel_.left + kRailW, header_.top, panel_.right - 64.0f, header_.bottom),
-           colors_.on_layer0, Font(iis::font_size::kNormal, 600.0f));
-    const D2D1_RECT_F close = D2D1::RectF(panel_.right - 48.0f, Center(header_) - 16.0f, panel_.right - 16.0f, Center(header_) + 16.0f);
-    if (IsHover(HotId::Close)) p.FillRoundRect(close, iis::rounding::kFull, colors_.layer0_hover);
-    p.Icon(L"close", MidX(close), Center(close), 20.0f, colors_.on_layer0);
-    hots_.push_back({close, HotId::Close, 0, 0});
+    if (mac) {
+        const D2D1_RECT_F lights_hit = D2D1::RectF(panel_.left + 12.0f, Center(header_) - 12.0f, panel_.left + 74.0f, Center(header_) + 12.0f);
+        p.TrafficLights(panel_.left + 22.0f, Center(header_), IsHover(HotId::Close));
+        hots_.push_back({lights_hit, HotId::Close, 0, 0});
+        p.Text(T(L"System Settings · Loom", L"Ajustes del Sistema · Loom"),
+               D2D1::RectF(panel_.left + kRailW, header_.top, panel_.right - 24.0f, header_.bottom),
+               colors_.on_layer0, Font(iis::font_size::kSmall, 600.0f));
+    } else {
+        p.FillCircle(panel_.left + kRailW * 0.5f, Center(header_), 15.0f, colors_.primary_container);
+        p.Icon(L"palette", panel_.left + kRailW * 0.5f, Center(header_), 17.0f, colors_.on_primary_container, 1.0f);
+        p.Text(T(L"Loom settings", L"Configuración de Loom"), D2D1::RectF(panel_.left + kRailW, header_.top, panel_.right - 64.0f, header_.bottom),
+               colors_.on_layer0, Font(iis::font_size::kNormal, 600.0f));
+        const D2D1_RECT_F close = D2D1::RectF(panel_.right - 48.0f, Center(header_) - 16.0f, panel_.right - 16.0f, Center(header_) + 16.0f);
+        if (IsHover(HotId::Close)) p.FillRoundRect(close, iis::rounding::kFull, colors_.layer0_hover);
+        p.Icon(L"close", MidX(close), Center(close), 20.0f, colors_.on_layer0);
+        hots_.push_back({close, HotId::Close, 0, 0});
+    }
 
     // Navigation rail with a gliding pill indicator.
     const float rail_top = header_.bottom + 2.0f;
     const float rail_cx = panel_.left + kRailW * 0.5f;
+    const ColorRgba mac_blue = settings_.dark ? ColorRgba{0.04f, 0.52f, 1.0f, 1.0f} : ColorRgba{0.0f, 0.48f, 1.0f, 1.0f};
     const D2D1_RECT_F pill = D2D1::RectF(rail_cx - 25.0f, rail_top + rail_y_.value + 3.0f, rail_cx + 25.0f, rail_top + rail_y_.value + 31.0f);
-    p.FillRoundRect(pill, iis::rounding::kFull, colors_.secondary_container);
+    p.FillRoundRect(pill, mac ? 9.0f : iis::rounding::kFull, mac ? mac_blue : colors_.secondary_container);
     for (int i = 0; i < kPageCount; ++i) {
         const float top = rail_top + i * kRailItemH;
         const D2D1_RECT_F item = D2D1::RectF(panel_.left + 6.0f, top, panel_.left + kRailW - 6.0f, top + kRailItemH - 2.0f);
         const bool cur = i == page_;
         if (!cur && IsHover(HotId::Page, i)) {
-            p.FillRoundRect(D2D1::RectF(rail_cx - 25.0f, top + 3.0f, rail_cx + 25.0f, top + 31.0f), iis::rounding::kFull, colors_.layer0_hover);
+            p.FillRoundRect(D2D1::RectF(rail_cx - 25.0f, top + 3.0f, rail_cx + 25.0f, top + 31.0f), mac ? 9.0f : iis::rounding::kFull,
+                            mac ? ColorRgba{1.0f, 1.0f, 1.0f, settings_.dark ? 0.10f : 0.45f} : colors_.layer0_hover);
         }
-        p.Icon(kPages[i].icon, rail_cx, top + 17.0f, 20.0f, cur ? colors_.on_secondary_container : colors_.on_layer0, cur ? 1.0f : 0.0f);
+        const ColorRgba ic_col = cur ? (mac ? ColorRgba{1.0f, 1.0f, 1.0f, 1.0f} : colors_.on_secondary_container) : colors_.on_layer0;
+        p.Icon(kPages[i].icon, rail_cx, top + 17.0f, 20.0f, ic_col, cur ? 1.0f : 0.0f);
         p.Text(T(kPages[i].en, kPages[i].es), D2D1::RectF(item.left, top + 33.0f, item.right, top + 51.0f), colors_.on_layer0,
                Font(11.0f, cur ? 600.0f : 400.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
         hots_.push_back({item, HotId::Page, i, 0});
@@ -1213,7 +1251,12 @@ void SettingsWindow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
 
     // Page card
     page_rect_ = D2D1::RectF(panel_.left + kRailW, header_.bottom, panel_.right - 14.0f, panel_.bottom - 14.0f);
-    p.FillRoundRect(page_rect_, iis::rounding::kNormal, colors_.layer1);
+    if (mac) {
+        p.FillRoundRect(page_rect_, 14.0f, ColorRgba{1.0f, 1.0f, 1.0f, settings_.dark ? 0.05f : 0.48f});
+        p.StrokeRoundRect(page_rect_, 14.0f, ColorRgba{1.0f, 1.0f, 1.0f, settings_.dark ? 0.10f : 0.65f}, 1.0f);
+    } else {
+        p.FillRoundRect(page_rect_, iis::rounding::kNormal, colors_.layer1);
+    }
     const float page_w = page_rect_.right - page_rect_.left;
     const float body_w = std::min(kBodyMaxW, page_w - 56.0f);
     body_ = D2D1::RectF(page_rect_.left + (page_w - body_w) * 0.5f, page_rect_.top, page_rect_.left + (page_w - body_w) * 0.5f + body_w,
