@@ -57,7 +57,7 @@ const char* TypeName(WidgetType t) {
 
 int StyleCount(WidgetType t) {
     switch (t) {
-        case WidgetType::Clock: return 4;
+        case WidgetType::Clock: return 10;
         case WidgetType::Photo: return 3;
         case WidgetType::Resources: return 2;
         case WidgetType::Music: return 3;
@@ -128,8 +128,19 @@ D2D1_SIZE_F WidgetWindow::ContentSize() const {
     const bool lyrics = owner_.LyricsEnabled();
     switch (config.type) {
         case WidgetType::Clock: {
-            static const D2D1_SIZE_F sizes[] = {{400, 190}, {270, 300}, {250, 296}, {236, 280}};
-            return sizes[std::clamp(config.style, 0, 3)];
+            static const D2D1_SIZE_F sizes[] = {
+                {400, 190},  // 0: Digital
+                {270, 300},  // 1: Pixel Stacked
+                {250, 296},  // 2: M3 Cookie Analog
+                {236, 280},  // 3: Minimal Analog
+                {390, 178},  // 4: Nothing Dot Matrix (Doto)
+                {410, 196},  // 5: LMO Albert Split
+                {410, 184},  // 6: crDroid Audiowide Cyber
+                {290, 300},  // 7: LMO Cabin Sketch
+                {360, 216},  // 8: LMO Editorial Serif (Playfair)
+                {380, 182},  // 9: LMO Special Elite Typewriter
+            };
+            return sizes[std::clamp(config.style, 0, 9)];
         }
         case WidgetType::Photo:
             return config.style == 2 ? D2D1::SizeF(360, 240) : D2D1::SizeF(240, 240);
@@ -191,15 +202,17 @@ void WidgetWindow::ReloadPhoto() {
 
 void WidgetWindow::UpdateTimer() {
     switch (config.type) {
-        case WidgetType::Clock:
-            if (config.style >= 2) {
-                SetTimer(Hwnd(), kClockTimer, 1000, nullptr);  // analog: the seconds move
+        case WidgetType::Clock: {
+            const bool has_seconds = config.style == 2 || config.style == 3 || config.style == 4 || config.style == 6 || config.style == 9;
+            if (has_seconds) {
+                SetTimer(Hwnd(), kClockTimer, 1000, nullptr);
             } else {
                 SYSTEMTIME now{};
                 GetLocalTime(&now);
                 SetTimer(Hwnd(), kClockTimer, (60 - now.wSecond) * 1000 - now.wMilliseconds + 20, nullptr);
             }
             break;
+        }
         case WidgetType::Music:
             if (owner_.Media().playing) SetTimer(Hwnd(), kMusicTimer, 250, nullptr);
             else KillTimer(Hwnd(), kMusicTimer);

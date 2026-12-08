@@ -37,6 +37,11 @@ public:
     bool LoadFontsFrom(const std::wstring& dir);
     [[nodiscard]] bool HasFamily(const wchar_t* family) const;
 
+    /// Overrides the active UI font used whenever FontSpec asks for `fonts::kMain`.
+    /// Clears cached text formats so every window repaints with the new family immediately.
+    void SetMainFamily(std::wstring family);
+    [[nodiscard]] const std::wstring& MainFamily() const noexcept { return main_family_; }
+
     /// Single-line text format (no wrap, vertically centered, ellipsis on overflow). Cached.
     IDWriteTextFormat* Format(const FontSpec& spec, DWRITE_TEXT_ALIGNMENT align);
 
@@ -63,6 +68,7 @@ private:
     Microsoft::WRL::ComPtr<IDWriteInlineObject> ellipsis_;
     bool has_main_ = false;
     bool has_icons_ = false;
+    std::wstring main_family_;
     std::map<std::tuple<std::wstring, int, int, int, int>, Microsoft::WRL::ComPtr<IDWriteTextFormat>> formats_;
 };
 

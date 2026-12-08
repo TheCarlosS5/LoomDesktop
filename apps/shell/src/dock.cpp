@@ -446,9 +446,14 @@ void Dock::ApplySuppression() {
         reveal_.Snap(0.0f);
         Hide();
         if (edge_) edge_->Hide();
-        if (!enabled_ && pinned_) appbar_.Unregister();  // give the reserved space back
+        if (!enabled_ && pinned_) {
+            appbar_.Unregister();  // give the reserved space back
+            g_dock_reserve = RECT{};
+            g_dock_bar = RECT{};
+            if (on_layout_changed) on_layout_changed();
+        }
     } else {
-        if (edge_) edge_->Show();
+        if (edge_ && !pinned_) edge_->Show();
         if (pinned_) {
             appbar_.Register(Hwnd());
             Reposition();
@@ -478,6 +483,7 @@ void Dock::SetSize(int percent) {
     const float size = static_cast<float>(std::clamp(percent, 60, 160)) / 100.0f;
     if (std::fabs(size - size_) < 0.001f) return;
     size_ = size;
+    eff_scale_ = size;
     if (!Hwnd()) return;  // Init creates the window at this size
     window_width_px_ = 0;
     Relayout();
@@ -525,14 +531,29 @@ void Dock::ApplyHitRegion() {
     SetWindowRgn(Hwnd(), CreateRectRgn(x0, std::max(0, win_h - bar_h), std::min(win_w, x0 + bar_w), win_h), TRUE);
 }
 
+void Dock::UpdateFitScale(int monitor_w_px) {
+    const float dpi_scale = std::max(0.5f, DpiScale());
+    const float monitor_w_dip = static_cast<float>(monitor_w_px) / dpi_scale;
+    const float max_pill_dip = std::max(160.0f, monitor_w_dip - 16.0f);
+    const float raw_pill = std::max(ContentWidth(false), ContentWidth(true)) + 2.0f * kPad;
+    if (raw_pill > 0.0f && raw_pill * size_ > max_pill_dip) {
+        eff_scale_ = std::max(0.25f, max_pill_dip / raw_pill);
+    } else {
+        eff_scale_ = size_;
+    }
+    const float slack = std::max(0.0f, max_pill_dip - raw_pill * eff_scale_);
+    mag_gain_ = magnify_ ? std::clamp(slack / (kMagExtraW * eff_scale_), 0.0f, 1.0f) : 0.0f;
+}
+
 void Dock::UpdateMagnify() {
-    const bool on = magnify_ && hovered_ && pointer_x_ >= 0.0f;
+    const bool on = magnify_ && hovered_ && pointer_x_ >= 0.0f && mag_gain_ > 0.01f;
+    const float peak = 1.0f + (kMagMax - 1.0f) * mag_gain_;
     auto zoom = [&](float base_cx) {
         if (!on) return 1.0f;
         const float d = std::fabs(pointer_x_ - base_cx);
         if (d >= kMagRange) return 1.0f;
         const float c = std::cos(d / kMagRange * kPi * 0.5f);
-        return 1.0f + (kMagMax - 1.0f) * c * c;
+        return 1.0f + (peak - 1.0f) * c * c;
     };
     for (auto& it : items_) it.mag.SetTarget(it.gone ? 1.0f : zoom(it.base_cx));
     apps_mag_.SetTarget(zoom(apps_base_cx_));
@@ -600,22 +621,43 @@ float Dock::ContentWidth(bool animated) const {
 }
 
 void Dock::Relayout() {
-    // Always with the zoom's room when it is on (see ApplyHitRegion).
-    const float logical = std::max(ContentWidth(false), ContentWidth(true)) + 2 * kPad + 2 * kElev + (magnify_ ? kMagExtraW : 0.0f);
-    const int width = static_cast<int>(std::ceil(logical * U())) + 2;
-    if (width == window_width_px_) return;
+    HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(monitor, &mi);
+    const int mon_w = std::max(1, static_cast<int>(mi.rcMonitor.right - mi.rcMonitor.left));
+    UpdateFitScale(mon_w);
+
+    // Always with the zoom's room when it is on (see ApplyHitRegion), clamped to the monitor.
+    const float logical = std::max(ContentWidth(false), ContentWidth(true)) + 2 * kPad + 2 * kElev + (magnify_ ? kMagExtraW * mag_gain_ : 0.0f);
+    const int width = std::min(mon_w, static_cast<int>(std::ceil(logical * U())) + 2);
+    const int content_px = std::min(mon_w, static_cast<int>(std::lround((ContentWidth(false) + 2 * kPad) * U())));
+    if (width == window_width_px_ && content_px == last_content_px_ && std::fabs(eff_scale_ - last_eff_scale_) < 0.001f) return;
     window_width_px_ = width;
+    last_content_px_ = content_px;
+    last_eff_scale_ = eff_scale_;
     Reposition();
 }
 
 void Dock::Reposition() {
+    if (repositioning_) return;
+    repositioning_ = true;
+
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     MONITORINFO mi{sizeof(mi)};
     GetMonitorInfoW(monitor, &mi);
+    const int mon_w = std::max(1, static_cast<int>(mi.rcMonitor.right - mi.rcMonitor.left));
+    UpdateFitScale(mon_w);
     const float scale = U();
+    const float logical = std::max(ContentWidth(false), ContentWidth(true)) + 2 * kPad + 2 * kElev + (magnify_ ? kMagExtraW * mag_gain_ : 0.0f);
+    window_width_px_ = std::min(mon_w, static_cast<int>(std::ceil(logical * scale)) + 2);
     const int h = static_cast<int>(std::lround((kWindowHeight + (magnify_ ? kMagHead : 0.0f)) * scale));
     const int cx = (mi.rcMonitor.left + mi.rcMonitor.right) / 2;
-    const int content = static_cast<int>(std::lround((ContentWidth(false) + 2 * kPad) * scale));
+    const int content = std::min(mon_w, static_cast<int>(std::lround((ContentWidth(false) + 2 * kPad) * scale)));
+    last_content_px_ = content;
+    last_eff_scale_ = eff_scale_;
+
+    const RECT prev_reserve = g_dock_reserve;
+    const RECT prev_bar = g_dock_bar;
 
     int bottom = mi.rcWork.bottom;
     g_dock_reserve = RECT{};
@@ -626,19 +668,34 @@ void Dock::Reposition() {
         RECT area = mi.rcMonitor;
         const RECT granted = appbar_.ReserveBottom(area, thickness);
         bottom = granted.bottom;
+        GetMonitorInfoW(monitor, &mi);
         // The side panels may use the band beside the dock.
         g_dock_reserve = granted;
         // The dock's visible pill (no shadow): a panel may come right up beside it.
-        g_dock_bar = RECT{cx - content / 2, granted.top, cx + content / 2, granted.bottom};
+        g_dock_bar = RECT{std::max<LONG>(mi.rcMonitor.left, cx - content / 2), granted.top,
+                          std::min<LONG>(mi.rcMonitor.right, cx + content / 2), granted.bottom};
     }
     work_ = mi.rcWork;
-    SetBounds(cx - window_width_px_ / 2, bottom - h, window_width_px_, h);
+    const int win_x = std::clamp(cx - window_width_px_ / 2, static_cast<int>(mi.rcMonitor.left),
+                                 static_cast<int>(mi.rcMonitor.right) - window_width_px_);
+    SetBounds(win_x, bottom - h, window_width_px_, h);
     ApplyHitRegion();
     if (edge_) {
-        const int strip = std::max(2, static_cast<int>(std::lround(2.0f * DpiScale())));
-        // Bottom of the work area: the screen edge, or the line just above a bottom taskbar.
-        edge_->SetBounds(cx - content / 2, mi.rcWork.bottom - strip, content, strip);
+        if (pinned_ || fullscreen_hidden_ || !enabled_) {
+            edge_->Hide();
+        } else {
+            const int strip = std::max(2, static_cast<int>(std::lround(2.0f * DpiScale())));
+            const int edge_x = std::clamp(cx - content / 2, static_cast<int>(mi.rcMonitor.left),
+                                          static_cast<int>(mi.rcMonitor.right) - content);
+            // Bottom of the work area: the screen edge, or the line just above a bottom taskbar.
+            edge_->SetBounds(edge_x, mi.rcWork.bottom - strip, content, strip);
+            edge_->Show();
+        }
     }
+
+    const bool layout_changed = !EqualRect(&prev_reserve, &g_dock_reserve) || !EqualRect(&prev_bar, &g_dock_bar);
+    repositioning_ = false;
+    if (layout_changed && on_layout_changed) on_layout_changed();
 }
 
 // ------------------------------------------------------------------------------ reveal
@@ -787,7 +844,7 @@ void Dock::ClickApp(size_t index) {
 // ---------------------------------------------------------------------------- input
 
 Dock::Hit Dock::HitTest(float x, float y, size_t* index) const {
-    const float top = LogicalHeight() / size_ - kWindowHeight;  // room above the bar while zoomed
+    const float top = LogicalHeight() / eff_scale_ - kWindowHeight;  // room above the bar while zoomed
     const float offset = (1.0f - reveal_.value) * kWindowHeight;
     const float bar_top = top + kElev + offset, bar_bottom = top + kWindowHeight - kGaps + offset;
     if (y > bar_bottom) return Hit::None;
@@ -805,8 +862,8 @@ Dock::Hit Dock::HitTest(float x, float y, size_t* index) const {
 }
 
 void Dock::OnPointerMove(float x, float y) {
-    x /= size_;
-    y /= size_;
+    x /= eff_scale_;
+    y /= eff_scale_;
     if (!hovered_ && magnify_) Grow(true);
     hovered_ = true;
     pointer_x_ = x;
@@ -840,13 +897,13 @@ void Dock::OnPointerLeave() {
 }
 
 void Dock::OnPointerDown(PointerButton, float x, float y) {
-    pressed_hit_ = HitTest(x / size_, y / size_, &pressed_index_);
+    pressed_hit_ = HitTest(x / eff_scale_, y / eff_scale_, &pressed_index_);
     RequestFrame();
 }
 
 void Dock::OnPointerUp(PointerButton button, float x, float y) {
     size_t index = 0;
-    const Hit hit = HitTest(x / size_, y / size_, &index);
+    const Hit hit = HitTest(x / eff_scale_, y / eff_scale_, &index);
     const Hit pressed = pressed_hit_;
     pressed_hit_ = Hit::None;
     RequestFrame();
@@ -987,11 +1044,11 @@ ID2D1Bitmap1* Dock::IconBitmap(ID2D1DeviceContext5* ctx, const sys::AppEntry& ap
 
 void Dock::OnRender(ID2D1DeviceContext5* ctx, float w_dip, float h_dip) {
     Painter p(ctx);
-    // Everything below is in dock units: DIPs times the dock's size setting.
+    // Everything below is in dock units: DIPs times the effective dock scale.
     D2D1_MATRIX_3X2_F base{};
     ctx->GetTransform(&base);
-    ctx->SetTransform(D2D1::Matrix3x2F::Scale(size_, size_) * base);
-    const float w = w_dip / size_, h = h_dip / size_;
+    ctx->SetTransform(D2D1::Matrix3x2F::Scale(eff_scale_, eff_scale_) * base);
+    const float w = w_dip / eff_scale_, h = h_dip / eff_scale_;
     const float top = h - kWindowHeight;  // room above the bar while the zoom is on
     const float offset = std::round((1.0f - reveal_.value) * kWindowHeight);
 
@@ -1016,7 +1073,6 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w_dip, float h_dip) {
     p.Shadow(bg, iis::rounding::kLarge, ColorRgba{0, 0, 0, 0.40f});
     p.FillRoundRect(bg, iis::rounding::kLarge, colors_.layer0);
     p.StrokeRoundRect(bg, iis::rounding::kLarge, colors_.layer0_border, 1.0f);
-    if (christmas_) DrawFairyLights(p, bg.left + 18.0f, bg.right - 18.0f, bg.top - 1.0f, 26.0f);
 
     float x = bg.left + kPad;
     float bx = base_left + kPad;  // the same walk without zoom: where the zoom is measured from

@@ -18,5 +18,5 @@ tags: [loom/arquitectura]
 contraste y modo oscuro. El modo oscuro también se cambia con `Ctrl+Win+Shift+D` o con el botón de la
 barra.
 
-**Tema de temporada:** gorritos y lucecitas de Navidad ([[seasonal]]). En una instalación nueva viene
+**Tema de temporada:** gorritos de Navidad ([[seasonal]]). En una instalación nueva viene
 en `"none"`.

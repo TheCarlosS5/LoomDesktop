@@ -189,6 +189,9 @@ public:
     [[nodiscard]] bool Christmas() const { return christmas_; }
     void SetClock24h(bool on) {
         clock_24h_ = on;
+        RedrawAll();
+    }
+    void RedrawAll() {
         for (auto& w : widgets_) w->Redraw();
     }
     [[nodiscard]] bool Clock24h() const { return clock_24h_; }

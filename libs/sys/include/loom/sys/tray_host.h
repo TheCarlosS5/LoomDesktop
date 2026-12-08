@@ -50,6 +50,17 @@ public:
     /// Where the icon is on screen (answers Shell_NotifyIconGetRect).
     void SetIconRect(const std::wstring& key, RECT screen);
 
+    /// Temporarily yields "Shell_TrayWnd" z-order back to Explorer while Loom itself calls
+    /// SHAppBarMessage (shell32 allocates SHAllocShared for the PID of FindWindow("Shell_TrayWnd"),
+    /// so AppBar calls must hit Explorer directly rather than forwarding through Loom).
+    class ScopedYield {
+    public:
+        ScopedYield();
+        ~ScopedYield();
+        ScopedYield(const ScopedYield&) = delete;
+        ScopedYield& operator=(const ScopedYield&) = delete;
+    };
+
 private:
     struct Entry {
         std::wstring key, ident, tip, exe;

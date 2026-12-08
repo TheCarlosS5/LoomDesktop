@@ -58,6 +58,10 @@ public:
     /// Downloads the full image into Loom's wallpapers folder and sets it as the desktop
     /// background; `done` (UI thread) gets the saved path, or "" on failure.
     static void SetAsWallpaper(HWND hwnd, const std::wstring& url, std::function<void(std::wstring)> done);
+    /// Picks a random widescreen SFW wallpaper from Konachan (`anime = true`) or Wallhaven
+    /// general (`anime = false`), downloads it and applies it; `done` runs on hwnd's UI thread.
+    static void FetchRandomWallpaper(HWND hwnd, bool anime,
+                                     std::function<void(std::wstring saved, std::wstring error)> done);
 };
 
 } // namespace loom::shell

@@ -25,17 +25,17 @@ namespace iis = loom::m3e::ii;
 
 namespace {
 
-// ii's settings app: a navigation rail and pages of ContentSections inside a layer1 card.
+// Compact M3E settings layout: sleek navigation rail, scannable controls, live crDroid font tiles.
 constexpr float kElev = iis::sizes::kElevationMargin;
-constexpr float kWinW = 880.0f;
-constexpr float kWinH = 620.0f;
+constexpr float kWinW = 860.0f;
+constexpr float kWinH = 590.0f;
 constexpr float kRadius = iis::rounding::kLarge;
-constexpr float kHeaderH = 64.0f;
-constexpr float kRailW = 96.0f;
-constexpr float kRailItemH = 68.0f;
-constexpr float kBodyMaxW = 640.0f;
-constexpr float kChoiceH = 38.0f;
-constexpr float kSwatch = 40.0f;
+constexpr float kHeaderH = 52.0f;
+constexpr float kRailW = 84.0f;
+constexpr float kRailItemH = 56.0f;
+constexpr float kBodyMaxW = 700.0f;
+constexpr float kChoiceH = 31.0f;
+constexpr float kSwatch = 30.0f;
 
 // Control keys
 constexpr int kChoiceMode = 1, kChoiceSource = 2, kChoiceVariant = 3, kChoiceContrast = 4, kChoiceTone = 5;
@@ -59,7 +59,26 @@ int IndexOf(const int (&steps)[N], int value) {
 }
 
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32;
-constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60;
+constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80;
+
+struct FontChoice {
+    const char* id;
+    const wchar_t* family;
+    const wchar_t* label;
+};
+constexpr FontChoice kUiFonts[] = {
+    {"Google Sans Flex", L"Google Sans Flex", L"Google Sans"},
+    {"Poppins", L"Poppins", L"Poppins"},
+    {"Nunito", L"Nunito", L"Nunito"},
+    {"Rubik", L"Rubik", L"Rubik"},
+    {"Comfortaa", L"Comfortaa", L"Comfortaa"},
+    {"Exo 2", L"Exo 2", L"Exo 2"},
+    {"Quicksand", L"Quicksand", L"Quicksand"},
+    {"Plus Jakarta Sans", L"Plus Jakarta Sans", L"Jakarta Sans"},
+    {"Space Grotesk", L"Space Grotesk", L"Space Grotesk"},
+    {"JetBrains Mono", L"JetBrains Mono", L"JetBrains Mono"},
+    {"Segoe UI Variable Text", L"Segoe UI Variable Text", L"Segoe UI"},
+};
 
 constexpr uint32_t kPresets[] = {0xFF6750A4, 0xFF1E88E5, 0xFF00ACC1, 0xFF00897B, 0xFF43A047, 0xFF9E9D24,
                                  0xFFFBC02D, 0xFFF4511E, 0xFFE53935, 0xFFD81B60, 0xFF6D4C41, 0xFF607D8B};
@@ -341,6 +360,14 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
         case HotId::Sticker:
             ChooseSticker(hot->b);
             break;
+        case HotId::FontTile: {
+            const int index = hot->b;
+            if (index >= 0 && index < static_cast<int>(std::size(kUiFonts))) {
+                const std::string id = kUiFonts[index].id;
+                Change([id](LoomSettings& s) { s.ui_font = id; });
+            }
+            break;
+        }
         default:
             break;
     }
@@ -390,6 +417,30 @@ void SettingsWindow::RunLink(int key) {
                 on_open_widgets();
             }
             break;
+        case kLinkWallpaper + 0: {
+            Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
+            if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) {
+                DWORD opts = 0;
+                if (SUCCEEDED(dialog->GetOptions(&opts))) dialog->SetOptions(opts | FOS_PICKFOLDERS | FOS_PATHMUSTEXIST);
+                dialog->SetTitle(T(L"Choose wallpapers folder", L"Elige la carpeta de fondos").c_str());
+                Microsoft::WRL::ComPtr<IShellItem> item;
+                PWSTR path = nullptr;
+                if (SUCCEEDED(dialog->Show(Hwnd())) && SUCCEEDED(dialog->GetResult(&item)) &&
+                    SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
+                    const std::wstring dir = path;
+                    CoTaskMemFree(path);
+                    Change([dir](LoomSettings& s) { s.wallpaper_dir = dir; });
+                }
+            }
+            SetForegroundWindow(Hwnd());
+            break;
+        }
+        case kLinkWallpaper + 1:
+            if (on_open_wallpapers) {
+                Close();
+                on_open_wallpapers();
+            }
+            break;
         default: break;
     }
 }
@@ -398,70 +449,70 @@ void SettingsWindow::RunLink(int key) {
 // drawing: controls
 
 float SettingsWindow::Section(Painter& p, float y, const wchar_t* icon, const std::wstring& title) {
-    p.Icon(icon, body_.left + 11.0f, y + 15.0f, 22.0f, colors_.primary, 1.0f);
-    p.Text(title, D2D1::RectF(body_.left + 32.0f, y, body_.right, y + 30.0f), colors_.on_layer1, Font(iis::font_size::kLarge, 600.0f));
-    return y + 38.0f;
+    p.Icon(icon, body_.left + 9.0f, y + 12.0f, 18.0f, colors_.primary, 1.0f);
+    p.Text(title, D2D1::RectF(body_.left + 26.0f, y, body_.right, y + 24.0f), colors_.on_layer1, Font(iis::font_size::kSmall, 600.0f));
+    return y + 28.0f;
 }
 
 float SettingsWindow::SwitchRow(Painter& p, float y, int key, const std::wstring& label, const std::wstring& sub, bool on,
                                 bool enabled) {
-    const float h = sub.empty() ? 48.0f : 62.0f;
-    const D2D1_RECT_F row = D2D1::RectF(body_.left - 10.0f, y, body_.right + 10.0f, y + h);
+    const float h = sub.empty() ? 38.0f : 48.0f;
+    const D2D1_RECT_F row = D2D1::RectF(body_.left - 8.0f, y, body_.right + 8.0f, y + h);
     if (enabled && IsHover(HotId::Switch, key)) p.FillRoundRect(row, iis::rounding::kSmall, colors_.layer1_hover);
 
-    // M3 switch: 52x32 track; thumb grows from 16 to 24 when on.
+    // Compact M3 switch: 44x24 track; thumb grows from 12 to 18 when on.
     auto [it, inserted] = switch_anim_.try_emplace(key, on ? 1.0f : 0.0f, iis::motion::kElementMoveFast, 0.002f);
     if (it->second.target != (on ? 1.0f : 0.0f)) it->second.SetTarget(on ? 1.0f : 0.0f);
     const float t = std::clamp(it->second.value, 0.0f, 1.0f);
-    const D2D1_RECT_F track = D2D1::RectF(row.right - 10.0f - 52.0f, Center(row) - 16.0f, row.right - 10.0f, Center(row) + 16.0f);
+    const D2D1_RECT_F track = D2D1::RectF(row.right - 8.0f - 44.0f, Center(row) - 12.0f, row.right - 8.0f, Center(row) + 12.0f);
 
     p.PushOpacity(enabled ? 1.0f : 0.4f);
-    const float text_right = track.left - 16.0f;
+    const float text_right = track.left - 14.0f;
     if (sub.empty()) {
-        p.Text(label, D2D1::RectF(body_.left, row.top, text_right, row.bottom), colors_.on_layer1, Font(iis::font_size::kSmall));
+        p.Text(label, D2D1::RectF(body_.left, row.top, text_right, row.bottom), colors_.on_layer1, Font(iis::font_size::kSmallie, 500.0f));
     } else {
-        p.Text(label, D2D1::RectF(body_.left, row.top + 9.0f, text_right, row.top + 31.0f), colors_.on_layer1, Font(iis::font_size::kSmall));
-        p.Text(sub, D2D1::RectF(body_.left, row.top + 31.0f, text_right, row.bottom - 9.0f), colors_.subtext, Font(iis::font_size::kSmaller));
+        p.Text(label, D2D1::RectF(body_.left, row.top + 6.0f, text_right, row.top + 24.0f), colors_.on_layer1, Font(iis::font_size::kSmallie, 500.0f));
+        p.Text(sub, D2D1::RectF(body_.left, row.top + 24.0f, text_right, row.bottom - 5.0f), colors_.subtext, Font(11.5f));
     }
     p.FillRoundRect(track, iis::rounding::kFull, ColorRgba::Lerp(colors_.layer2, colors_.primary, t));
-    if (t < 0.99f) p.StrokeRoundRect(Inset(track, 1.0f, 1.0f), iis::rounding::kFull, colors_.subtext.WithAlpha(1.0f - t), 2.0f);
-    const float r = 8.0f + 4.0f * t;
-    const float cx = track.left + 16.0f + (52.0f - 32.0f) * t;
+    if (t < 0.99f) p.StrokeRoundRect(Inset(track, 1.0f, 1.0f), iis::rounding::kFull, colors_.subtext.WithAlpha(1.0f - t), 1.5f);
+    const float r = 6.0f + 3.0f * t;
+    const float cx = track.left + 12.0f + (44.0f - 24.0f) * t;
     p.FillCircle(cx, Center(track), r, ColorRgba::Lerp(colors_.subtext, colors_.on_primary, t));
-    if (t > 0.5f) p.Icon(L"check", cx, Center(track), 16.0f, colors_.primary.WithAlpha((t - 0.5f) * 2.0f));
+    if (t > 0.5f) p.Icon(L"check", cx, Center(track), 13.0f, colors_.primary.WithAlpha((t - 0.5f) * 2.0f));
     p.PopLayer();
 
     if (enabled) hots_.push_back({row, HotId::Switch, key, 0});
-    return y + h + 2.0f;
+    return y + h + 1.0f;
 }
 
 float SettingsWindow::Choices(Painter& p, float y, int key, const std::vector<Option>& options, int selected) {
-    const FontSpec f = Font(iis::font_size::kSmall, 500.0f);
+    const FontSpec f = Font(iis::font_size::kSmallie, 500.0f);
     float x = body_.left;
     for (size_t i = 0; i < options.size(); ++i) {
         const Option& o = options[i];
-        const float w = 32.0f + (o.icon ? 26.0f : 0.0f) + Painter::TextWidth(o.label, f);
+        const float w = 24.0f + (o.icon ? 22.0f : 0.0f) + Painter::TextWidth(o.label, f);
         if (x > body_.left && x + w > body_.right) {  // wrap instead of overlapping
             x = body_.left;
-            y += kChoiceH + 6.0f;
+            y += kChoiceH + 5.0f;
         }
         const D2D1_RECT_F r = D2D1::RectF(x, y, x + w, y + kChoiceH);
         const bool sel = static_cast<int>(i) == selected;
         const bool hover = IsHover(HotId::Choice, key, static_cast<int>(i));
         const ColorRgba bg = sel ? colors_.primary : hover ? colors_.secondary_container_hover : colors_.secondary_container;
         const ColorRgba fg = sel ? colors_.on_primary : colors_.on_secondary_container;
-        // ii's button groups: the selected one is squarer (M3 Expressive shape morph).
-        p.FillRoundRect(r, sel ? iis::rounding::kSmall : iis::rounding::kFull, bg);
-        float tx = r.left + 16.0f;
+        // M3 Expressive shape morph: selected pill becomes squarer.
+        p.FillRoundRect(r, sel ? 10.0f : iis::rounding::kFull, bg);
+        float tx = r.left + 12.0f;
         if (o.icon) {
-            p.Icon(o.icon, tx + 10.0f, Center(r), 20.0f, fg, sel ? 1.0f : 0.0f);
-            tx += 26.0f;
+            p.Icon(o.icon, tx + 8.0f, Center(r), 17.0f, fg, sel ? 1.0f : 0.0f);
+            tx += 22.0f;
         }
-        p.Text(o.label, D2D1::RectF(tx, r.top, r.right - 14.0f, r.bottom), fg, f);
+        p.Text(o.label, D2D1::RectF(tx, r.top, r.right - 10.0f, r.bottom), fg, f);
         hots_.push_back({r, HotId::Choice, key, static_cast<int>(i)});
-        x += w + 6.0f;
+        x += w + 5.0f;
     }
-    return y + kChoiceH + 12.0f;
+    return y + kChoiceH + 8.0f;
 }
 
 float SettingsWindow::Swatches(Painter& p, float y) {
@@ -470,27 +521,54 @@ float SettingsWindow::Swatches(Painter& p, float y) {
     for (int i = 0; i < count; ++i) {
         if (x > body_.left && x + kSwatch > body_.right) {
             x = body_.left;
-            y += kSwatch + 10.0f;
+            y += kSwatch + 8.0f;
         }
         const uint32_t argb = i == 0 ? wallpaper_seed_ : kPresets[i - 1];
         const ColorRgba c = FromArgb(argb);
         const float cx = x + kSwatch * 0.5f, cy = y + kSwatch * 0.5f;
         const bool sel = i == 0 ? settings_.wallpaper_color : (!settings_.wallpaper_color && settings_.accent == argb);
-        if (sel || IsHover(HotId::Swatch, 0, i)) p.Arc(cx, cy, kSwatch * 0.5f + 1.0f, 1.0f, sel ? colors_.primary : colors_.subtext, 2.5f);
-        p.FillCircle(cx, cy, kSwatch * 0.5f - (sel ? 5.0f : 3.0f), c);
+        if (sel || IsHover(HotId::Swatch, 0, i)) p.Arc(cx, cy, kSwatch * 0.5f + 1.0f, 1.0f, sel ? colors_.primary : colors_.subtext, 2.2f);
+        p.FillCircle(cx, cy, kSwatch * 0.5f - (sel ? 4.0f : 2.5f), c);
         const float lum = 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
         const ColorRgba on = lum > 0.6f ? ColorRgba{0, 0, 0, 0.85f} : ColorRgba{1, 1, 1, 0.95f};
-        if (i == 0) p.Icon(L"wallpaper", cx, cy, 18.0f, on);
-        else if (sel) p.Icon(L"check", cx, cy, 20.0f, on);
+        if (i == 0) p.Icon(L"wallpaper", cx, cy, 15.0f, on);
+        else if (sel) p.Icon(L"check", cx, cy, 16.0f, on);
         hots_.push_back({D2D1::RectF(x, y, x + kSwatch, y + kSwatch), HotId::Swatch, 0, i});
-        x += kSwatch + 10.0f;
+        x += kSwatch + 8.0f;
     }
     return y + kSwatch + 8.0f;
 }
 
+float SettingsWindow::FontTiles(Painter& p, float y) {
+    constexpr int kCols = 3;
+    constexpr float kGap = 6.0f, kTileH = 44.0f;
+    const float tw = (body_.right - body_.left - kGap * (kCols - 1)) / static_cast<float>(kCols);
+    const int n = static_cast<int>(std::size(kUiFonts));
+    for (int i = 0; i < n; ++i) {
+        const int col = i % kCols, row = i / kCols;
+        const float x = body_.left + col * (tw + kGap);
+        const float ry = y + row * (kTileH + kGap);
+        const D2D1_RECT_F r = D2D1::RectF(x, ry, x + tw, ry + kTileH);
+        const bool sel = settings_.ui_font == kUiFonts[i].id;
+        const bool hover = IsHover(HotId::FontTile, 0, i);
+        const ColorRgba bg = sel ? colors_.primary_container : hover ? colors_.layer2_hover : colors_.layer2;
+        const ColorRgba fg = sel ? colors_.on_primary_container : colors_.on_layer2;
+        p.FillRoundRect(r, sel ? 12.0f : 14.0f, bg);
+        if (sel) p.StrokeRoundRect(r, 12.0f, colors_.primary, 1.5f);
+        const FontSpec sample_name{kUiFonts[i].family, 13.0f, 600.0f, -1.0f};
+        const FontSpec sample_num{kUiFonts[i].family, 12.0f, 400.0f, -1.0f};
+        p.Text(kUiFonts[i].label, D2D1::RectF(r.left + 12.0f, r.top + 5.0f, r.right - 56.0f, r.top + 24.0f), fg, sample_name);
+        p.Text(L"Aa Bb 12:30", D2D1::RectF(r.left + 12.0f, r.top + 22.0f, r.right - 34.0f, r.bottom - 4.0f), fg.WithAlpha(0.72f), sample_num);
+        if (sel) p.Icon(L"check_circle", r.right - 18.0f, Center(r), 18.0f, colors_.primary, 1.0f);
+        hots_.push_back({r, HotId::FontTile, 0, i});
+    }
+    const int rows = (n + kCols - 1) / kCols;
+    return y + rows * (kTileH + kGap) + 4.0f;
+}
+
 float SettingsWindow::StartIconTiles(Painter& p, float y) {
-    constexpr float kTileW = 76.0f, kTileH = 68.0f, kGapX = 8.0f;
-    const FontSpec f = Font(iis::font_size::kSmaller, 500.0f);
+    constexpr float kTileW = 64.0f, kTileH = 54.0f, kGapX = 6.0f;
+    const FontSpec f = Font(11.0f, 500.0f);
     const auto& icons = StartIcons();
     float x = body_.left;
     for (size_t i = 0; i < icons.size(); ++i) {
@@ -503,35 +581,35 @@ float SettingsWindow::StartIconTiles(Painter& p, float y) {
         const bool hover = IsHover(HotId::StartIcon, 0, static_cast<int>(i));
         const ColorRgba bg = sel ? colors_.primary : hover ? colors_.secondary_container_hover : colors_.secondary_container;
         const ColorRgba fg = sel ? colors_.on_primary : colors_.on_secondary_container;
-        p.FillRoundRect(r, sel ? iis::rounding::kSmall : iis::rounding::kNormal, bg);
-        DrawStartIcon(p, icons[i].id, (r.left + r.right) * 0.5f, r.top + 27.0f, 26.0f, fg);
-        p.Text(T(icons[i].name_en, icons[i].name_es), D2D1::RectF(r.left + 4.0f, r.top + 46.0f, r.right - 4.0f, r.bottom - 6.0f), fg, f,
+        p.FillRoundRect(r, sel ? 10.0f : iis::rounding::kNormal, bg);
+        DrawStartIcon(p, icons[i].id, (r.left + r.right) * 0.5f, r.top + 21.0f, 22.0f, fg);
+        p.Text(T(icons[i].name_en, icons[i].name_es), D2D1::RectF(r.left + 3.0f, r.top + 35.0f, r.right - 3.0f, r.bottom - 4.0f), fg, f,
                DWRITE_TEXT_ALIGNMENT_CENTER);
         hots_.push_back({r, HotId::StartIcon, 0, static_cast<int>(i)});
         x += kTileW + kGapX;
     }
-    return y + kTileH + 10.0f;
+    return y + kTileH + 8.0f;
 }
 
 float SettingsWindow::Links(Painter& p, float y, const std::vector<Option>& links, int key_base) {
-    const FontSpec f = Font(iis::font_size::kSmall, 500.0f);
+    const FontSpec f = Font(iis::font_size::kSmallie, 500.0f);
     float x = body_.left;
     for (size_t i = 0; i < links.size(); ++i) {
         const Option& o = links[i];
-        const float w = 32.0f + 26.0f + Painter::TextWidth(o.label, f);
+        const float w = 24.0f + 22.0f + Painter::TextWidth(o.label, f);
         if (x > body_.left && x + w > body_.right) {
             x = body_.left;
-            y += kChoiceH + 6.0f;
+            y += kChoiceH + 5.0f;
         }
         const D2D1_RECT_F r = D2D1::RectF(x, y, x + w, y + kChoiceH);
         const int key = key_base + static_cast<int>(i);
         p.FillRoundRect(r, iis::rounding::kFull, IsHover(HotId::Link, key) ? colors_.layer2_hover : colors_.layer2);
-        p.Icon(o.icon, r.left + 26.0f, Center(r), 20.0f, colors_.on_layer2);
-        p.Text(o.label, D2D1::RectF(r.left + 42.0f, r.top, r.right - 14.0f, r.bottom), colors_.on_layer2, f);
+        p.Icon(o.icon, r.left + 20.0f, Center(r), 17.0f, colors_.on_layer2);
+        p.Text(o.label, D2D1::RectF(r.left + 34.0f, r.top, r.right - 12.0f, r.bottom), colors_.on_layer2, f);
         hots_.push_back({r, HotId::Link, key, 0});
         x += w + 6.0f;
     }
-    return y + kChoiceH + 12.0f;
+    return y + kChoiceH + 8.0f;
 }
 
 float SettingsWindow::Paragraph(Painter& p, float y, const std::wstring& text, const ColorRgba& color, float size) {
@@ -540,7 +618,7 @@ float SettingsWindow::Paragraph(Painter& p, float y, const std::wstring& text, c
     DWRITE_TEXT_METRICS m{};
     layout->GetMetrics(&m);
     p.DrawLayout(layout.Get(), body_.left, y, color);
-    return y + m.height + 8.0f;
+    return y + m.height + 6.0f;
 }
 
 float SettingsWindow::Preview(Painter& p, float y) {
@@ -553,17 +631,17 @@ float SettingsWindow::Preview(Painter& p, float y) {
         {&colors_.layer2, L"Surface", L"Superficie"},
         {&colors_.error, L"Error", L"Error"},
     };
-    const float gap = 8.0f;
+    const float gap = 6.0f;
     const float w = (body_.right - body_.left - gap * 5) / 6.0f;
     for (int i = 0; i < 6; ++i) {
         const float x = body_.left + i * (w + gap);
-        const D2D1_RECT_F r = D2D1::RectF(x, y, x + w, y + 44.0f);
-        p.FillRoundRect(r, iis::rounding::kSmall, *chips[i].c);
-        p.StrokeRoundRect(r, iis::rounding::kSmall, colors_.outline_variant, 1.0f);
-        p.Text(T(chips[i].en, chips[i].es), D2D1::RectF(x, y + 46.0f, x + w, y + 64.0f), colors_.subtext, Font(iis::font_size::kSmallest),
+        const D2D1_RECT_F r = D2D1::RectF(x, y, x + w, y + 26.0f);
+        p.FillRoundRect(r, 8.0f, *chips[i].c);
+        p.StrokeRoundRect(r, 8.0f, colors_.outline_variant, 1.0f);
+        p.Text(T(chips[i].en, chips[i].es), D2D1::RectF(x, y + 28.0f, x + w, y + 42.0f), colors_.subtext, Font(iis::font_size::kSmallest),
                DWRITE_TEXT_ALIGNMENT_CENTER);
     }
-    return y + 72.0f;
+    return y + 48.0f;
 }
 
 // --------------------------------------------------------------------------------------
@@ -586,46 +664,46 @@ float SettingsWindow::ShortcutRow(Painter& p, float y, const std::wstring& keys,
 }
 
 void SettingsWindow::DrawStyle(Painter& p, float& y) {
-    y = Section(p, y, L"dark_mode", T(L"Mode", L"Modo"));
+    y = Section(p, y, L"palette", T(L"Theme & colors", L"Tema y colores"));
     y = Choices(p, y, kChoiceMode, {{L"dark_mode", T(L"Dark", L"Oscuro")}, {L"light_mode", T(L"Light", L"Claro")}},
                 settings_.dark ? 0 : 1);
-
-    y = Section(p, y + 10.0f, L"palette", T(L"Color", L"Color"));
     y = Choices(p, y, kChoiceSource,
-                {{L"wallpaper", T(L"From the wallpaper", L"Del fondo de pantalla")}, {L"colors", T(L"Fixed color", L"Color fijo")}},
+                {{L"wallpaper", T(L"From wallpaper", L"Del fondo")}, {L"colors", T(L"Fixed color", L"Color fijo")}},
                 settings_.wallpaper_color ? 0 : 1);
     y = Swatches(p, y);
-    y = Paragraph(p, y, T(L"The first swatch is your wallpaper's color; it follows the wallpaper when it changes.",
-                          L"La primera muestra es el color de tu fondo; cambia sola cuando cambias el fondo."),
-                  colors_.subtext, iis::font_size::kSmaller);
+    y = Preview(p, y);
 
-    y = Section(p, y + 10.0f, L"format_paint", T(L"Color scheme", L"Esquema de colores"));
+    y = Section(p, y + 4.0f, L"format_paint", T(L"Scheme & contrast", L"Esquema y contraste"));
     const std::vector<Option> variants = {
-        {nullptr, T(L"Expressive", L"Expresivo")}, {nullptr, T(L"Tonal spot", L"Tonal")},
+        {nullptr, T(L"Expressive", L"Expresivo")}, {nullptr, T(L"Tonal", L"Tonal")},
         {nullptr, T(L"Vibrant", L"Vibrante")},     {nullptr, T(L"Neutral", L"Neutro")},
         {nullptr, T(L"Content", L"Contenido")},    {nullptr, T(L"Fidelity", L"Fidelidad")},
         {nullptr, T(L"Fruit salad", L"Macedonia")}, {nullptr, T(L"Monochrome", L"Monocromo")},
         {nullptr, T(L"Rainbow", L"Arcoíris")},
     };
     y = Choices(p, y, kChoiceVariant, variants, static_cast<int>(settings_.variant));
-
-    y = Section(p, y + 10.0f, L"contrast", T(L"Contrast", L"Contraste"));
     y = Choices(p, y, kChoiceContrast, {{nullptr, T(L"Standard", L"Estándar")}, {nullptr, T(L"Medium", L"Medio")}, {nullptr, T(L"High", L"Alto")}},
                 settings_.contrast);
 
-    y = Section(p, y + 10.0f, L"aspect_ratio", T(L"Loom's size", L"Tamaño de Loom"));
+    y = Section(p, y + 4.0f, L"font_download", T(L"System font (crDroid)", L"Fuente del entorno (crDroid)"));
+    y = FontTiles(p, y);
+
+    y = Section(p, y + 4.0f, L"wallpaper", T(L"Wallpaper carousel", L"Carrusel de fondos"));
+    const std::wstring dir_label = settings_.wallpaper_dir.empty()
+                                       ? T(L"Default (Loom wallpapers / Pictures)", L"Predeterminada (fondos de Loom / Imágenes)")
+                                       : settings_.wallpaper_dir;
+    y = Paragraph(p, y, dir_label, colors_.subtext, 11.5f);
+    y = Links(p, y,
+              {{L"folder_open", T(L"Choose folder…", L"Elegir carpeta…")},
+               {L"view_carousel", T(L"Open carousel (Ctrl+Win+Shift+W)", L"Abrir carrusel (Ctrl+Win+Shift+W)")}},
+              kLinkWallpaper);
+
+    y = Section(p, y + 4.0f, L"aspect_ratio", T(L"Interface scale (restarts Loom)", L"Escala de interfaz (reinicia Loom)"));
     {
         std::vector<Option> opts;
-        for (int v : kUiScales) opts.push_back({nullptr, std::to_wstring(v) + L" %"});
+        for (int v : kUiScales) opts.push_back({nullptr, std::to_wstring(v) + L"%"});
         y = Choices(p, y, kChoiceUiScale, opts, IndexOf(kUiScales, settings_.ui_scale));
     }
-    y = Paragraph(p, y,
-                  T(L"Bar, dock, panels and widgets together, on top of Windows' scaling: bigger for large screens, smaller for small ones. Loom restarts to apply it.",
-                    L"Barra, dock, paneles y widgets a la vez, sobre el escalado de Windows: más grande para pantallas grandes, más pequeño para las pequeñas. Loom se reinicia para aplicarlo."),
-                  colors_.subtext, iis::font_size::kSmaller);
-
-    y = Section(p, y + 10.0f, L"visibility", T(L"Preview", L"Vista previa"));
-    y = Preview(p, y);
 }
 
 void SettingsWindow::DrawBar(Painter& p, float& y) {
@@ -742,7 +820,7 @@ ID2D1Bitmap1* SettingsWindow::StickerThumb(ID2D1DeviceContext5* ctx, const std::
 }
 
 float SettingsWindow::StickerTiles(Painter& p, float y) {
-    constexpr float kTileW = 96.0f, kTileH = 112.0f, kGap = 8.0f;
+    constexpr float kTileW = 78.0f, kTileH = 90.0f, kGap = 6.0f;
     const auto& catalog = StickerCatalog();
     const bool has_file = GetFileAttributesW(sys::LoomDataPath(L"sticker.gif").c_str()) != INVALID_FILE_ATTRIBUTES;
     const std::string current = has_file ? (settings_.sticker.empty() ? std::string("custom") : settings_.sticker) : std::string();
@@ -901,8 +979,8 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
                     {{L"event", T(L"Automatic", L"Automático")}, {L"park", T(L"Christmas", L"Navidad")}, {L"block", T(L"None", L"Ninguno")}}, sel);
     }
     y = Paragraph(p, y,
-                  T(L"Christmas: Santa hats on the dock's start button, the bar, Start and the profile widget, and lights on the dock. Automatic turns it on from December to Epiphany.",
-                    L"Navidad: gorritos de Santa en el botón de inicio del dock, la barra, el Inicio y el widget de perfil, y lucecitas en el dock. Automático lo pone de diciembre a Reyes."),
+                  T(L"Christmas: Santa hats on the dock's start button, the bar, Start and the profile widget. Automatic turns it on from December to Epiphany.",
+                    L"Navidad: gorritos de Santa en el botón de inicio del dock, la barra, el Inicio y el widget de perfil. Automático lo pone de diciembre a Reyes."),
                   colors_.subtext, iis::font_size::kSmaller);
     y = SwitchRow(p, y, kSwSnow, T(L"Snow on the windows", L"Nieve sobre las ventanas"),
                   T(L"Flakes fall over the desktop and pile up on the windows for a while. Also: /snow in the search",
@@ -943,10 +1021,11 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
     if (settings_.replace_start) y = ShortcutRow(p, y, L"Win · Ctrl+Esc", T(L"Loom's Start", L"Inicio de Loom"), false);
     y = ShortcutRow(p, y, T(L"Alt+Space", L"Alt+Espacio"), T(L"Search", L"Buscador"),
                     settings_.launcher_hotkey && taken_id(kHotkeyLauncher));
-    y = ShortcutRow(p, y, L"Win+Alt+A", T(L"Left sidebar (AI, boorus)", L"Barra izquierda (IA, boorus)"), taken_id(kHotkeyLeftSidebar));
+    y = ShortcutRow(p, y, L"Win+Alt+A", T(L"Left sidebar (AI, images)", L"Barra izquierda (IA, imágenes)"), taken_id(kHotkeyLeftSidebar));
     y = ShortcutRow(p, y, L"Win+Alt+N", T(L"Right sidebar (quick settings)", L"Barra derecha (ajustes rápidos)"),
                     taken_id(kHotkeyRightSidebar));
     y = ShortcutRow(p, y, L"Win+Alt+I", T(L"Loom settings", L"Configuración de Loom"), taken_id(kHotkeySettings));
+    y = ShortcutRow(p, y, L"Ctrl+Win+Shift+W", T(L"Wallpaper carousel", L"Carrusel de fondos de pantalla"), taken_id(kHotkeyWallpapers));
     y = ShortcutRow(p, y, L"Ctrl+Win+Shift+D", T(L"Dark / light mode", L"Modo oscuro / claro"), taken_id(kHotkeyDarkMode));
     y = ShortcutRow(p, y, L"Ctrl+Alt+Shift+Q", T(L"Quit Loom (always active)", L"Salir de Loom (siempre activo)"), false);
     y = Section(p, y + 12.0f, L"open_in_new", T(L"Shortcuts", L"Accesos"));
@@ -999,32 +1078,32 @@ void SettingsWindow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     p.FillRoundRect(panel_, kRadius, colors_.layer0);
     p.StrokeRoundRect(panel_, kRadius, colors_.layer0_border, 1.0f);
 
-    // Header: title + close (drag anywhere else on it).
+    // Header: compact title + close (drag anywhere else on it).
     header_ = D2D1::RectF(panel_.left, panel_.top, panel_.right, panel_.top + kHeaderH);
-    p.FillCircle(panel_.left + 48.0f, Center(header_), 18.0f, colors_.primary_container);
-    p.Icon(L"palette", panel_.left + 48.0f, Center(header_), 20.0f, colors_.on_primary_container, 1.0f);
-    p.Text(T(L"Loom settings", L"Configuración de Loom"), D2D1::RectF(panel_.left + kRailW, header_.top, panel_.right - 70.0f, header_.bottom),
-           colors_.on_layer0, Font(iis::font_size::kLarger, 600.0f));
-    const D2D1_RECT_F close = D2D1::RectF(panel_.right - 56.0f, Center(header_) - 18.0f, panel_.right - 20.0f, Center(header_) + 18.0f);
+    p.FillCircle(panel_.left + kRailW * 0.5f, Center(header_), 15.0f, colors_.primary_container);
+    p.Icon(L"palette", panel_.left + kRailW * 0.5f, Center(header_), 17.0f, colors_.on_primary_container, 1.0f);
+    p.Text(T(L"Loom settings", L"Configuración de Loom"), D2D1::RectF(panel_.left + kRailW, header_.top, panel_.right - 64.0f, header_.bottom),
+           colors_.on_layer0, Font(iis::font_size::kNormal, 600.0f));
+    const D2D1_RECT_F close = D2D1::RectF(panel_.right - 48.0f, Center(header_) - 16.0f, panel_.right - 16.0f, Center(header_) + 16.0f);
     if (IsHover(HotId::Close)) p.FillRoundRect(close, iis::rounding::kFull, colors_.layer0_hover);
-    p.Icon(L"close", MidX(close), Center(close), 22.0f, colors_.on_layer0);
+    p.Icon(L"close", MidX(close), Center(close), 20.0f, colors_.on_layer0);
     hots_.push_back({close, HotId::Close, 0, 0});
 
     // Navigation rail with a gliding pill indicator.
-    const float rail_top = header_.bottom + 4.0f;
+    const float rail_top = header_.bottom + 2.0f;
     const float rail_cx = panel_.left + kRailW * 0.5f;
-    const D2D1_RECT_F pill = D2D1::RectF(rail_cx - 28.0f, rail_top + rail_y_.value + 4.0f, rail_cx + 28.0f, rail_top + rail_y_.value + 36.0f);
+    const D2D1_RECT_F pill = D2D1::RectF(rail_cx - 25.0f, rail_top + rail_y_.value + 3.0f, rail_cx + 25.0f, rail_top + rail_y_.value + 31.0f);
     p.FillRoundRect(pill, iis::rounding::kFull, colors_.secondary_container);
     for (int i = 0; i < kPageCount; ++i) {
         const float top = rail_top + i * kRailItemH;
-        const D2D1_RECT_F item = D2D1::RectF(panel_.left + 8.0f, top, panel_.left + kRailW - 8.0f, top + kRailItemH - 4.0f);
+        const D2D1_RECT_F item = D2D1::RectF(panel_.left + 6.0f, top, panel_.left + kRailW - 6.0f, top + kRailItemH - 2.0f);
         const bool cur = i == page_;
         if (!cur && IsHover(HotId::Page, i)) {
-            p.FillRoundRect(D2D1::RectF(rail_cx - 28.0f, top + 4.0f, rail_cx + 28.0f, top + 36.0f), iis::rounding::kFull, colors_.layer0_hover);
+            p.FillRoundRect(D2D1::RectF(rail_cx - 25.0f, top + 3.0f, rail_cx + 25.0f, top + 31.0f), iis::rounding::kFull, colors_.layer0_hover);
         }
-        p.Icon(kPages[i].icon, rail_cx, top + 20.0f, 22.0f, cur ? colors_.on_secondary_container : colors_.on_layer0, cur ? 1.0f : 0.0f);
-        p.Text(T(kPages[i].en, kPages[i].es), D2D1::RectF(item.left, top + 38.0f, item.right, top + 58.0f), colors_.on_layer0,
-               Font(iis::font_size::kSmaller, cur ? 600.0f : 400.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        p.Icon(kPages[i].icon, rail_cx, top + 17.0f, 20.0f, cur ? colors_.on_secondary_container : colors_.on_layer0, cur ? 1.0f : 0.0f);
+        p.Text(T(kPages[i].en, kPages[i].es), D2D1::RectF(item.left, top + 33.0f, item.right, top + 51.0f), colors_.on_layer0,
+               Font(11.0f, cur ? 600.0f : 400.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
         hots_.push_back({item, HotId::Page, i, 0});
     }
 

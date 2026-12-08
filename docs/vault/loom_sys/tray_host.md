@@ -15,7 +15,11 @@ El área de notificación propia de Loom.
 - Loom crea la suya delante de la de Explorer.
 - Pide a todas las apps que vuelvan a añadir sus iconos (difusión `TaskbarCreated`).
 
-**Se reenvía todo a Explorer**, así que su bandeja sigue completa y nada se pierde al salir.
+**Se reenvía todo a Explorer**, así que su bandeja sigue completa y nada se pierde al salir. `WM_COPYDATA` siempre se reenvía de forma síncrona (`SendMessageTimeoutW`, nunca `PostMessageW`).
+
+**Convivencia con AppBar (`ScopedYield`):**
+- `SHAppBarMessage` crea memoria compartida (`SHAllocShared`) para el PID de la primera `Shell_TrayWnd`.
+- Mientras Loom llama a `SHAppBarMessage` (en [[appbar]] y [[taskbar]]), `TrayHost::ScopedYield` baja momentáneamente la ventana de Loom detrás de la de Explorer y la vuelve a subir al terminar, para que Explorer procese `ABM_NEW` y `ABM_SETPOS` directamente ([[Trampas conocidas]] n.º 12).
 
 **Mantenerse delante:**
 - Un `SetWinEventHook` sobre Explorer (mostrar, ocultar y reordenar) devuelve la ventana de Loom al

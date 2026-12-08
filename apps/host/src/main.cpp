@@ -13,18 +13,54 @@ namespace {
 constexpr int kPanicHotkeyId = 1;
 
 std::wstring GetSiblingShellPath() {
-    wchar_t exe_path[MAX_PATH]{};
-    GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
+    wchar_t exe_path[MAX_PATH * 2]{};
+    GetModuleFileNameW(nullptr, exe_path, static_cast<DWORD>(std::size(exe_path)));
     std::filesystem::path dir = std::filesystem::path(exe_path).parent_path();
     return (dir / L"loom-shell.exe").wstring();
 }
 
+/// On Windows cold logon, explorer.exe may still be initializing its taskbar for a few seconds.
+/// Waiting briefly avoids AppBar / TaskbarHider races on any PC.
+void WaitForExplorerReady(DWORD max_wait_ms) {
+    const ULONGLONG deadline = GetTickCount64() + max_wait_ms;
+    while (GetTickCount64() < deadline) {
+        if (loom::sys::FindExplorerTrayWindow() != nullptr) {
+            Sleep(350);  // let Explorer finish initial AppBar / tray setup
+            return;
+        }
+        Sleep(200);
+    }
+}
+
 } // namespace
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
+    HANDLE single = CreateMutexW(nullptr, TRUE, L"Local\\LoomDesktop.Host");
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (single) CloseHandle(single);
+        return 0;
+    }
+
+    // Elevated priority keeps M3E spring motion and OSD notifications responsive under load
+    // while keeping 0.0% idle CPU.
+    SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+
     loom::core::InitLogger(L"loom-host");
     loom::core::InstallCrashHandler(L"loom-host");
-    loom::core::LogInfo(L"loom-host starting");
+    loom::core::LogInfo(L"loom-host starting (high priority)");
+
+    const std::wstring raw_args = cmdline ? cmdline : L"";
+    const bool is_startup = raw_args.find(L"--startup") != std::wstring::npos;
+    if (is_startup) {
+        loom::core::LogInfo(L"Startup mode: waiting for Explorer shell");
+        WaitForExplorerReady(15000);
+    }
+
+    // Forward supported shell flags (drop host-only --startup).
+    std::wstring forward_args;
+    if (raw_args.find(L"--keep-taskbar") != std::wstring::npos) forward_args += L" --keep-taskbar";
+    if (raw_args.find(L"--open-settings") != std::wstring::npos) forward_args += L" --open-settings";
+    if (raw_args.find(L"--customize") != std::wstring::npos) forward_args += L" --customize";
 
     // Job Object guarantees loom-shell.exe never outlives loom-host.exe.
     HANDLE job = CreateJobObjectW(nullptr, nullptr);
@@ -45,18 +81,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         si.cb = sizeof(si);
         PROCESS_INFORMATION pi{};
 
-        std::wstring cmd = L"\"" + shell_exe + L"\"";
+        std::wstring cmd = L"\"" + shell_exe + L"\"" + forward_args;
+        // Forward one-shot UI flags only on the first launch.
+        forward_args.clear();
+        if (raw_args.find(L"--keep-taskbar") != std::wstring::npos) forward_args = L" --keep-taskbar";
+
         if (!CreateProcessW(
                 shell_exe.c_str(),
                 cmd.data(),
                 nullptr, nullptr, FALSE,
-                CREATE_BREAKAWAY_FROM_JOB,
+                CREATE_BREAKAWAY_FROM_JOB | HIGH_PRIORITY_CLASS,
                 nullptr, nullptr, &si, &pi)) {
             if (!CreateProcessW(
                     shell_exe.c_str(),
                     cmd.data(),
                     nullptr, nullptr, FALSE,
-                    0,
+                    HIGH_PRIORITY_CLASS,
                     nullptr, nullptr, &si, &pi)) {
                 loom::core::LogError(L"Failed to launch loom-shell.exe");
                 break;
@@ -111,8 +151,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     UnregisterHotKey(nullptr, kPanicHotkeyId);
-    if (job) {
-        CloseHandle(job);
-    }
+    if (job) CloseHandle(job);
+    if (single) CloseHandle(single);
     return 0;
 }

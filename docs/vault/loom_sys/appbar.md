@@ -11,5 +11,9 @@ tags: [loom/sys]
 `AppBar`: la forma documentada (`SHAppBarMessage`) de reservar un borde de la pantalla. Las ventanas
 maximizadas se paran ahí.
 - **Reservas:** `ReserveTop` ([[ii_bar]]) y `ReserveBottom` ([[dock]] fijo).
+- **Ceder a Explorer:** cada llamada a `SHAppBarMessage` usa `TrayHost::ScopedYield` ([[tray_host]])
+  para no interceptar sus propios mensajes de AppBar.
+- **Re-registro automático:** recuerda el `HWND` de Explorer; si Explorer se reinicia, vuelve a
+  registrar la AppBar al reposicionar.
 - **Avisos:** `ABN_POSCHANGED` y `ABN_FULLSCREENAPP` llegan por `kCallbackMessage`.
 - **Si Loom muere:** Explorer suelta la reserva.

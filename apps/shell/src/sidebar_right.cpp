@@ -157,6 +157,12 @@ void SidebarRight::SetWidthPercent(int percent) {
     }
 }
 
+void SidebarRight::OnDockLayoutChanged() {
+    if (!open_) return;
+    Reposition();
+    RequestFrame();
+}
+
 void SidebarRight::Toggle() {
     open_ ? Dismiss() : Open();
 }
@@ -270,7 +276,10 @@ void SidebarRight::OnSystemStateDirty() {
         bright_ = *b;
         if (on_brightness && bright_.available) on_brightness(bright_.value);
     }
-    if (auto r = radios_.state.Consume()) radio_ = *r;
+    if (auto r = radios_.state.Consume()) {
+        radio_ = *r;
+        if (on_radio) on_radio(radio_);
+    }
     if (auto w = wifi_.state.Consume()) wifi_list_ = std::move(*w);
     if (auto b = bluetooth_.state.Consume()) {
         bt_list_ = std::move(*b);

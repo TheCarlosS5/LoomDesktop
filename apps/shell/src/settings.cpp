@@ -50,6 +50,8 @@ LoomSettings LoadSettings() {
         if (v >= 0 && v <= static_cast<int>(m3e::SchemeVariant::Rainbow)) s.variant = static_cast<m3e::SchemeVariant>(v);
     }
     if (!j["contrast"].IsNull()) s.contrast = std::clamp(static_cast<int>(j["contrast"].num()), 0, 2);
+    if (!j["uiFont"].IsNull()) s.ui_font = j["uiFont"].str("Google Sans Flex");
+    if (!j["wallpaperDir"].IsNull()) s.wallpaper_dir = j["wallpaperDir"].wstr();
     ReadInt(j, "uiScale", s.ui_scale, 70, 175);
     ReadInt(j, "leftPanel", s.left_panel, 70, 150);
     ReadInt(j, "rightPanel", s.right_panel, 70, 150);
@@ -87,6 +89,8 @@ void SaveSettings(const LoomSettings& s) {
     out += "  \"accent\": " + std::to_string(s.accent & 0xFFFFFFu) + ",\n";
     out += "  \"variant\": " + std::to_string(static_cast<int>(s.variant)) + ",\n";
     out += "  \"contrast\": " + std::to_string(s.contrast) + ",\n";
+    out += "  \"uiFont\": " + core::JsonQuote(std::string_view(s.ui_font)) + ",\n";
+    out += "  \"wallpaperDir\": " + core::JsonQuote(std::wstring_view(s.wallpaper_dir)) + ",\n";
     out += "  \"uiScale\": " + std::to_string(s.ui_scale) + ",\n";
     out += "  \"leftPanel\": " + std::to_string(s.left_panel) + ",\n";
     out += "  \"rightPanel\": " + std::to_string(s.right_panel) + ",\n";

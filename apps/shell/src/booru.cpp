@@ -7,6 +7,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <sstream>
 
 namespace loom::shell {
@@ -258,6 +259,63 @@ void BooruClient::SetAsWallpaper(HWND hwnd, const std::wstring& url, std::functi
             }
         }
         m3e::DCompWindow::PostUiTask(hwnd, [done = std::move(done), saved = std::move(saved)]() mutable { done(std::move(saved)); });
+    });
+}
+
+void BooruClient::FetchRandomWallpaper(HWND hwnd, bool anime,
+                                       std::function<void(std::wstring saved, std::wstring error)> done) {
+    static thread_local std::mt19937 rng{std::random_device{}()};
+    sys::HttpRequest req;
+    if (anime) {
+        std::uniform_int_distribution<int> page_dist(1, 40);
+        const int page = page_dist(rng);
+        req.url = L"https://konachan.net/post.json?limit=20&page=" + std::to_wstring(page) + L"&tags=rating%3Asafe";
+    } else {
+        // Wallhaven general-only (categories=100), SFW-only (purity=100), random HD widescreen.
+        req.url = L"https://wallhaven.cc/api/v1/search?categories=100&purity=100&sorting=random&atleast=1920x1080&ratios=16x9,16x10";
+        const std::wstring key = BooruKey(L"wallhaven");
+        if (!key.empty()) req.url += L"&apikey=" + sys::UrlEncode(key);
+    }
+
+    sys::HttpStart(std::move(req), nullptr, [hwnd, anime, done = std::move(done)](sys::HttpResult r) mutable {
+        auto fail = [&](std::wstring err) {
+            m3e::DCompWindow::PostUiTask(hwnd, [done = std::move(done), err = std::move(err)]() mutable { done(L"", std::move(err)); });
+        };
+        if (r.status != 200) {
+            fail(!r.error.empty() ? r.error : L"HTTP " + std::to_wstring(r.status));
+            return;
+        }
+        const Json doc = Json::Parse(r.body);
+        std::vector<std::wstring> landscape;
+        std::vector<std::wstring> fallback;
+        if (anime) {
+            for (const Json& item : doc.items()) {
+                if (item["rating"].str() != "s") continue;
+                std::wstring url = Absolute(Or(item["file_url"].wstr(), item["sample_url"].wstr()), L"https://konachan.net");
+                if (url.empty() || IsVideo(url)) continue;
+                const double w = item["width"].num(), h = item["height"].num();
+                if (w > 0 && h > 0 && (w / h) >= 1.25) landscape.push_back(std::move(url));
+                else fallback.push_back(std::move(url));
+            }
+        } else {
+            for (const Json& item : doc["data"].items()) {
+                std::wstring url = item["path"].wstr();
+                if (url.empty() || IsVideo(url)) continue;
+                landscape.push_back(std::move(url));
+            }
+        }
+        const auto& pool = !landscape.empty() ? landscape : fallback;
+        if (pool.empty()) {
+            fail(L"No images returned");
+            return;
+        }
+        std::mt19937 pick_rng{std::random_device{}()};
+        std::uniform_int_distribution<size_t> pick(0, pool.size() - 1);
+        const std::wstring chosen_url = pool[pick(pick_rng)];
+        SetAsWallpaper(hwnd, chosen_url, [done = std::move(done)](std::wstring saved) mutable {
+            if (saved.empty()) done(L"", L"Download failed");
+            else done(std::move(saved), L"");
+        });
     });
 }
 

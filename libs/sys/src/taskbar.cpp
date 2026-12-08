@@ -1,4 +1,5 @@
 #include "loom/sys/taskbar.h"
+#include "loom/sys/tray_host.h"
 #include "loom/sys/window_utils.h"
 #include "loom/core/log.h"
 
@@ -68,11 +69,13 @@ std::vector<HWND> TaskbarWindows() {
 }
 
 bool GetAutoHide() {
+    TrayHost::ScopedYield yield;
     APPBARDATA abd{sizeof(abd)};
     return (SHAppBarMessage(ABM_GETSTATE, &abd) & ABS_AUTOHIDE) != 0;
 }
 
 void SetAutoHide(bool on) {
+    TrayHost::ScopedYield yield;
     APPBARDATA abd{sizeof(abd)};
     abd.hWnd = FindExplorerTrayWindow();
     const UINT state = static_cast<UINT>(SHAppBarMessage(ABM_GETSTATE, &abd));

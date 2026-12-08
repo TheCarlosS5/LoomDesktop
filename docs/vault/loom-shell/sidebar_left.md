@@ -16,8 +16,8 @@ Panel de ii con dos pestañas. Se abre con un clic en el lado izquierdo de la ba
 - Chat con Gemini en streaming ([[gemini]]) y respuestas en Markdown ([[rich_text]]).
 - Comandos: `/key`, `/model`, `/temp`, `/prompt`, `/clear`.
 
-## Anime y fondos
-- Navegador de imágenes por etiquetas ([[booru]]).
+## Imágenes
+- Navegador de imágenes y fondos por etiquetas ([[booru]]).
 - **Sitios:** yande.re, Konachan, Danbooru, Safebooru, Gelbooru, Wallhaven, Unsplash y Pexels.
 - **Comandos:**
   - `/mode <sitio>`
@@ -30,6 +30,9 @@ Panel de ii con dos pestañas. Se abre con un clic en el lado izquierdo de la ba
 ## Detalles
 - **Ancho:** `base_width_ = 460 × left_panel%`; ancho extendido = base + 290.
 - **Posición:** `SidePanelArea` ([[shell_layout]]) baja hasta el borde si el dock fijo no está
-  debajo.
+  debajo. Al pulsar `Ctrl+O` o cambiar el dock (`OnDockLayoutChanged`), se recoloca al instante para
+  no pisar el dock fijado.
+- **Región de clic:** aunque la ventana mide el ancho extendido, `ApplyHitRegion` (`SetWindowRgn`) la
+  recorta al ancho visible actual para que el espacio transparente de la derecha no bloquee el dock.
 - **Hit-test:** gana el último `AddHot` ([[Trampas conocidas]]).
 - **Texto:** [[text_field]].

@@ -118,6 +118,7 @@ bool IsDuplicateSystemIcon(const std::wstring& ident) {
 }
 
 TrayHost* g_tray = nullptr;  // the one live notification area (for the WinEvent callback)
+int g_yield_depth = 0;       // > 0 while Loom is calling SHAppBarMessage directly against Explorer
 
 UINT TaskbarCreatedMessage() {
     static const UINT msg = RegisterWindowMessageW(L"TaskbarCreated");
@@ -251,7 +252,25 @@ void TrayHost::Send(const std::wstring& key, Click click, POINT anchor) {
     }
 }
 
+TrayHost::ScopedYield::ScopedYield() {
+    if (++g_yield_depth != 1 || !g_tray || !g_tray->hwnd_) return;
+    const HWND explorer = FindExplorerTrayWindow();
+    if (!explorer || FindWindowW(kClass, nullptr) != g_tray->hwnd_) return;
+    SetWindowPos(g_tray->hwnd_, explorer, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    if (FindWindowW(kClass, nullptr) == g_tray->hwnd_) {
+        SetWindowPos(g_tray->hwnd_, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SetWindowPos(g_tray->hwnd_, explorer, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+}
+
+TrayHost::ScopedYield::~ScopedYield() {
+    if (g_yield_depth > 0 && --g_yield_depth == 0 && g_tray && g_tray->hwnd_) {
+        g_tray->KeepOnTop();
+    }
+}
+
 bool TrayHost::KeepOnTop() {
+    if (g_yield_depth > 0) return false;
     // Shell_NotifyIcon talks to the first "Shell_TrayWnd" in z-order: stay above Explorer's.
     if (hwnd_ && FindWindowW(kClass, nullptr) != hwnd_) {
         SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -306,7 +325,9 @@ void TrayHost::Changed() {
 LRESULT TrayHost::Forward(UINT msg, WPARAM wp, LPARAM lp) {
     const HWND explorer = FindExplorerTrayWindow();
     if (!explorer) return 0;
-    if (!InSendMessage()) {
+    // WM_COPYDATA is strictly synchronous (Win32 rejects PostMessage for it), and same-thread
+    // SendMessage calls (like Loom's own SHAppBarMessage) have InSendMessage() == FALSE.
+    if (msg != WM_COPYDATA && !InSendMessage()) {
         PostMessageW(explorer, msg, wp, lp);
         return 0;
     }

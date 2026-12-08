@@ -16,6 +16,7 @@ Atajos globales con `RegisterHotKey`, sobre una ventana solo de mensajes.
 | Win+Alt+A | [[sidebar_left]] |
 | Win+Alt+N | [[sidebar_right]] |
 | Win+Alt+I | [[settings_window]] |
+| Ctrl+Win+Shift+W | [[wallpaper_carousel]] |
 | Ctrl+Win+Shift+D | modo oscuro |
 | Win+0x97 / Ctrl+0x97 | [[start_menu]]; los genera [[start_blocker]] |
 

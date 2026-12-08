@@ -120,6 +120,26 @@ void SidebarLeft::SetWidthPercent(int percent) {
     }
 }
 
+void SidebarLeft::OnDockLayoutChanged() {
+    if (!open_) return;
+    Reposition();
+    RequestFrame();
+}
+
+void SidebarLeft::ApplyHitRegion() {
+    if (!Hwnd()) return;
+    RECT r{};
+    GetWindowRect(Hwnd(), &r);
+    const int win_w = r.right - r.left, win_h = r.bottom - r.top;
+    if (win_w <= 0 || win_h <= 0) return;
+    const float vis_w = std::max(width_.value, PanelWidth()) + kGaps + kElev;
+    const int right = std::clamp(static_cast<int>(std::ceil(vis_w * DpiScale())) + 2, 1, win_w);
+    if (right == hit_right_px_ && win_h == hit_height_px_) return;
+    hit_right_px_ = right;
+    hit_height_px_ = win_h;
+    SetWindowRgn(Hwnd(), CreateRectRgn(0, 0, right, win_h), TRUE);
+}
+
 void SidebarLeft::Reposition() {
     const float scale = DpiScale();
     // Always as wide as the extended sidebar: widening animates inside the window.
@@ -131,6 +151,7 @@ void SidebarLeft::Reposition() {
     const int panel = static_cast<int>(std::ceil((PanelWidth() + kGaps) * scale));
     const RECT area = SidePanelArea(mi.rcWork.left, mi.rcWork.left + panel);
     SetBounds(area.left, area.top, w, area.bottom - area.top);
+    ApplyHitRegion();
 }
 
 void SidebarLeft::Toggle() {
@@ -140,6 +161,7 @@ void SidebarLeft::Toggle() {
 void SidebarLeft::Open() {
     if (open_) return;
     open_ = true;
+    if (!IsVisible()) width_.Snap(PanelWidth());
     Reposition();
     reveal_.SetTarget(1.0f);
     ShowActivated();
@@ -157,7 +179,10 @@ void SidebarLeft::Dismiss() {
 
 bool SidebarLeft::OnTick(float dt) {
     bool active = false;
-    for (SpringValue* s : {&reveal_, &width_, &tab_x_, &tab_w_, &ai_page_.scroll, &anime_page_.scroll}) active |= s->Step(dt);
+    const bool width_moving = width_.Step(dt);
+    active |= width_moving;
+    for (SpringValue* s : {&reveal_, &tab_x_, &tab_w_, &ai_page_.scroll, &anime_page_.scroll}) active |= s->Step(dt);
+    if (!width_moving && IsVisible()) ApplyHitRegion();
     if (!open_ && reveal_.value <= 0.001f && IsVisible()) {
         Hide();
         ReleaseGpuSurface();
@@ -639,6 +664,8 @@ void SidebarLeft::OnKeyDown(UINT vk) {
     }
     if (ctrl && vk == 'O') {
         extended_ = !extended_;
+        width_.SetTarget(PanelWidth());
+        Reposition();
         RequestFrame();
         return;
     }
@@ -818,7 +845,7 @@ void SidebarLeft::OnRender(ID2D1DeviceContext5* ctx, float, float h) {
 
 void SidebarLeft::DrawToolbar(Painter& p, D2D1_RECT_F r) {
     struct TabSpec { const wchar_t* icon; const wchar_t* label; };
-    const TabSpec tabs[] = {{L"neurology", T(L"Intelligence", L"Inteligencia")}, {L"bookmark_heart", L"Anime"}};
+    const TabSpec tabs[] = {{L"neurology", T(L"Intelligence", L"Inteligencia")}, {L"photo_library", T(L"Images", L"Imágenes")}};
     const FontSpec label_font = Font(iis::font_size::kSmall, 500.0f);
     float widths[2]{};
     float total = 0.0f;
@@ -1260,7 +1287,7 @@ void SidebarLeft::DrawAnimePage(Painter& p, D2D1_RECT_F page_rect) {
     }
 
     if (booru_.empty()) {
-        DrawPlaceholder(p, list, L"bookmark_heart", T(L"Anime boorus", L"Boorus de anime"),
+        DrawPlaceholder(p, list, L"photo_library", T(L"Images & wallpapers", L"Imágenes y fondos"),
                         T(L"Type tags to search anime boards or wallpaper sites (Wallhaven, Unsplash, Pexels)\n/mode to switch site · /nsfw for adult images",
                           L"Escribe etiquetas para buscar en boorus de anime o sitios de fondos (Wallhaven, Unsplash, Pexels)\n/mode para cambiar de sitio · /nsfw para imágenes de adultos"));
     }

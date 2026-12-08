@@ -16,6 +16,8 @@ struct LoomSettings {
     uint32_t accent = 0xFF6750A4;
     m3e::SchemeVariant variant = m3e::SchemeVariant::TonalSpot;
     int contrast = 0;                 // 0 standard, 1 medium, 2 high
+    std::string ui_font = "Google Sans Flex";  // crDroid-style UI font family
+    std::wstring wallpaper_dir;                // user folder for the wallpaper carousel
     int ui_scale = 100;               // Loom's size on top of Windows' scaling, % (applies on restart)
     int left_panel = 100;             // side panels' width, % of ii's 460 DIP
     int right_panel = 100;
