@@ -1,0 +1,36 @@
+---
+tipo: concepto
+tags: [loom/trampas]
+---
+
+# Trampas conocidas
+
+Cosas que ya fallaron. Léelo antes de tocar ventanas o hablar con Windows.
+
+1. **Una ventana topmost del tamaño exacto del monitor cuenta como «app a pantalla completa».**
+   - Explorer envía `ABN_FULLSCREENAPP` y Loom esconde la barra y el dock: parpadeo.
+   - La capa de nieve mide 1 px menos ([[snow]]).
+2. **Cambiar el tamaño o la posición de una ventana DComp enseña un fotograma viejo.**
+   - `SetWindowPos` actúa al momento; el dibujo nuevo llega un fotograma después.
+   - El dock ya no cambia de tamaño al pasar el ratón: usa `SetWindowRgn` para el área de clic
+     ([[dock]]).
+3. **La bandeja de Explorer se pone delante de la de Loom cada pocos segundos.**
+   - Los iconos van a la primera `Shell_TrayWnd` del orden en pantalla.
+   - Un `SetWinEventHook` sobre Explorer devuelve la ventana de Loom al frente al instante
+     ([[tray_host]]).
+4. **Iconos de tamaños distintos.**
+   - Algunos iconos traen mucho margen transparente: se recortan.
+   - Las apps antiguas sin versión de 256 px salen como un icono pequeño enmarcado: se usa la de 48 px
+     ([[window_tracker]]).
+5. **Búsqueda del elemento bajo el ratón (hit-test) en orden inverso.** En [[sidebar_left]], el
+   último `AddHot` gana. Registra primero el área grande y después el botón que va encima.
+6. **WinRT puede devolver S_OK con un puntero nulo.** Usa `TryWinRtCall` ([[winrt_safe]]).
+7. **Foco tras cerrar un panel.** Si no se devuelve el foco, el primer Alt+Tab «no agarra»
+   ([[dcomp_window]], [[activity]]).
+8. **DDC/CI y WMI de brillo pueden colgarse.** Por eso [[brightness]] tiene su propio hilo y solo
+   aplica el último valor.
+9. **Git Bash convierte `/mode` en una ruta** al pasarlo a PowerShell. Usa `MSYS_NO_PATHCONV=1` en
+   las pruebas.
+10. **Enlazar con Loom abierto falla** con «permission denied». Ciérralo antes.
+11. **Ahorro de CPU.** Las animaciones continuas (como la nieve) van con un temporizador de 33 ms, no
+    al ritmo del monitor (12,8 % → 6,6 % de un núcleo).

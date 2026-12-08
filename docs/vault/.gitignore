@@ -1,0 +1,4 @@
+# Obsidian keeps its per-user state here
+.obsidian/workspace*.json
+.obsidian/cache
+.trash/

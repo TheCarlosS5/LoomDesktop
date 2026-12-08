@@ -1,0 +1,27 @@
+---
+tipo: modulo
+capa: shell
+fuente: [apps/shell/src/settings.h, apps/shell/src/settings.cpp]
+aliases: [LoomSettings, settings.json]
+tags: [loom/shell]
+---
+
+# settings
+
+`LoomSettings`: la personalización de Loom en `settings.json`. Cada campo tiene un valor por defecto,
+así que un archivo viejo o incompleto sigue cargando.
+
+**Grupos de campos:**
+- **Estilo:** `dark`, `wallpaper_color`, `accent`, `variant` ([[palette]]), `contrast`, `ui_scale`
+  ([[Escalado de la interfaz]]), `left_panel`/`right_panel`, `season`
+  (`none` por defecto, `auto` o `christmas`; ver `Christmas()`) y `snow`.
+- **Barra:** `clock_24h`, `screen_corners`, `utility_buttons`, `tray_enabled`, `tray_monochrome` y
+  `edge_sliders`.
+- **Dock:** `dock_enabled`, `dock_monochrome`, `dock_pinned`, `dock_start_left`, `dock_size`,
+  `dock_magnify` y `dock_icon`.
+- **Extras:** `sticker`, `notify_sound*` ([[tones]]) y `lyrics` ([[lyrics]]).
+- **Sistema:** ocultar la barra de tareas, Inicio propio y Alt+Espacio.
+
+**Quién la usa:**
+- Se carga en [[shell-main]].
+- Se edita en [[settings_window]]: cada cambio se guarda y se aplica en vivo.
