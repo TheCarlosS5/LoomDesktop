@@ -249,6 +249,61 @@ void Painter::Shadow(D2D1_RECT_F r, float radius, const ColorRgba& c, float spre
     }
 }
 
+void Painter::GlassPanel(D2D1_RECT_F r, float radius, const ColorRgba& base, bool dark, float alpha, bool shadow) {
+    if (r.right <= r.left || r.bottom <= r.top) return;
+    const float rad = std::min({radius, (r.right - r.left) * 0.5f, (r.bottom - r.top) * 0.5f});
+    if (shadow) {
+        Shadow(r, rad, ColorRgba{0.0f, 0.0f, 0.0f, dark ? 0.54f : 0.24f}, 14.0f, 5.0f);
+    }
+    const ColorRgba tint = dark
+        ? ColorRgba::Lerp(base, ColorRgba{0.07f, 0.08f, 0.11f, 1.0f}, 0.42f).WithAlpha(std::clamp(alpha, 0.22f, 0.96f))
+        : ColorRgba::Lerp(base, ColorRgba{0.97f, 0.98f, 1.0f, 1.0f}, 0.55f).WithAlpha(std::clamp(alpha, 0.35f, 0.96f));
+    FillRoundRect(r, rad, tint);
+
+    // Subtle Apple Liquid Glass vertical specular sheen inside the rounded bounds.
+    PushRoundMask(r, rad);
+    const D2D1_GRADIENT_STOP stops[3] = {
+        {0.00f, D2D1::ColorF(1.0f, 1.0f, 1.0f, dark ? 0.13f : 0.42f)},
+        {0.36f, D2D1::ColorF(1.0f, 1.0f, 1.0f, dark ? 0.02f : 0.07f)},
+        {1.00f, D2D1::ColorF(1.0f, 1.0f, 1.0f, dark ? 0.05f : 0.16f)},
+    };
+    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> coll;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> grad;
+    if (SUCCEEDED(ctx_->CreateGradientStopCollection(stops, 3, &coll)) &&
+        SUCCEEDED(ctx_->CreateLinearGradientBrush(
+            D2D1::LinearGradientBrushProperties(D2D1::Point2F(0.0f, r.top), D2D1::Point2F(0.0f, r.bottom)), coll.Get(), &grad))) {
+        ctx_->FillRectangle(r, grad.Get());
+    }
+    PopLayer();
+
+    // Dual-rim edge: crisp bright inner glass catchlight + subtle outer contrast hairline.
+    const D2D1_RECT_F inner = Inset(r, 1.0f, 1.0f);
+    if (inner.right > inner.left && inner.bottom > inner.top) {
+        StrokeRoundRect(inner, std::max(0.0f, rad - 1.0f),
+                        ColorRgba{1.0f, 1.0f, 1.0f, dark ? 0.20f : 0.72f}, 1.0f);
+    }
+    StrokeRoundRect(r, rad, dark ? ColorRgba{0.0f, 0.0f, 0.0f, 0.46f} : ColorRgba{0.0f, 0.0f, 0.0f, 0.12f}, 1.0f);
+}
+
+void Painter::TrafficLights(float left_x, float cy, bool hover_group) {
+    struct Dot { ColorRgba fill; ColorRgba stroke; const wchar_t* glyph; };
+    static constexpr Dot kDots[3] = {
+        {ColorRgba{1.00f, 0.373f, 0.341f, 1.0f}, ColorRgba{0.82f, 0.22f, 0.20f, 0.75f}, L"close"},
+        {ColorRgba{0.996f, 0.737f, 0.180f, 1.0f}, ColorRgba{0.82f, 0.56f, 0.06f, 0.75f}, L"remove"},
+        {ColorRgba{0.157f, 0.784f, 0.251f, 1.0f}, ColorRgba{0.08f, 0.60f, 0.16f, 0.75f}, L"open_in_full"},
+    };
+    constexpr float kR = 6.2f;
+    constexpr float kStep = 20.0f;
+    for (int i = 0; i < 3; ++i) {
+        const float cx = left_x + static_cast<float>(i) * kStep;
+        FillCircle(cx, cy, kR, kDots[i].fill);
+        StrokeRoundRect(D2D1::RectF(cx - kR, cy - kR, cx + kR, cy + kR), kR, kDots[i].stroke, 0.8f);
+        if (hover_group) {
+            Icon(kDots[i].glyph, cx, cy, 9.0f, ColorRgba{0.15f, 0.05f, 0.02f, 0.80f}, 0.0f, 700.0f);
+        }
+    }
+}
+
 float Painter::TextWidth(std::wstring_view text, const FontSpec& font) {
     return TypeEngine::Get().MeasureWidth(text, font);
 }

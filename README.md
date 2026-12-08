@@ -14,7 +14,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 [![C++20](https://img.shields.io/badge/C%2B%2B20-Native%20DComp-5B7CFA?style=for-the-badge&logo=cplusplus&logoColor=white)](#arquitectura-y-rendimiento)
 [![License: MIT](https://img.shields.io/badge/License-MIT-B4C5FF?style=for-the-badge)](LICENSE)
 
-[Descargar Instalador (v1.1.0)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades v1.1.0](CHANGELOG.md) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
+[Descargar Instalador (v1.2.0)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades v1.2.0](CHANGELOG.md) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
 
 </div>
 
@@ -34,8 +34,8 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
   - **Modo edición interactivo** (desde `Configuración → Barra` o clic derecho en la barra): arrastra módulos horizontalmente para reordenarlos en vivo, haz clic derecho para ocultar o mostrar cualquier módulo y pulsa `Restablecer` o `Listo`.
   - **3 estilos visuales** (**Continua**, **Flotante** y **Píldoras / islas separadas**) + **transparencia ajustable (`0%–70%`)**.
   - Espacios de trabajo virtuales animados, bandeja de sistema propia (con copia intacta en Explorer), ventana activa, métricas en vivo, multimedia, reloj y batería.
-- **Preset visual `Material 3 Expressive` ↔ `macOS / iOS Glass` a 1 clic**:
-  - Cambia instantáneamente entre el estilo **M3E** y el modo **macOS / iOS Glass** (barra y dock traslúcidos con borde especular, zoom de iconos estilo macOS, muelles suaves tipo Apple y píldoras **Dynamic Island** en obsidiana) desde `Configuración → Estilo`.
+- **Preset visual completo `Material 3 Expressive` ↔ `macOS / iOS Liquid Glass` a 1 clic**:
+  - Transforma **todo** el escritorio al instante desde `Configuración → Estilo`: barra de menú traslúcida con logo Apple y app activa en negrita (`Finder`), Dock en vidrio líquido con punto indicador circular macOS y zoom por muelles, **Spotlight** (`Alt + Space`) con selección azul macOS, **Centro de Control** (`Win + Alt + N`) con deslizadores blancos tipo iOS y medallones azules, **Ajustes del Sistema** con semáforos rojo/amarillo/verde e interruptores verdes iOS (`#34C759`), píldoras **Dynamic Island** en obsidiana y widgets de escritorio traslúcidos.
 - **Pantalla de energía centrada tipo GNOME / M3E (`PowerOverlay`) + `Alt + F4` en el escritorio**:
   - Presiona **`Alt + F4`** en el escritorio (las apps normales siguen cerrándose igual) o pulsa el botón de apagado del Menú Inicio para abrir 5 botones táctiles centrados (**Bloquear · Suspender · Reiniciar · Apagar · Cerrar sesión**) con muelles de hover y atajos de teclado (`L · S · R · P · O · Esc`).
 - **Hub superior M3E (`TopHub`)** desplegable al hacer clic en el reloj, la música o los recursos:
@@ -64,8 +64,18 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/media/macos-pills.png" alt="Modo macOS / iOS Glass con barra en píldoras traslúcidas" />
-      <p align="center"><b>macOS / iOS Glass + Barra en Píldoras</b> — Islas traslúcidas editables y dock flotante</p>
+      <img src="docs/media/macos-control-center.png" alt="Centro de Control estilo macOS / iOS Liquid Glass" />
+      <p align="center"><b>macOS / iOS Liquid Glass</b> — Barra de menú Apple, Centro de Control con sliders blancos y Dock con punto macOS</p>
+    </td>
+    <td width="50%">
+      <img src="docs/media/macos-spotlight.png" alt="Buscador Spotlight estilo macOS" />
+      <p align="center"><b>Spotlight (<code>Alt + Space</code>)</b> — Vidrio líquido, lupa limpia y selección azul macOS</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/media/macos-settings.png" alt="Ajustes del Sistema estilo macOS con semáforos e interruptores verdes iOS" />
+      <p align="center"><b>Ajustes del Sistema macOS</b> — Semáforos nativos, barra editable e interruptores verdes iOS</p>
     </td>
     <td width="50%">
       <img src="docs/media/power-overlay.png" alt="Pantalla de opciones de energía centrada tipo GNOME / M3E" />
@@ -78,8 +88,8 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
       <p align="center"><b>Hub superior M3E</b> — Reloj, calendario, telemetría, letras animadas y GIF transparente</p>
     </td>
     <td width="50%">
-      <img src="docs/media/settings-presets.png" alt="Configuración de Loom con presets M3E y macOS/iOS" />
-      <p align="center"><b>Personalización en vivo</b> — Cambio a 1 clic entre Material 3 Expressive y macOS / iOS Glass</p>
+      <img src="docs/media/macos-pills.png" alt="Barra superior en Píldoras traslúcidas editables" />
+      <p align="center"><b>Barra en Píldoras editables</b> — Islas traslúcidas reordenables por arrastrar y soltar</p>
     </td>
   </tr>
   <tr>
@@ -99,7 +109,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 ## 🚀 Instalación rápida (Windows 11 x64)
 
 ### Opción 1 — Instalador recomendado (sin permisos de administrador)
-1. Ve a [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) y descarga **`LoomDesktop-Setup-1.1.0.exe`**.
+1. Ve a [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) y descarga **`LoomDesktop-Setup-1.2.0.exe`**.
 2. Ejecútalo y sigue el asistente (en español o inglés):
    - Instala en `%LOCALAPPDATA%\LoomDesktop\app` sin pedir UAC.
    - Detecta automáticamente si **StartAllBack** está instalado y avisa para evitar conflictos.
@@ -108,7 +118,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
    - Crea accesos directos en el Menú Inicio, incluyendo **Restaurar barra de tareas de Windows** y desinstalador limpio.
 
 ### Opción 2 — Versión portátil
-1. Descarga **`LoomDesktop-Portable-1.1.0.zip`** desde [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest).
+1. Descarga **`LoomDesktop-Portable-1.2.0.zip`** desde [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest).
 2. Descomprime en cualquier carpeta y ejecuta **`loom-host.exe`** (recomendado) o `loom-shell.exe`.
 
 > [!TIP]
@@ -180,7 +190,7 @@ LoomDesktop/
    ```
 4. **Generar instalador y paquete portátil** (requiere Inno Setup 6: `winget install JRSoftware.InnoSetup`):
    ```powershell
-   powershell -ExecutionPolicy Bypass -File tools\installer\build-release.ps1 -Version 1.1.0
+   powershell -ExecutionPolicy Bypass -File tools\installer\build-release.ps1 -Version 1.2.0
    ```
 
 ---

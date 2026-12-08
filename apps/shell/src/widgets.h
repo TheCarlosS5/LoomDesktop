@@ -187,6 +187,12 @@ public:
     void SetLyricsEnabled(bool enabled);
     void SetChristmas(bool on);
     [[nodiscard]] bool Christmas() const { return christmas_; }
+    void SetMacOsMode(bool on) {
+        if (macos_mode_ == on) return;
+        macos_mode_ = on;
+        RedrawAll();
+    }
+    [[nodiscard]] bool MacOs() const { return macos_mode_; }
     void SetClock24h(bool on) {
         clock_24h_ = on;
         RedrawAll();
@@ -239,6 +245,7 @@ private:
     std::wstring lyrics_song_;
     bool lyrics_enabled_ = false;
     bool christmas_ = false;
+    bool macos_mode_ = false;
     bool clock_24h_ = true;
     std::map<std::wstring, WeatherState> weather_;
     std::vector<std::shared_ptr<sys::HttpCall>> weather_calls_;

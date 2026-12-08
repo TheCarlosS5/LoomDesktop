@@ -41,6 +41,7 @@ public:
     void OpenTodo();
     void Dismiss();
     void SetColors(const m3e::ii::Colors& colors);
+    void SetMacOsMode(bool on, bool dark) { macos_mode_ = on; dark_ = dark; if (IsVisible()) RequestFrame(); }
     /// Panel width in % of ii's 460 DIP (Loom settings).
     void SetWidthPercent(int percent);
     /// Reposition if open when the pinned dock's reserved band or width changes.
@@ -178,6 +179,8 @@ private:
     sys::WifiService wifi_;
     sys::BluetoothService bluetooth_;
     m3e::ii::Colors colors_{};
+    bool macos_mode_ = false;
+    bool dark_ = true;
 
     sys::AudioState audio_{};
     sys::NetworkState network_{};

@@ -56,9 +56,10 @@ void PowerOverlay::SetColors(const iis::Colors& colors) {
     if (IsVisible()) RequestFrame();
 }
 
-void PowerOverlay::SetMacOsMode(bool on) {
-    if (macos_mode_ == on) return;
+void PowerOverlay::SetMacOsMode(bool on, bool dark) {
+    if (macos_mode_ == on && dark_ == dark) return;
     macos_mode_ = on;
+    dark_ = dark;
     if (IsVisible()) RequestFrame();
 }
 
@@ -235,10 +236,13 @@ void PowerOverlay::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     const float radius = macos_mode_ ? 28.0f : 32.0f;
 
     p.PushOpacity(std::min(1.0f, v * 1.45f));
-    p.Shadow(card, radius, ColorRgba{0.0f, 0.0f, 0.0f, 0.52f});
-    const ColorRgba bg = macos_mode_ ? colors_.layer0.WithAlpha(0.80f) : colors_.layer0;
-    p.FillRoundRect(card, radius, bg);
-    p.StrokeRoundRect(card, radius, macos_mode_ ? ColorRgba{1.0f, 1.0f, 1.0f, 0.20f} : colors_.layer0_border, 1.1f);
+    if (macos_mode_) {
+        p.GlassPanel(card, radius, colors_.layer0, dark_, 0.90f, true);
+    } else {
+        p.Shadow(card, radius, ColorRgba{0.0f, 0.0f, 0.0f, 0.52f});
+        p.FillRoundRect(card, radius, colors_.layer0);
+        p.StrokeRoundRect(card, radius, colors_.layer0_border, 1.1f);
+    }
     hots_.push_back({card, HotId::Card, 0});
 
     // Header

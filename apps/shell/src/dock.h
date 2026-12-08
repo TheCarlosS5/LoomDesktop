@@ -35,6 +35,7 @@ public:
     [[nodiscard]] bool IsOpenFor(const std::wstring& id) const { return open_ && app_id_ == id; }
     [[nodiscard]] bool IsOpen() const { return open_; }
     void SetColors(const m3e::ii::Colors& c);
+    void SetMacOsMode(bool on, bool dark) { macos_mode_ = on; dark_ = dark; if (IsVisible()) RequestFrame(); }
 
 protected:
     bool OnTick(float dt) override;
@@ -64,6 +65,8 @@ private:
     std::wstring app_id_;
     std::vector<Thumb> thumbs_;
     m3e::ii::Colors colors_{};
+    bool macos_mode_ = false;
+    bool dark_ = true;
     m3e::SpringValue alpha_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
     int hover_ = -1;
     bool hover_close_ = false;
@@ -115,7 +118,7 @@ public:
     void SetSize(int percent);
     void SetMagnify(bool on);
     void SetChristmas(bool on);
-    void SetMacOsMode(bool on);
+    void SetMacOsMode(bool on, bool dark = true);
     /// The user toggled the pin button (saved with the settings).
     std::function<void(bool pinned)> on_pinned;
     /// Fired when the pinned dock's reserved band or visible bar rect changes (side panels reposition).
@@ -227,6 +230,7 @@ private:
     bool magnify_ = false;
     bool christmas_ = false;
     bool macos_mode_ = false;
+    bool dark_ = true;
     bool grown_ = false;
     bool repositioning_ = false;
     float pointer_x_ = -1.0f;

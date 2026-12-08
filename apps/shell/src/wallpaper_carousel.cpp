@@ -418,9 +418,13 @@ void WallpaperCarousel::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     ctx->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F(MidX(card), Center(card))));
     p.PushOpacity(std::min(1.0f, v * 1.35f));
 
-    p.Shadow(card, kRadius, ColorRgba{0, 0, 0, 0.52f}, 14.0f, 4.0f);
-    p.FillRoundRect(card, kRadius, colors_.layer0);
-    p.StrokeRoundRect(card, kRadius, colors_.layer0_border, 1.0f);
+    if (macos_mode_) {
+        p.GlassPanel(card, 22.0f, colors_.layer0, dark_, 0.80f, true);
+    } else {
+        p.Shadow(card, kRadius, ColorRgba{0, 0, 0, 0.52f}, 14.0f, 4.0f);
+        p.FillRoundRect(card, kRadius, colors_.layer0);
+        p.StrokeRoundRect(card, kRadius, colors_.layer0_border, 1.0f);
+    }
 
     // Header bar
     const D2D1_RECT_F head = D2D1::RectF(card.left + 18.0f, card.top + 8.0f, card.right - 18.0f, card.top + 8.0f + kHeaderH);

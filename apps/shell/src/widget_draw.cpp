@@ -86,7 +86,12 @@ const std::string& CookiePath() {
     return path;
 }
 
-void Card(Painter& p, D2D1_RECT_F r, const iis::Colors& c) {
+void Card(Painter& p, D2D1_RECT_F r, const DesktopWidgets& owner) {
+    const iis::Colors& c = owner.Colors();
+    if (owner.MacOs()) {
+        p.GlassPanel(r, 24.0f, c.layer0, owner.Dark(), 0.68f, true);
+        return;
+    }
     p.Shadow(r, kCardRadius, ColorRgba{0, 0, 0, 0.35f});
     p.FillRoundRect(r, kCardRadius, c.layer0.WithAlpha(0.94f));
     p.StrokeRoundRect(r, kCardRadius, c.layer0_border, 1.0f);
@@ -250,7 +255,7 @@ void WidgetWindow::DrawClock(Painter& p, D2D1_RECT_F r) {
             break;
         }
         case 4: {  // Nothing Dot Matrix (LMO / Doto)
-            Card(p, r, c);
+            Card(p, r, owner_);
             const D2D1_RECT_F inner = Inset(r, 18.0f, 16.0f);
             // Dot-matrix time with accent pulsing colon & seconds pill.
             const std::wstring sep = (now.wSecond % 2 == 0) ? L":" : L" ";
@@ -294,7 +299,7 @@ void WidgetWindow::DrawClock(Painter& p, D2D1_RECT_F r) {
             break;
         }
         case 6: {  // crDroid Cyber (Audiowide)
-            Card(p, r, c);
+            Card(p, r, owner_);
             const D2D1_RECT_F inner = Inset(r, 20.0f, 16.0f);
             p.Text(hh + L":" + mm, D2D1::RectF(inner.left, inner.top + 2.0f, inner.right, inner.top + 96.0f), c.primary,
                    font_fam(L"Audiowide", 76.0f, 400.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -327,7 +332,7 @@ void WidgetWindow::DrawClock(Painter& p, D2D1_RECT_F r) {
             break;
         }
         default: {  // 9: LMO Typewriter (Special Elite)
-            Card(p, r, c);
+            Card(p, r, owner_);
             const D2D1_RECT_F inner = Inset(r, 20.0f, 16.0f);
             const D2D1_RECT_F badge = D2D1::RectF(MidX(inner) - 66.0f, inner.top + 2.0f, MidX(inner) + 66.0f, inner.top + 26.0f);
             p.FillRoundRect(badge, 12.0f, c.secondary_container);
@@ -388,7 +393,7 @@ void WidgetWindow::DrawPhoto(Painter& p, D2D1_RECT_F r) {
 void WidgetWindow::DrawResources(Painter& p, D2D1_RECT_F r) {
     const iis::Colors& c = owner_.Colors();
     const sys::ResourceState& res = owner_.Resources();
-    Card(p, r, c);
+    Card(p, r, owner_);
     struct Item {
         const wchar_t* icon;
         const wchar_t* label;
@@ -601,7 +606,7 @@ std::wstring Degrees(double v) { return std::to_wstring(std::lround(v)) + L"°";
 
 void WidgetWindow::DrawWeather(Painter& p, D2D1_RECT_F r) {
     const iis::Colors& c = owner_.Colors();
-    Card(p, r, c);
+    Card(p, r, owner_);
     const WeatherState* w = owner_.Weather(config.path);
     const size_t semi = config.path.find(L';', config.path.find(L';') + 1);
     std::wstring place = semi == std::wstring::npos ? L"" : config.path.substr(semi + 1);
@@ -723,7 +728,7 @@ void Switch(Painter& p, float x, float cy, bool on, const iis::Colors& c) {
 
 void WidgetWindow::DrawWeatherSky(Painter& p, D2D1_RECT_F r, const WeatherState& w) {
     const iis::Colors& c = owner_.Colors();
-    Card(p, r, c);
+    Card(p, r, owner_);
     const D2D1_RECT_F sky = D2D1::RectF(r.left + 10.0f, r.top + 10.0f, r.right - 10.0f, r.top + 162.0f);
     const bool cloudy = w.code >= 3;
     ColorRgba top = w.day ? ColorRgba{0.30f, 0.52f, 0.86f} : ColorRgba{0.06f, 0.07f, 0.19f};
@@ -895,7 +900,7 @@ void WidgetWindow::DrawMusicRound(Painter& p, D2D1_RECT_F r, ID2D1Bitmap1* cover
 
 void WidgetWindow::DrawCalendar(Painter& p, D2D1_RECT_F r) {
     const iis::Colors& c = owner_.Colors();
-    Card(p, r, c);
+    Card(p, r, owner_);
     SYSTEMTIME today{};
     GetLocalTime(&today);
     int year = today.wYear, month = today.wMonth + cal_offset_;
@@ -982,7 +987,7 @@ void WidgetWindow::DrawCalendar(Painter& p, D2D1_RECT_F r) {
 
 void WidgetWindow::DrawProfile(Painter& p, D2D1_RECT_F r) {
     const iis::Colors& c = owner_.Colors();
-    Card(p, r, c);
+    Card(p, r, owner_);
     ID2D1DeviceContext5* ctx = p.Ctx();
     const bool compact = config.style == 1;
     auto draw_avatar = [&](float cx, float cy, float radius) {
@@ -1053,7 +1058,7 @@ void WidgetWindow::DrawProfile(Painter& p, D2D1_RECT_F r) {
 
 void WidgetWindow::DrawTimer(Painter& p, D2D1_RECT_F r) {
     const iis::Colors& c = owner_.Colors();
-    Card(p, r, c);
+    Card(p, r, owner_);
     const TimerConfig t = ReadTimerConfig();
     const int left = TimerRemainingMs();
     const int total = (timer_work_ ? t.work_min : t.break_min) * 60000 + timer_extra_ms_;

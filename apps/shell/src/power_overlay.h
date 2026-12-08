@@ -23,7 +23,7 @@ public:
     [[nodiscard]] bool IsOpen() const noexcept { return open_; }
 
     void SetColors(const m3e::ii::Colors& colors);
-    void SetMacOsMode(bool on);
+    void SetMacOsMode(bool on, bool dark = true);
 
 protected:
     bool OnTick(float dt) override;
@@ -49,6 +49,7 @@ private:
 
     m3e::ii::Colors colors_{};
     bool macos_mode_ = false;
+    bool dark_ = true;
     bool open_ = false;
     int selected_ = -1;
 

@@ -29,6 +29,7 @@ public:
     void Open();
     void Dismiss();
     void SetColors(const m3e::ii::Colors& colors);
+    void SetMacOsMode(bool on, bool dark) { macos_mode_ = on; dark_ = dark; if (IsVisible()) RequestFrame(); }
     /// Opens with text already typed: Loom's Start hands its typing over.
     void OpenWithText(const std::wstring& text);
 
@@ -97,6 +98,8 @@ private:
     std::map<std::wstring, IconSlot> icons_;
 
     m3e::ii::Colors colors_{};
+    bool macos_mode_ = false;
+    bool dark_ = true;
     bool open_ = false;
     m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
     m3e::SpringValue width_{0.0f, m3e::ii::motion::kElementMove, 0.3f};

@@ -26,6 +26,7 @@ public:
     void Open();
     void Dismiss();
     void SetColors(const m3e::ii::Colors& colors);
+    void SetMacOsMode(bool on, bool dark) { macos_mode_ = on; dark_ = dark; if (IsVisible()) RequestFrame(); }
     /// Panel width in % of ii's 460 DIP (Loom settings).
     void SetWidthPercent(int percent);
     /// Reposition if open when the pinned dock's reserved band or width changes.
@@ -140,6 +141,8 @@ private:
     [[nodiscard]] bool IsHover(HotId id, int a = 0, int b = 0) const;
 
     m3e::ii::Colors colors_{};
+    bool macos_mode_ = false;
+    bool dark_ = true;
     bool open_ = false;
     bool extended_ = false;
     Tab tab_ = Tab::Ai;
