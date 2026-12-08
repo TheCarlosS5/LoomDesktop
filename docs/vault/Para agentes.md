@@ -45,7 +45,6 @@ Más detalle en [[Compilar, probar y empaquetar]].
 
 ## Commits
 - Mensaje en inglés que explica qué y por qué.
-- Termina con la línea `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Límites
 - **Código de terceros:** no copies código GPL/AGPL (dots-hyprland, Caelestia, Ambxst, xsnow,

@@ -15,20 +15,24 @@ El dock de ii, abajo en el centro. Reemplaza a la barra de tareas mientras Loom 
 - **Botón de inicio:** a la izquierda o a la derecha; su icono sale de [[start_icons]].
   - Abre [[start_menu]] (`on_apps`).
 - **Alfiler:** fija el dock reservando una AppBar inferior ([[appbar]]).
-  - Publica la banda reservada en [[shell_layout]] para que los paneles usen el hueco de al lado.
+  - Publica la banda reservada en [[shell_layout]] y avisa por `on_layout_changed` a [[sidebar_left]]
+    y [[sidebar_right]] para que se recoloquen si cambian el ancho o el estado fijado.
+  - Mientras está fijado, oculta la franja de borde inferior (`edge_`).
 - **Aparece y se esconde:**
-  - Aparece al pasar por el borde inferior (`EdgeStrip`, en [[edge_sliders]]) o con el escritorio
-    vacío.
+  - Aparece al pasar por el borde inferior (`DockEdgeTrigger`) o con el escritorio vacío.
   - Se aparta ante una app a pantalla completa y ante el Inicio, la búsqueda o el centro de
     notificaciones de Windows.
-- **Ampliación como en macOS:**
+- **Ampliación como en macOS y ajuste automático:**
   - Curva cos² hasta 1,6× en 140 DIP; cada icono tiene su muelle `mag`.
-  - **La ventana mide siempre lo de la ampliación.** Fuera del hover, `SetWindowRgn` limita el clic a
-    la barra (`ApplyHitRegion`). Antes cambiaba de tamaño y dejaba un dock fantasma
-    ([[Trampas conocidas]]).
-- **Tamaño** (`dock_size`): transformación D2D. `U() = DpiScale()*size_`; las coordenadas del ratón
-  se dividen entre `size_`.
+  - Si hay muchas apps y el ancho superaría el monitor, `UpdateFitScale` reduce automáticamente la
+    escala efectiva (`eff_scale_ <= size_`, hasta 0,25×) y atenúa la ampliación (`mag_gain_`) según el
+    espacio libre, evitando que los extremos se salgan de la pantalla.
+  - **La ventana mide siempre lo de la ampliación (acotada al monitor).** Fuera del hover,
+    `SetWindowRgn` limita el clic a la barra (`ApplyHitRegion`). Antes cambiaba de tamaño y dejaba un
+    dock fantasma ([[Trampas conocidas]]).
+- **Tamaño** (`dock_size`): transformación D2D. `U() = DpiScale()*eff_scale_`; las coordenadas del
+  ratón se dividen entre `eff_scale_`.
 - **Iconos iguales:** se recorta el margen transparente si el contenido ocupa menos del 88 %. Se piden
   a 2,4× de resolución.
 - **`DockPreview`:** miniaturas DWM en vivo de las ventanas de una app, con botón de cerrar.
-- **Navidad:** gorrito en el inicio y lucecitas encima ([[seasonal]]).
+- **Navidad:** gorrito de Santa en el botón de inicio ([[seasonal]]).

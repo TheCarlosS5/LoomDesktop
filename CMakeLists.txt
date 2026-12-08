@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(LoomDesktop VERSION 0.1.0 LANGUAGES CXX)
+project(LoomDesktop VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -149,6 +149,8 @@ add_executable(loom-shell WIN32
     apps/shell/src/settings.cpp
     apps/shell/src/settings_window.cpp
     apps/shell/src/osd.cpp
+    apps/shell/src/top_hub.cpp
+    apps/shell/src/wallpaper_carousel.cpp
 )
 target_link_libraries(loom-shell PRIVATE loom_m3e loom_sys loom_core ole32 shcore secur32)
 
@@ -157,11 +159,8 @@ set(LOOM_FONTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts")
 if(EXISTS "${LOOM_FONTS_DIR}/GoogleSansFlex.ttf")
     add_custom_command(TARGET loom-shell POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:loom-shell>/assets/fonts"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${LOOM_FONTS_DIR}/GoogleSansFlex.ttf"
-            "${LOOM_FONTS_DIR}/GoogleSansFlex-OFL.txt"
-            "${LOOM_FONTS_DIR}/MaterialSymbolsRounded.ttf"
-            "${LOOM_FONTS_DIR}/MaterialSymbols-LICENSE.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${LOOM_FONTS_DIR}"
             "$<TARGET_FILE_DIR:loom-shell>/assets/fonts"
         VERBATIM)
 else()

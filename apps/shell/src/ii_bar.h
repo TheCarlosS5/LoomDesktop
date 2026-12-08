@@ -68,12 +68,15 @@ public:
     std::function<void(const sys::ActiveWindowInfo&)> on_foreground;
     /// ii: clicking the bar's left side toggles the left sidebar.
     std::function<void()> on_left_sidebar;
-    /// The right side and the clock open the right sidebar (Loom's own: Windows' panels
-    /// cannot close without the real taskbar).
+    /// The right side opens the right sidebar; clicking the clock, media or resources opens
+    /// the centered M3E Top Hub (tab: 0 dashboard, 1 media, 2 performance).
     std::function<void()> on_right_sidebar;
-    /// Latest audio/network snapshots for the right sidebar (the bar consumes the mailboxes).
+    std::function<void()> on_open_settings;
+    std::function<void(int tab)> on_top_hub;
+    /// Latest audio/network/battery snapshots (the bar consumes the mailboxes / WM_POWERBROADCAST).
     std::function<void(const sys::AudioState&)> on_audio;
     std::function<void(const sys::NetworkState&)> on_network;
+    std::function<void(const sys::BatteryState&)> on_battery;
     /// Each media/resources snapshot (desktop widgets).
     std::function<void(const sys::MediaState&)> on_media;
     std::function<void(const sys::ResourceState&)> on_resources;
@@ -96,6 +99,7 @@ public:
     void OnTrayChanged();
     [[nodiscard]] const sys::AudioState& Audio() const noexcept { return audio_; }
     [[nodiscard]] const sys::NetworkState& Network() const noexcept { return network_; }
+    [[nodiscard]] const sys::BatteryState& Battery() const noexcept { return battery_; }
 
 protected:
     void OnCreated() override;
@@ -111,7 +115,7 @@ protected:
     bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
 
 private:
-    enum class Target { None, LeftSide, Media, Workspaces, Clock, UtilSnip, UtilTheme, RightSide, Tray, TrayMore };
+    enum class Target { None, LeftSide, Resources, Media, Workspaces, Clock, UtilSnip, UtilTheme, RightSide, Tray, TrayMore };
 
     struct Layout {
         float width = 0, height = 0;

@@ -38,6 +38,34 @@ Resumen de los hitos de `docs/BITACORA.md`; los detalles están allí.
     - Tema de temporada apagado en instalaciones nuevas.
     - Paquete portátil.
     - Esta bóveda.
+12. **2026-12-08:**
+    - Arreglada la reserva de AppBar del [[dock]] fijado cuando [[tray_host]] está activo
+      (`TrayHost::ScopedYield` + reenvío síncrono de `WM_COPYDATA` + re-registro si Explorer reinicia).
+    - Ajuste automático del [[dock]] cuando tiene muchas apps (se encoge suavemente dentro del monitor
+      y atenúa el zoom para no desbordarse).
+    - Sincronización dock ↔ paneles laterales (`on_layout_changed`), recolocación al ensanchar
+      [[sidebar_left]] con `Ctrl+O` y recorte `SetWindowRgn` para que su zona transparente no tape el
+      dock.
+    - Paquete de 19 fuentes OFL/Apache de crDroid y LMOSystemUIClock con selector en vivo en
+      [[type_engine]] y [[settings_window]].
+    - 10 estilos de reloj en [[widgets]] (incluyendo Nothing Dot Matrix, LMO Albert Split, Audiowide,
+      Cabin Sketch, Editorial Serif y Typewriter).
+    - Rediseño compacto de [[settings_window]] con cuadrícula visual de fuentes y selector de carpeta
+      de fondos.
+    - Nuevo [[top_hub]] centrado bajo la barra (Resumen, Música, Rendimiento) al hacer clic en reloj,
+      fecha, música o recursos; controles de música solo en su pestaña + tarjeta personalizable de GIF
+      transparente animado en Resumen.
+    - Nuevo [[wallpaper_carousel]] horizontal M3E con `Ctrl+Win+Shift+W`, carpeta configurable y
+      botones aleatorios online (**Konachan** anime + **Aleatorio serio** vía Wallhaven).
+    - [[osd]] mejorado con avisos de estado tipo OEM (energía, batería, Wi-Fi, Bluetooth, Ethernet,
+      Bloq Mayús/Num/Despl por Raw Input, silencio de audio/mic y tema oscuro) con retracción suave
+      hacia arriba estilo iOS dentro de la barra.
+    - Pestaña "Anime" de [[sidebar_left]] renombrada a **Imágenes**; tema navideño del dock dejado solo
+      con gorritos (sin luces).
+
+**Meta a largo plazo (nivel crDroid):**
+- Personalización profunda tipo Custom ROM: más relojes, más widgets, tonos de notificación y barra
+  superior configurable (activar/reordenar elementos).
 
 **Pendiente** (según `ARCHITECTURE.md`):
 - Varios monitores.

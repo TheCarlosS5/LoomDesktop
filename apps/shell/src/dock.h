@@ -117,6 +117,8 @@ public:
     void SetChristmas(bool on);
     /// The user toggled the pin button (saved with the settings).
     std::function<void(bool pinned)> on_pinned;
+    /// Fired when the pinned dock's reserved band or visible bar rect changes (side panels reposition).
+    std::function<void()> on_layout_changed;
 
     // From the preview and edge trigger windows.
     void OnPreviewHover(bool hovered);
@@ -168,8 +170,9 @@ private:
     [[nodiscard]] float ContentWidth(bool animated) const;
     [[nodiscard]] bool IsActiveApp(const sys::AppEntry& app) const;
     ID2D1Bitmap1* IconBitmap(ID2D1DeviceContext5* ctx, const sys::AppEntry& app, D2D1_RECT_F* src);
-    /// px per dock unit: DPI scale times the dock's size setting.
-    [[nodiscard]] float U() const { return DpiScale() * size_; }
+    /// px per dock unit: DPI scale times the effective dock scale (shrinks to fit the monitor).
+    [[nodiscard]] float U() const { return DpiScale() * eff_scale_; }
+    void UpdateFitScale(int monitor_w_px);
     void UpdateMagnify();
     void Grow(bool on);  // room above and beside the dock while the zoom is on
     /// The window always keeps the zoom's room (resizing it showed the old frame at the new
@@ -216,13 +219,18 @@ private:
     m3e::SpringValue apps_hover_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
     D2D1_RECT_F pin_rect_{}, apps_rect_{};
     float size_ = 1.0f;
+    float eff_scale_ = 1.0f;  // <= size_; shrinks automatically so many apps never overflow the monitor
+    float mag_gain_ = 1.0f;   // 0..1 taper on magnification width when near full monitor width
     bool magnify_ = true;
     bool christmas_ = false;
     bool grown_ = false;
+    bool repositioning_ = false;
     float pointer_x_ = -1.0f;
     float apps_base_cx_ = 0.0f;
     m3e::SpringValue apps_mag_{1.0f, m3e::ii::motion::kElementMoveFast, 0.001f};
     int window_width_px_ = 0;
+    int last_content_px_ = 0;
+    float last_eff_scale_ = 1.0f;
     RECT work_{};
 };
 

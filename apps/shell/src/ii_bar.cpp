@@ -338,6 +338,12 @@ void IiBar::UpdateMediaTimer() {
 // Messages and state
 
 bool IiBar::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
+    static const UINT kOpenSettingsMsg = RegisterWindowMessageW(L"LoomDesktop.OpenSettings");
+    if (msg == kOpenSettingsMsg) {
+        if (on_open_settings) on_open_settings();
+        result = 0;
+        return true;
+    }
     switch (msg) {
         case sys::AppBar::kCallbackMessage:
             if (wp == ABN_POSCHANGED) {
@@ -389,6 +395,7 @@ bool IiBar::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
 
         case WM_POWERBROADCAST:
             battery_ = sys::ReadBattery();
+            if (on_battery) on_battery(battery_);
             RequestFrame();
             result = TRUE;
             return true;
@@ -597,6 +604,7 @@ IiBar::Target IiBar::HitTest(float x, float y, int* slot) const {
         if (l.form == 0 && show_util_ && Contains(Inset(l.util[i], -2, -4), x, y)) return i == 0 ? Target::UtilSnip : Target::UtilTheme;
     }
     if (x >= l.right_group.left && x < l.right_group.right) return Target::Clock;
+    if (x >= l.left_group.left && x < l.media.left) return Target::Resources;
     if (x >= l.left_group.left && x < l.left_group.right) return Target::Media;
     return Target::None;
 }
@@ -624,7 +632,7 @@ void IiBar::OnPointerMove(float x, float y) {
     hover_ = t;
     left_hover_.SetTarget(t == Target::LeftSide ? 1.0f : 0.0f);
     right_hover_.SetTarget(t == Target::RightSide ? 1.0f : 0.0f);
-    media_hover_.SetTarget(t == Target::Media ? 1.0f : 0.0f);
+    media_hover_.SetTarget((t == Target::Media || t == Target::Resources) ? 1.0f : 0.0f);
     clock_hover_.SetTarget(t == Target::Clock ? 1.0f : 0.0f);
     util_hover_[0].SetTarget(t == Target::UtilSnip ? 1.0f : 0.0f);
     util_hover_[1].SetTarget(t == Target::UtilTheme ? 1.0f : 0.0f);
@@ -719,8 +727,12 @@ void IiBar::OnPointerUp(PointerButton button, float x, float y) {
                 PressWinTab();  // ii opens its overview here; Task View until Loom has one
             }
             break;
+        case Target::Resources:
+            if (button == PointerButton::Left && on_top_hub) on_top_hub(2);
+            break;
         case Target::Media:
-            if (button == PointerButton::Middle || button == PointerButton::Left) services_.media.TogglePlayPause();
+            if (button == PointerButton::Left && on_top_hub) on_top_hub(1);
+            else if (button == PointerButton::Middle || button == PointerButton::Left) services_.media.TogglePlayPause();
             else if (button == PointerButton::Right || button == PointerButton::Forward) services_.media.Next();
             else if (button == PointerButton::Back) services_.media.Previous();
             break;
@@ -731,7 +743,8 @@ void IiBar::OnPointerUp(PointerButton button, float x, float y) {
             ToggleDark();
             break;
         case Target::Clock:
-            if (button == PointerButton::Left && on_right_sidebar) on_right_sidebar();
+            if (button == PointerButton::Left && on_top_hub) on_top_hub(0);
+            else if (button == PointerButton::Right && on_right_sidebar) on_right_sidebar();
             break;
         case Target::RightSide:
             if (button == PointerButton::Left && on_right_sidebar) on_right_sidebar();

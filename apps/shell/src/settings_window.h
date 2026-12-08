@@ -46,6 +46,8 @@ public:
     std::function<void()> on_sticker_changed;
     /// "Customize widgets": opens the desktop widgets editor.
     std::function<void()> on_open_widgets;
+    /// "Open wallpaper carousel": opens the wallpaper carousel overlay.
+    std::function<void()> on_open_wallpapers;
     /// Loom's size changed: restart the shell so every window takes the new scale.
     std::function<void()> on_restart;
 
@@ -61,7 +63,7 @@ protected:
     bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
 
 private:
-    enum class HotId { None, Close, Page, Switch, Choice, Swatch, Link, StartIcon, Sticker };
+    enum class HotId { None, Close, Page, Switch, Choice, Swatch, Link, StartIcon, Sticker, FontTile };
     struct Hot {
         D2D1_RECT_F rect{};
         HotId id = HotId::None;
@@ -86,6 +88,7 @@ private:
                     bool enabled = true);
     float Choices(m3e::Painter& p, float y, int key, const std::vector<Option>& options, int selected);
     float Swatches(m3e::Painter& p, float y);
+    float FontTiles(m3e::Painter& p, float y);
     float StartIconTiles(m3e::Painter& p, float y);
     float Links(m3e::Painter& p, float y, const std::vector<Option>& links, int key_base);
     float Paragraph(m3e::Painter& p, float y, const std::wstring& text, const m3e::ColorRgba& color, float size);
