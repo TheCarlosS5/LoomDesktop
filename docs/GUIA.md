@@ -183,13 +183,25 @@ sonido de Windows, que con la barra de tareas oculta se quedaban abiertos sin po
 
 - **Arriba:** tiempo encendido; Configuración (clic: la de Loom; clic derecho: la de Windows),
   Bloquear y Energía (Suspender, Reiniciar, Apagar, Salir de la sesión).
-- **Deslizadores:** brillo (pantalla del portátil por WMI, monitores externos por DDC/CI), volumen y
-  micrófono. Arrastrar o usar la rueda.
-- **Interruptores:** Wi-Fi (muestra la red), Bluetooth, silencio, micrófono, mantener despierto
-  (impide que la pantalla se apague mientras Loom corre) y modo oscuro. Clic derecho en Wi-Fi o
-  Bluetooth abre su página de Configuración.
-- **Centro:** mezclador de volumen por app, con el icono de cada una (silencio y volumen) y Notificaciones
-  (todavía vacía: leer las notificaciones de Windows requiere que Loom esté instalado como paquete).
+- **Deslizadores (compactos):** brillo (pantalla del portátil por WMI, monitores externos por DDC/CI),
+  volumen y micrófono. Arrastrar o usar la rueda. Como en Pixel, el volumen es uno solo: la flecha a su
+  derecha despliega debajo el volumen de cada app (con su icono, silencio y deslizador).
+- **Botones rápidos (estilo Android):** Wi-Fi, Bluetooth, sonido, micrófono, mantener activo (impide
+  que la pantalla se apague mientras Loom corre), modo oscuro y captura (recortar un área). En Wi-Fi y
+  Bluetooth, clic enciende o apaga; **clic derecho** o la flecha `>` abre su lista dentro del panel:
+  - **Wi-Fi:** redes cercanas (se vuelven a buscar cada 10 s). Clic en una abierta o guardada conecta;
+    en una segura nueva pide la contraseña (`Enter` o «Conectar»; si es incorrecta, no se guarda). En
+    la conectada o en una guardada: Desconectar/Conectar y Olvidar. Las redes de empresa (802.1X)
+    abren la página de Windows, que es la única que sabe iniciar sesión en ellas.
+  - **Bluetooth:** dispositivos vinculados y cuál está conectado. Los de audio (auriculares,
+    altavoces) se conectan y desconectan desde ahí, igual que en los ajustes rápidos de Windows.
+    Vincular uno nuevo abre la página de Windows.
+- **Lápiz (editar):** como en Android. Arrastra los botones para ordenarlos, tócalos para alternar
+  entre grande y pequeño, quítalos con `−` y añade los que falten desde «Añadir botones». Ahí mismo se
+  elige el **sticker del panel**: un GIF animado que acompaña el hueco de las notificaciones
+  (Elegir GIF… / Quitar). `Esc` sale del modo de edición, luego de una lista y luego del panel.
+- **Notificaciones:** todavía vacía (leer las notificaciones de Windows requiere que Loom esté
+  instalado como paquete).
 - **Abajo:** calendario (flechas para cambiar de mes, clic en el título para volver a hoy) y lista
   de tareas (escribe y `Enter`; casilla para completar; papelera para borrar).
 
@@ -226,6 +238,8 @@ Todo vive en `%LOCALAPPDATA%\LoomDesktop\`:
 | `ai.json` | Modelo, temperatura e instrucción de sistema de la IA |
 | `booru-provider.txt` | Último booru elegido |
 | `todo.json` | Lista de tareas |
+| `quick-tiles.txt` | Botones rápidos del panel derecho, en orden (y si son grandes) |
+| `sticker.gif` | Sticker del panel derecho (copia del GIF elegido) |
 | `launcher-usage.tsv` | Cuántas veces abriste cada app desde el buscador (para ordenar) |
 
 ## Límites conocidos

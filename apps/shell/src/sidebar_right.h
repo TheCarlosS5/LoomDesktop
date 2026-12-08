@@ -8,9 +8,12 @@
 #include "loom/m3e/tokens/ii_theme.h"
 #include "loom/m3e/widgets/text_field.h"
 #include "loom/sys/audio.h"
+#include "loom/sys/bluetooth.h"
 #include "loom/sys/brightness.h"
+#include "loom/sys/image_decode.h"
 #include "loom/sys/network.h"
 #include "loom/sys/radios.h"
+#include "loom/sys/wifi.h"
 
 #include <map>
 #include <string>
@@ -18,9 +21,10 @@
 
 namespace loom::shell {
 
-/// ii's right sidebar: system buttons (+ power actions), quick sliders (brightness, volume,
-/// mic), quick toggles, a center group (volume mixer, notifications) and a bottom group
-/// (calendar, to-do). Heights are measured, never assumed: when the screen is short the
+/// ii's right sidebar: system buttons (+ power actions), compact sliders (brightness, volume
+/// with the per-app mixer folded under it, Pixel style; mic), quick tiles the user arranges
+/// with the pencil (Android's edit mode), a notifications group and a bottom group (calendar,
+/// to-do). Wi-Fi and Bluetooth tiles open their own lists in place (right click or chevron). Heights are measured, never assumed: when the screen is short the
 /// bottom group shrinks, then folds into one row, then the whole column scrolls, so
 /// sections never overlap.
 class SidebarRight final : public m3e::DCompWindow {
@@ -62,6 +66,22 @@ private:
     enum class HotId {
         None, Settings, Lock, Power, PowerAction, Slider, Tile, CenterTab, MixerMute, MixerSlider,
         BottomTab, Collapse, CalPrev, CalNext, CalToday, TodoCheck, TodoDelete, TodoAdd, TodoField, Column,
+        Edit, TileMore, TileRemove, TileAdd, MixerExpand,
+        StickerPick, StickerClear,
+        DetailBack, DetailSwitch, DetailRescan, DetailRow, DetailAction, DetailAction2, DetailFooter, PwField, PwConnect,
+    };
+    enum class Detail { None, Wifi, Bluetooth };
+    struct QsTile {
+        std::string id;
+        bool wide = false;
+    };
+    struct TileView {
+        const wchar_t* icon = L"";
+        std::wstring title;
+        std::wstring status;
+        bool on = false;
+        bool enabled = true;
+        bool detail = false;  // has a list (chevron on the wide tile, right click)
     };
     struct Hot {
         D2D1_RECT_F rect{};
@@ -73,6 +93,8 @@ private:
         bool done = false;
     };
     enum class SliderKind { Brightness = 0, Volume = 1, Mic = 2 };
+    static constexpr UINT_PTR kShotTimer = 3;  // the snip starts after the panel slid away
+    static constexpr UINT_PTR kStickerTimer = 4;
 
     void Reposition();
     ID2D1Bitmap1* MixerIcon(ID2D1DeviceContext5* ctx, const sys::MixerApp& app);
@@ -98,11 +120,39 @@ private:
     void DrawCalendar(m3e::Painter& p, D2D1_RECT_F r);
     void DrawTodo(m3e::Painter& p, D2D1_RECT_F r);
     [[nodiscard]] float SlidersHeight() const;
+    [[nodiscard]] float MixerHeight() const;
+
+    // quick tiles (sidebar_right_quick.cpp)
+    void LoadTiles();
+    void SaveTiles() const;
+    [[nodiscard]] TileView ViewOf(const std::string& id) const;
+    /// Flow layout, 4 units a row (wide tiles take 2). Returns one rect per tile.
+    std::vector<D2D1_RECT_F> LayoutTiles(const std::vector<QsTile>& tiles, float left, float top, float width, float* height) const;
+    [[nodiscard]] std::vector<std::string> SpareTiles() const;
+    [[nodiscard]] float TogglesHeight(float width) const;
+    void ActivateTile(const std::string& id, bool right_click);
+    void SetEditMode(bool on);
+    void TileDragMove(float x, float y);
+    void OpenDetail(Detail detail);
+    void CloseDetail();
+    void ClickDetail(HotId id, int a, bool right_click);
+    void DrawDetail(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawWifiList(m3e::Painter& p, D2D1_RECT_F body, float& y);
+    void DrawBluetoothList(m3e::Painter& p, D2D1_RECT_F body, float& y);
+    void DrawSwitch(m3e::Painter& p, D2D1_RECT_F r, bool on, bool hover);
+    void DrawTile(m3e::Painter& p, D2D1_RECT_F tr, const QsTile& tile, int index, bool editing);
+    // the panel's sticker: an animated GIF the user picks (sticker.gif in Loom's data folder)
+    void LoadSticker();
+    void PickSticker();
+    void StartSticker();
+    void DrawSticker(m3e::Painter& p, D2D1_RECT_F box);
 
     Services& services_;
     IiBar& bar_;
     sys::BrightnessService brightness_;
     sys::RadioService radios_;
+    sys::WifiService wifi_;
+    sys::BluetoothService bluetooth_;
     m3e::ii::Colors colors_{};
 
     sys::AudioState audio_{};
@@ -110,6 +160,8 @@ private:
     sys::BrightnessState bright_{};
     sys::RadioState radio_{};
     sys::MixerState mixer_{};
+    sys::WifiListState wifi_list_{};
+    sys::BluetoothListState bt_list_{};
     struct MixerBitmap {
         std::shared_ptr<const sys::IconPixels> source;
         Microsoft::WRL::ComPtr<ID2D1Bitmap1> bitmap;
@@ -131,7 +183,31 @@ private:
     D2D1_RECT_F list_rect_{};
     D2D1_RECT_F panel_inner_{};  // hits outside it (scrolled-away rows) are ignored
 
-    int center_tab_ = 0;   // 0 mixer, 1 notifications
+    bool mixer_open_ = false;  // the per-app mixer unfolded under the volume slider
+    m3e::SpringValue mixer_reveal_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+
+    std::vector<QsTile> tiles_;
+    bool edit_mode_ = false;
+    int tile_drag_ = -1;          // tile pressed in edit mode
+    bool tile_dragging_ = false;
+    D2D1_POINT_2F tile_press_{}, tile_pointer_{}, tile_grab_{};
+    std::vector<D2D1_RECT_F> tile_rects_;  // last layout, for drag targets
+
+    Detail detail_ = Detail::None;
+    m3e::SpringValue detail_scroll_{0.0f, m3e::springs::kFastSpatial, 0.3f};
+    float detail_overflow_ = 0.0f;
+    D2D1_RECT_F detail_body_{};
+    std::wstring wifi_open_row_;  // SSID whose row shows its actions / password field
+    m3e::TextField pw_field_;
+    D2D1_RECT_F pw_rect_{};
+    bool pw_focused_ = false;
+    std::shared_ptr<sys::Animation> sticker_;
+    std::vector<Microsoft::WRL::ComPtr<ID2D1Bitmap1>> sticker_bitmaps_;
+    uint64_t sticker_generation_ = 0;
+    size_t sticker_frame_ = 0;
+    bool picking_ = false;        // a file dialog is up: losing focus to it doesn't close the panel
+    std::wstring bt_busy_;        // device being (dis)connected, and since when
+    ULONGLONG bt_busy_at_ = 0;
     int bottom_tab_ = 0;   // 0 calendar, 1 to-do
     bool user_collapsed_ = false;
     bool force_expand_ = false;   // expanded by hand on a short screen: the column scrolls

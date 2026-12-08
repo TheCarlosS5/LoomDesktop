@@ -73,6 +73,7 @@ add_library(loom_sys STATIC
     libs/sys/src/power.cpp
     libs/sys/src/http.cpp
     libs/sys/src/image_decode.cpp
+    libs/sys/src/bluetooth.cpp
     libs/sys/src/media.cpp
     libs/sys/src/network.cpp
     libs/sys/src/radios.cpp
@@ -82,6 +83,7 @@ add_library(loom_sys STATIC
     libs/sys/src/taskbar.cpp
     libs/sys/src/vdesk.cpp
     libs/sys/src/window_tracker.cpp
+    libs/sys/src/wifi.cpp
     libs/sys/src/window_utils.cpp
     libs/sys/src/wallpaper.cpp
 )
@@ -129,6 +131,7 @@ add_executable(loom-shell WIN32
     apps/shell/src/booru.cpp
     apps/shell/src/sidebar_left.cpp
     apps/shell/src/sidebar_right.cpp
+    apps/shell/src/sidebar_right_quick.cpp
     apps/shell/src/launcher.cpp
     apps/shell/src/hotkeys.cpp
     apps/shell/src/start_menu.cpp

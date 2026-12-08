@@ -31,8 +31,8 @@ constexpr float kPad = 10.0f;
 constexpr float kSpacing = 10.0f;
 constexpr float kSystemRowH = 40.0f;
 constexpr float kPowerRowH = 52.0f;
-constexpr float kSliderRowH = 44.0f;
-constexpr float kSliderPadV = 6.0f;
+constexpr float kSliderRowH = 36.0f;   // compact: ii's 44 took too much room
+constexpr float kSliderPadV = 5.0f;
 constexpr float kTileH = 56.0f;
 constexpr float kTileGap = 6.0f;
 constexpr float kBottomMax = 350.0f;
@@ -40,9 +40,12 @@ constexpr float kBottomMin = 240.0f;
 constexpr float kBottomCollapsedH = 50.0f;
 constexpr float kCenterMin = 170.0f;
 constexpr float kCenterFloor = 110.0f;
-constexpr float kMixerRowH = 56.0f;
+constexpr float kMixerRowH = 44.0f;
+constexpr float kMixerEmptyH = 34.0f;
+constexpr float kDetailMin = 300.0f;
 constexpr float kTodoRowH = 40.0f;
 constexpr UINT_PTR kMixerTimer = 1;
+constexpr UINT_PTR kDetailTimer = 2;
 
 bool Spanish() {
     static const bool es = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
@@ -100,7 +103,11 @@ bool SidebarRight::Init(const iis::Colors& colors) {
     audio_ = bar_.Audio();
     network_ = bar_.Network();
     todo_field_.SetFont(Font(iis::font_size::kSmall));
+    pw_field_.SetFont(Font(iis::font_size::kSmall));
+    pw_field_.SetMasked(true);
     LoadTodos();
+    LoadTiles();
+    LoadSticker();
 
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     UINT dpi = 96, dpi_y = 96;
@@ -110,6 +117,8 @@ bool SidebarRight::Init(const iis::Colors& colors) {
     if (!Create(L"LoomDesktop Right Sidebar", 0, 0, 1, 1, dpi, opts)) return false;
     brightness_.Start(Hwnd());
     radios_.Start(services_.thread, Hwnd());
+    wifi_.Start(services_.thread, Hwnd());
+    bluetooth_.Start(services_.thread, Hwnd());
     return true;
 }
 
@@ -146,9 +155,11 @@ void SidebarRight::Open() {
     Reposition();
     reveal_.SetTarget(1.0f);
     brightness_.Refresh();
-    if (center_tab_ == 0) {
+    bluetooth_.Watch(true);  // the tile names the connected device
+    StartSticker();
+    if (mixer_open_) {
         services_.audio.RefreshMixer(Hwnd());
-        SetTimer(Hwnd(), kMixerTimer, 2000, nullptr);  // apps start/stop playing: only while open
+        SetTimer(Hwnd(), kMixerTimer, 2000, nullptr);  // apps start/stop playing: only while unfolded
     }
     ShowActivated();
     RequestFrame();
@@ -168,9 +179,15 @@ void SidebarRight::Dismiss() {
     if (!open_) return;
     open_ = false;
     todo_focused_ = false;
+    pw_focused_ = false;
     drag_kind_ = -1;
+    tile_drag_ = -1;
+    tile_dragging_ = false;
+    if (edit_mode_) SetEditMode(false);
+    CloseDetail();
     power_open_.SetTarget(0.0f);
     KillTimer(Hwnd(), kMixerTimer);
+    KillTimer(Hwnd(), kStickerTimer);
     reveal_.SetTarget(0.0f);
     RequestFrame();
 }
@@ -192,7 +209,30 @@ ID2D1Bitmap1* SidebarRight::MixerIcon(ID2D1DeviceContext5* ctx, const sys::Mixer
 }
 
 void SidebarRight::OnTimer(UINT_PTR id) {
-    if (id == kMixerTimer && open_ && center_tab_ == 0) services_.audio.RefreshMixer(Hwnd());
+    if (id == kMixerTimer && open_ && mixer_open_) services_.audio.RefreshMixer(Hwnd());
+    if (id == kStickerTimer) {
+        if (!open_ || !sticker_ || sticker_->frames.size() < 2) {
+            KillTimer(Hwnd(), kStickerTimer);
+        } else {
+            sticker_frame_ = (sticker_frame_ + 1) % sticker_->frames.size();
+            SetTimer(Hwnd(), kStickerTimer, static_cast<UINT>(sticker_->delays_ms[sticker_frame_]), nullptr);
+            if (detail_ == Detail::None) RequestFrame();
+        }
+    }
+    if (id == kShotTimer) {
+        KillTimer(Hwnd(), kShotTimer);
+        sys::LaunchShell(L"ms-screenclip:");
+    }
+    if (id == kDetailTimer && open_) {
+        static int ticks = 0;
+        // Wi-Fi: a fresh scan every 10 s while the list is shown (Windows' flyout does the same).
+        if (detail_ == Detail::Wifi && ++ticks % 10 == 0) wifi_.Scan();
+        // Bluetooth: a request the driver never answered stops spinning after 10 s.
+        if (!bt_busy_.empty() && GetTickCount64() - bt_busy_at_ > 10000) {
+            bt_busy_.clear();
+            RequestFrame();
+        }
+    }
 }
 
 void SidebarRight::OnSystemStateDirty() {
@@ -201,17 +241,28 @@ void SidebarRight::OnSystemStateDirty() {
         if (on_brightness && bright_.available) on_brightness(bright_.value);
     }
     if (auto r = radios_.state.Consume()) radio_ = *r;
+    if (auto w = wifi_.state.Consume()) wifi_list_ = std::move(*w);
+    if (auto b = bluetooth_.state.Consume()) {
+        bt_list_ = std::move(*b);
+        if (bt_list_.busy != bt_busy_) {
+            bt_busy_ = bt_list_.busy;
+            bt_busy_at_ = GetTickCount64();
+        }
+    }
     if (auto m = services_.audio.mixer.Consume()) mixer_ = std::move(*m);
     if (IsVisible()) RequestFrame();
 }
 
 bool SidebarRight::OnTick(float dt) {
     bool active = false;
-    for (SpringValue* s : {&reveal_, &power_open_, &column_scroll_, &list_scroll_, &todo_scroll_}) active |= s->Step(dt);
+    for (SpringValue* s : {&reveal_, &power_open_, &column_scroll_, &list_scroll_, &todo_scroll_, &mixer_reveal_, &detail_scroll_}) {
+        active |= s->Step(dt);
+    }
     if (!open_ && reveal_.value <= 0.001f && IsVisible()) {
         Hide();
         ReleaseGpuSurface();
         mixer_bitmaps_.clear();
+        sticker_bitmaps_.clear();
         return false;
     }
     return active;
@@ -225,14 +276,15 @@ bool SidebarRight::OnMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {
             result = 0;
             return true;
         case WM_ACTIVATE:
-            if (LOWORD(wp) == WA_INACTIVE && open_) Dismiss();
+            if (LOWORD(wp) == WA_INACTIVE && open_ && !picking_) Dismiss();
             return false;
         case WM_SETCURSOR: {
             POINT pt;
             GetCursorPos(&pt);
             ScreenToClient(Hwnd(), &pt);
             const float s = DpiScale();
-            if (bottom_tab_ == 1 && Contains(todo_field_rect_, pt.x / s, pt.y / s)) {
+            if ((bottom_tab_ == 1 && detail_ == Detail::None && Contains(todo_field_rect_, pt.x / s, pt.y / s)) ||
+                (detail_ == Detail::Wifi && !wifi_open_row_.empty() && Contains(pw_rect_, pt.x / s, pt.y / s))) {
                 SetCursor(LoadCursorW(nullptr, IDC_IBEAM));
                 result = TRUE;
                 return true;
@@ -320,8 +372,13 @@ void SidebarRight::OnPointerMove(float x, float y) {
         RequestFrame();
         return;
     }
-    if (todo_focused_ && (GetKeyState(VK_LBUTTON) & 0x8000) && pressed_.id == HotId::TodoField) {
-        todo_field_.OnPointerDrag(x, y);
+    if (tile_drag_ >= 0 && (GetKeyState(VK_LBUTTON) & 0x8000)) {
+        TileDragMove(x, y);
+        return;
+    }
+    if ((GetKeyState(VK_LBUTTON) & 0x8000) && (pressed_.id == HotId::TodoField || pressed_.id == HotId::PwField)) {
+        if (pressed_.id == HotId::TodoField && todo_focused_) todo_field_.OnPointerDrag(x, y);
+        if (pressed_.id == HotId::PwField && pw_focused_) pw_field_.OnPointerDrag(x, y);
         RequestFrame();
         return;
     }
@@ -342,6 +399,7 @@ void SidebarRight::OnPointerDown(PointerButton button, float x, float y) {
     const Hot* hot = HitTest(x, y);
     pressed_ = hot ? *hot : Hot{};
     todo_focused_ = pressed_.id == HotId::TodoField || pressed_.id == HotId::TodoAdd;
+    pw_focused_ = pressed_.id == HotId::PwField || pressed_.id == HotId::PwConnect;
     if (button == PointerButton::Left && (pressed_.id == HotId::Slider || pressed_.id == HotId::MixerSlider)) {
         drag_kind_ = pressed_.id == HotId::Slider ? pressed_.a : 100 + pressed_.a;
         drag_track_ = pressed_.rect;
@@ -349,13 +407,32 @@ void SidebarRight::OnPointerDown(PointerButton button, float x, float y) {
         if (drag_kind_ >= 100) ApplyMixerSlider(drag_kind_ - 100, drag_value_);
         else ApplySlider(drag_kind_, drag_value_);
     }
+    // Edit mode: a pressed tile follows the pointer once it moves (Android's drag to reorder).
+    if (button == PointerButton::Left && edit_mode_ && pressed_.id == HotId::Tile && static_cast<size_t>(pressed_.a) < tiles_.size()) {
+        tile_drag_ = pressed_.a;
+        tile_dragging_ = false;
+        tile_press_ = tile_pointer_ = D2D1::Point2F(x, y);
+        tile_grab_ = D2D1::Point2F(x - pressed_.rect.left, y - pressed_.rect.top);
+    }
     if (pressed_.id == HotId::TodoField && button == PointerButton::Left) todo_field_.OnPointerDown(x, y);
+    if (pressed_.id == HotId::PwField && button == PointerButton::Left) pw_field_.OnPointerDown(x, y);
     RequestFrame();
 }
 
 void SidebarRight::OnPointerUp(PointerButton button, float x, float y) {
     const bool was_dragging = drag_kind_ >= 0;
     drag_kind_ = -1;
+    if (tile_drag_ >= 0) {
+        const bool moved = tile_dragging_;
+        tile_drag_ = -1;
+        tile_dragging_ = false;
+        if (moved) {
+            SaveTiles();
+            pressed_ = Hot{};
+            RequestFrame();
+            return;
+        }
+    }
     const Hot* hot = HitTest(x, y);
     const Hot pressed = pressed_;
     pressed_ = Hot{};
@@ -380,30 +457,41 @@ void SidebarRight::OnPointerUp(PointerButton button, float x, float y) {
         case HotId::PowerAction:
             RunPowerAction(hot->a);
             break;
+        case HotId::Edit:
+            SetEditMode(!edit_mode_);
+            break;
         case HotId::Tile:
-            switch (hot->a) {
-                case 0:
-                    if (right) { Dismiss(); sys::LaunchShell(L"ms-settings:network-wifi"); }
-                    else radios_.ToggleWifi();
-                    break;
-                case 1:
-                    if (right) { Dismiss(); sys::LaunchShell(L"ms-settings:bluetooth"); }
-                    else radios_.ToggleBluetooth();
-                    break;
-                case 2: services_.audio.ToggleMute(); break;
-                case 3: services_.audio.ToggleMicMute(); break;
-                case 4:
-                    keep_awake_ = !keep_awake_;
-                    SetThreadExecutionState(keep_awake_ ? (ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED) : ES_CONTINUOUS);
-                    break;
-                case 5: bar_.ToggleDark(); break;
-                default: break;
+            if (static_cast<size_t>(hot->a) >= tiles_.size()) break;
+            if (edit_mode_) {
+                // Edit mode: a tap switches the tile between wide and small.
+                tiles_[static_cast<size_t>(hot->a)].wide = !tiles_[static_cast<size_t>(hot->a)].wide;
+                SaveTiles();
+            } else {
+                ActivateTile(tiles_[static_cast<size_t>(hot->a)].id, right);
             }
             break;
-        case HotId::CenterTab:
-            center_tab_ = hot->a;
+        case HotId::TileMore:
+            if (static_cast<size_t>(hot->a) < tiles_.size()) ActivateTile(tiles_[static_cast<size_t>(hot->a)].id, true);
+            break;
+        case HotId::TileRemove:
+            if (static_cast<size_t>(hot->a) < tiles_.size()) {
+                tiles_.erase(tiles_.begin() + hot->a);
+                SaveTiles();
+            }
+            break;
+        case HotId::TileAdd: {
+            const std::vector<std::string> spare = SpareTiles();
+            if (static_cast<size_t>(hot->a) < spare.size()) {
+                tiles_.push_back({spare[static_cast<size_t>(hot->a)], false});
+                SaveTiles();
+            }
+            break;
+        }
+        case HotId::MixerExpand:
+            mixer_open_ = !mixer_open_;
+            mixer_reveal_.SetTarget(mixer_open_ ? 1.0f : 0.0f);
             list_scroll_.Snap(0.0f);
-            if (center_tab_ == 0) {
+            if (mixer_open_) {
                 services_.audio.RefreshMixer(Hwnd());
                 SetTimer(Hwnd(), kMixerTimer, 2000, nullptr);
             } else {
@@ -415,6 +503,23 @@ void SidebarRight::OnPointerUp(PointerButton button, float x, float y) {
                 mixer_.apps[static_cast<size_t>(hot->a)].muted = !mixer_.apps[static_cast<size_t>(hot->a)].muted;
                 services_.audio.ToggleAppMute(mixer_.apps[static_cast<size_t>(hot->a)].id);
             }
+            break;
+        case HotId::StickerPick:
+            PickSticker();
+            break;
+        case HotId::StickerClear:
+            DeleteFileW(sys::LoomDataPath(L"sticker.gif").c_str());
+            LoadSticker();
+            break;
+        case HotId::DetailBack:
+        case HotId::DetailSwitch:
+        case HotId::DetailRescan:
+        case HotId::DetailRow:
+        case HotId::DetailAction:
+        case HotId::DetailAction2:
+        case HotId::DetailFooter:
+        case HotId::PwConnect:
+            ClickDetail(hot->id, hot->a, right);
             break;
         case HotId::BottomTab:
             bottom_tab_ = hot->a;
@@ -469,7 +574,9 @@ void SidebarRight::OnWheel(float delta, float x, float y) {
             return;
         }
     }
-    if (bottom_tab_ == 1 && Contains(todo_rect_, x, y) && todo_overflow_ > 0.0f) {
+    if (detail_ != Detail::None && Contains(detail_body_, x, y) && detail_overflow_ > 0.0f) {
+        detail_scroll_.SetTarget(std::clamp(detail_scroll_.target + step * 60.0f, 0.0f, detail_overflow_));
+    } else if (detail_ == Detail::None && bottom_tab_ == 1 && Contains(todo_rect_, x, y) && todo_overflow_ > 0.0f) {
         todo_scroll_.SetTarget(std::clamp(todo_scroll_.target + step * 60.0f, 0.0f, todo_overflow_));
     } else if (Contains(list_rect_, x, y) && list_overflow_ > 0.0f) {
         list_scroll_.SetTarget(std::clamp(list_scroll_.target + step * 60.0f, 0.0f, list_overflow_));
@@ -484,10 +591,19 @@ void SidebarRight::OnWheel(float delta, float x, float y) {
 void SidebarRight::OnKeyDown(UINT vk) {
     if (!open_) return;
     if (vk == VK_ESCAPE) {
-        Dismiss();
+        // Back out one level: edit mode, then a list, then the panel.
+        if (edit_mode_) SetEditMode(false);
+        else if (detail_ != Detail::None) CloseDetail();
+        else Dismiss();
+        RequestFrame();
         return;
     }
-    if (todo_focused_ && bottom_tab_ == 1) {
+    if (pw_focused_ && detail_ == Detail::Wifi && !wifi_open_row_.empty()) {
+        pw_field_.OnKeyDown(vk);
+        RequestFrame();
+        return;
+    }
+    if (todo_focused_ && bottom_tab_ == 1 && detail_ == Detail::None) {
         todo_field_.OnKeyDown(vk);
         RequestFrame();
     }
@@ -495,6 +611,12 @@ void SidebarRight::OnKeyDown(UINT vk) {
 
 void SidebarRight::OnChar(wchar_t ch) {
     if (!open_ || ch == 27) return;
+    if (pw_focused_ && detail_ == Detail::Wifi && !wifi_open_row_.empty()) {
+        if (pw_field_.OnChar(ch) == TextField::Action::Submit) ClickDetail(HotId::PwConnect, 0, false);
+        RequestFrame();
+        return;
+    }
+    if (detail_ != Detail::None) return;
     if (!(todo_focused_ && bottom_tab_ == 1)) {
         // Typing anywhere goes to the to-do field when its tab is shown.
         if (bottom_tab_ != 1 || ch < 0x20) return;
@@ -508,14 +630,23 @@ void SidebarRight::OnChar(wchar_t ch) {
 // ======================================================================================
 // drawing
 
+float SidebarRight::MixerHeight() const {
+    const float full = mixer_.apps.empty() ? kMixerEmptyH : std::min<float>(static_cast<float>(mixer_.apps.size()), 4.5f) * kMixerRowH;
+    return (full + 6.0f) * std::clamp(mixer_reveal_.value, 0.0f, 1.0f);
+}
+
 float SidebarRight::SlidersHeight() const {
     const int rows = (bright_.available ? 1 : 0) + (audio_.has_output ? 1 : 0) + (audio_.has_input ? 1 : 0);
-    return rows ? kSliderPadV * 2 + rows * kSliderRowH + (rows - 1) * 2.0f : 0.0f;
+    if (!rows) return 0.0f;
+    return kSliderPadV * 2 + rows * kSliderRowH + (rows - 1) * 2.0f + (audio_.has_output ? MixerHeight() : 0.0f);
 }
 
 void SidebarRight::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     Painter p(ctx);
     hots_.clear();
+    pw_rect_ = {};
+    list_rect_ = {};
+    detail_body_ = {};
 
     const float v = std::clamp(reveal_.value, 0.0f, 1.0f);
     const float panel_w = kWidth - kGaps * 2;
@@ -533,23 +664,31 @@ void SidebarRight::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     const float avail = inner.bottom - inner.top;
     const float power_h = kPowerRowH * power_open_.value;
     const float sliders_h = SlidersHeight();
-    const float toggles_h = kTileGap * 3 + kTileH * 2;
+    const float toggles_h = TogglesHeight(inner.right - inner.left);
     float fixed = kSystemRowH + (power_h > 0.5f ? power_h + kSpacing * power_open_.value : 0.0f) + toggles_h + kSpacing;
     if (sliders_h > 0.0f) fixed += sliders_h + kSpacing;
 
     bool collapsed = user_collapsed_;
     float bottom_h = kBottomMax;
-    if (!collapsed) {
-        const float room = avail - fixed - kSpacing - kCenterMin;
-        if (room >= kBottomMin) bottom_h = std::min(kBottomMax, room);
-        else if (force_expand_) bottom_h = kBottomMin;  // overflow: the column scrolls
-        else collapsed = true;                          // auto-fold on short screens
+    float center_h = 0.0f;
+    float content_h = 0.0f;
+    if (detail_ != Detail::None) {
+        // A Wi-Fi/Bluetooth list takes the place of notifications and calendar.
+        center_h = std::max(kDetailMin, avail - fixed);
+        content_h = fixed + center_h;
+    } else {
+        if (!collapsed) {
+            const float room = avail - fixed - kSpacing - kCenterMin;
+            if (room >= kBottomMin) bottom_h = std::min(kBottomMax, room);
+            else if (force_expand_) bottom_h = kBottomMin;  // overflow: the column scrolls
+            else collapsed = true;                          // auto-fold on short screens
+        }
+        if (collapsed) bottom_h = kBottomCollapsedH;
+        shown_collapsed_ = collapsed;
+        center_h = avail - fixed - kSpacing - bottom_h;
+        if (center_h < kCenterFloor) center_h = kCenterFloor;
+        content_h = fixed + center_h + kSpacing + bottom_h;
     }
-    if (collapsed) bottom_h = kBottomCollapsedH;
-    shown_collapsed_ = collapsed;
-    float center_h = avail - fixed - kSpacing - bottom_h;
-    if (center_h < kCenterFloor) center_h = kCenterFloor;
-    const float content_h = fixed + center_h + kSpacing + bottom_h;
     column_overflow_ = std::max(0.0f, content_h - avail);
     if (column_scroll_.target > column_overflow_) column_scroll_.SetTarget(column_overflow_);
 
@@ -570,10 +709,23 @@ void SidebarRight::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     }
     DrawToggles(p, D2D1::RectF(inner.left, y, inner.right, y + toggles_h));
     y += toggles_h + kSpacing;
-    DrawCenter(p, D2D1::RectF(inner.left, y, inner.right, y + center_h));
-    y += center_h + kSpacing;
-    DrawBottom(p, D2D1::RectF(inner.left, y, inner.right, y + bottom_h), collapsed);
+    if (detail_ != Detail::None) {
+        DrawDetail(p, D2D1::RectF(inner.left, y, inner.right, y + center_h));
+    } else {
+        DrawCenter(p, D2D1::RectF(inner.left, y, inner.right, y + center_h));
+        y += center_h + kSpacing;
+        DrawBottom(p, D2D1::RectF(inner.left, y, inner.right, y + bottom_h), collapsed);
+    }
     p.PopLayer();
+    // The dragged tile floats above everything, under the pointer.
+    if (tile_dragging_ && static_cast<size_t>(tile_drag_) < tiles_.size() && static_cast<size_t>(tile_drag_) < tile_rects_.size()) {
+        const D2D1_RECT_F slot = tile_rects_[static_cast<size_t>(tile_drag_)];
+        const float tw = slot.right - slot.left, th = slot.bottom - slot.top;
+        const D2D1_RECT_F ghost = D2D1::RectF(tile_pointer_.x - tile_grab_.x, tile_pointer_.y - tile_grab_.y,
+                                              tile_pointer_.x - tile_grab_.x + tw, tile_pointer_.y - tile_grab_.y + th);
+        p.Shadow(ghost, iis::rounding::kNormal, ColorRgba{0, 0, 0, 0.4f});
+        DrawTile(p, ghost, tiles_[static_cast<size_t>(tile_drag_)], -1, true);
+    }
     p.PopLayer();
 }
 
@@ -588,11 +740,12 @@ void SidebarRight::DrawSystemRow(Painter& p, D2D1_RECT_F r) {
 
     // Button group (ii's ButtonGroup: colLayer1, padding 4)
     const float bsize = r.bottom - r.top - 8.0f;
-    const float group_w = 4.0f + 3 * bsize + 2 * 4.0f + 4.0f;
+    const float group_w = 4.0f + 4 * bsize + 3 * 4.0f + 4.0f;
     const D2D1_RECT_F group = D2D1::RectF(r.right - group_w, r.top, r.right, r.bottom);
     p.FillRoundRect(group, iis::rounding::kFull, colors_.layer1);
     struct Btn { const wchar_t* icon; HotId id; bool on; };
-    const Btn buttons[] = {{L"settings", HotId::Settings, false}, {L"lock", HotId::Lock, false},
+    // Android's pencil (edit the quick tiles) sits with the system buttons.
+    const Btn buttons[] = {{L"edit", HotId::Edit, edit_mode_}, {L"settings", HotId::Settings, false}, {L"lock", HotId::Lock, false},
                            {L"power_settings_new", HotId::Power, power_open_.target > 0.5f}};
     float x = group.left + 4.0f;
     for (const Btn& b : buttons) {
@@ -655,137 +808,94 @@ void SidebarRight::DrawSlider(Painter& p, D2D1_RECT_F track, float value, const 
 void SidebarRight::DrawSliders(Painter& p, D2D1_RECT_F r) {
     p.FillRoundRect(r, iis::rounding::kNormal, colors_.layer1);
     float y = r.top + kSliderPadV;
-    auto row = [&](SliderKind kind, float value, const wchar_t* icon) {
-        const D2D1_RECT_F track = D2D1::RectF(r.left + 12.0f, y + 6.0f, r.right - 12.0f, y + kSliderRowH - 6.0f);
+    auto row = [&](SliderKind kind, float value, const wchar_t* icon, float right_room) {
+        const D2D1_RECT_F track = D2D1::RectF(r.left + 10.0f, y + 5.0f, r.right - 10.0f - right_room, y + kSliderRowH - 5.0f);
         const int k = static_cast<int>(kind);
         DrawSlider(p, track, drag_kind_ == k ? drag_value_ : value, icon, HotId::Slider, k);
         y += kSliderRowH + 2.0f;
     };
-    if (bright_.available) row(SliderKind::Brightness, bright_.value, L"light_mode");
-    if (audio_.has_output) row(SliderKind::Volume, audio_.volume, audio_.muted ? L"volume_off" : L"volume_up");
-    if (audio_.has_input) row(SliderKind::Mic, audio_.mic_volume, audio_.mic_muted ? L"mic_off" : L"mic");
-}
-
-void SidebarRight::DrawToggles(Painter& p, D2D1_RECT_F r) {
-    p.FillRoundRect(r, iis::rounding::kNormal, colors_.layer1);
-    const float inner_w = r.right - r.left - kTileGap * 2;
-    float y = r.top + kTileGap;
-
-    struct Tile { const wchar_t* icon; std::wstring title; std::wstring status; bool on; bool enabled; };
-    std::wstring wifi_status = !radio_.wifi_present ? T(L"Unavailable", L"No disponible")
-                               : !radio_.wifi_on    ? T(L"Off", L"Desactivado")
-                               : network_.wifi && !network_.ssid.empty() ? network_.ssid
-                                                                         : T(L"Not connected", L"Sin conexión");
-    const Tile wide[] = {
-        {radio_.wifi_on ? L"wifi" : L"wifi_off", L"Wi-Fi", wifi_status, radio_.wifi_on, radio_.wifi_present},
-        {radio_.bluetooth_on ? L"bluetooth" : L"bluetooth_disabled", L"Bluetooth",
-         !radio_.bluetooth_present ? T(L"Unavailable", L"No disponible") : radio_.bluetooth_on ? T(L"On", L"Activado") : T(L"Off", L"Desactivado"),
-         radio_.bluetooth_on, radio_.bluetooth_present},
-    };
-    const float wide_w = (inner_w - kTileGap) / 2.0f;
-    for (int i = 0; i < 2; ++i) {
-        const Tile& t = wide[i];
-        const D2D1_RECT_F tr = D2D1::RectF(r.left + kTileGap + i * (wide_w + kTileGap), y, r.left + kTileGap + i * (wide_w + kTileGap) + wide_w, y + kTileH);
-        p.PushOpacity(t.enabled ? 1.0f : 0.45f);
-        const ColorRgba bg = t.on ? colors_.primary : colors_.layer2;
-        p.FillRoundRect(tr, t.on ? iis::rounding::kNormal : iis::rounding::kFull, IsHover(HotId::Tile, i) ? bg.Mix(t.on ? colors_.on_primary : colors_.on_layer2, 0.9f) : bg);
-        const ColorRgba fg = t.on ? colors_.on_primary : colors_.on_layer2;
-        p.Icon(t.icon, tr.left + 26.0f, Center(tr), 22.0f, fg, t.on ? 1.0f : 0.0f);
-        p.Text(t.title, D2D1::RectF(tr.left + 46.0f, tr.top + 8.0f, tr.right - 10.0f, Center(tr) + 1.0f), fg, Font(iis::font_size::kSmall, 600.0f));
-        p.Text(t.status, D2D1::RectF(tr.left + 46.0f, Center(tr) - 1.0f, tr.right - 10.0f, tr.bottom - 8.0f), Over(fg, 0.8f), Font(iis::font_size::kSmaller));
-        p.PopLayer();
-        if (t.enabled) AddHot(tr, HotId::Tile, i);
+    if (bright_.available) row(SliderKind::Brightness, bright_.value, L"light_mode", 0.0f);
+    if (audio_.has_output) {
+        // Pixel: one volume slider; the apps fold out under it from the chevron.
+        const float row_top = y;
+        row(SliderKind::Volume, audio_.volume, audio_.muted ? L"volume_off" : L"volume_up", 38.0f);
+        const D2D1_RECT_F more = D2D1::RectF(r.right - 44.0f, row_top + 3.0f, r.right - 10.0f, row_top + kSliderRowH - 3.0f);
+        const ColorRgba bg = mixer_open_ ? colors_.secondary_container : IsHover(HotId::MixerExpand) ? colors_.layer1_hover : colors_.layer2;
+        p.FillRoundRect(more, iis::rounding::kFull, bg);
+        p.Icon(mixer_open_ ? L"expand_less" : L"expand_more", MidX(more), Center(more), 20.0f,
+               mixer_open_ ? colors_.on_secondary_container : colors_.on_layer2);
+        AddHot(more, HotId::MixerExpand);
+        const float mh = MixerHeight();
+        if (mh > 0.5f) {
+            const D2D1_RECT_F body = D2D1::RectF(r.left + 8.0f, y, r.right - 8.0f, y + mh - 6.0f);
+            list_rect_ = body;
+            p.PushRoundMask(D2D1::RectF(body.left, body.top, body.right, body.bottom + 2.0f), iis::rounding::kSmall);
+            p.FillRoundRect(D2D1::RectF(body.left, body.top, body.right, body.top + (mixer_.apps.empty() ? kMixerEmptyH : 4.5f * kMixerRowH)),
+                            iis::rounding::kSmall, colors_.layer2.WithAlpha(0.5f));
+            const float content = mixer_.apps.size() * kMixerRowH;
+            list_overflow_ = std::max(0.0f, content - (body.bottom - body.top));
+            if (list_scroll_.target > list_overflow_) list_scroll_.SetTarget(list_overflow_);
+            float my = body.top - list_scroll_.value;
+            for (size_t i = 0; i < mixer_.apps.size(); ++i, my += kMixerRowH) {
+                if (my + kMixerRowH < body.top || my > body.bottom) continue;
+                const sys::MixerApp& app = mixer_.apps[i];
+                D2D1_RECT_F mrow = D2D1::RectF(body.left, my, body.right, my + kMixerRowH);
+                const float icy = Center(mrow);
+                if (ID2D1Bitmap1* bmp = MixerIcon(p.Ctx(), app)) {
+                    p.DrawBitmap(bmp, D2D1::RectF(mrow.left + 8.0f, icy - 12.0f, mrow.left + 32.0f, icy + 12.0f), app.muted ? 0.5f : 1.0f);
+                } else {
+                    p.Icon(app.system ? L"notifications" : L"music_note", mrow.left + 20.0f, icy, 22.0f, colors_.subtext);
+                }
+                p.Text(app.name, D2D1::RectF(mrow.left + 40.0f, mrow.top + 3.0f, mrow.right - 8.0f, mrow.top + 20.0f), colors_.on_layer1,
+                       Font(iis::font_size::kSmaller, 500.0f));
+                const D2D1_RECT_F mute = D2D1::RectF(mrow.left + 38.0f, mrow.top + 20.0f, mrow.left + 62.0f, mrow.bottom - 2.0f);
+                if (IsHover(HotId::MixerMute, static_cast<int>(i))) p.FillRoundRect(mute, iis::rounding::kFull, colors_.layer1_hover);
+                p.Icon(app.muted ? L"volume_off" : L"volume_up", MidX(mute), Center(mute), 16.0f, app.muted ? colors_.error : colors_.subtext);
+                AddHot(mute, HotId::MixerMute, static_cast<int>(i));
+                const D2D1_RECT_F track = D2D1::RectF(mrow.left + 68.0f, mrow.top + 22.0f, mrow.right - 10.0f, mrow.bottom - 4.0f);
+                const int key = 100 + static_cast<int>(i);
+                const float val = drag_kind_ == key ? drag_value_ : app.volume;
+                const float hx = track.left + (track.right - track.left) * std::clamp(val, 0.0f, 1.0f);
+                p.FillRoundRect(D2D1::RectF(track.left, track.top + 5.0f, track.right, track.bottom - 5.0f), 4.0f, colors_.secondary_container);
+                p.FillRoundRect(D2D1::RectF(track.left, track.top + 5.0f, std::max(track.left + 6.0f, hx), track.bottom - 5.0f), 4.0f,
+                                app.muted ? colors_.subtext : colors_.primary);
+                p.FillRoundRect(D2D1::RectF(hx - 2.0f, track.top + 1.0f, hx + 2.0f, track.bottom - 1.0f), 2.0f, app.muted ? colors_.subtext : colors_.primary);
+                AddHot(track, HotId::MixerSlider, static_cast<int>(i));
+            }
+            if (mixer_.apps.empty()) {
+                p.Text(T(L"No apps are playing audio", L"Ninguna app está reproduciendo audio"),
+                       D2D1::RectF(body.left, body.top, body.right, body.top + kMixerEmptyH), colors_.subtext, Font(iis::font_size::kSmaller),
+                       DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
+            p.PopLayer();
+            y += mh;
+        }
     }
-    y += kTileH + kTileGap;
-
-    struct Small { const wchar_t* icon; bool on; };
-    const Small smalls[] = {
-        {audio_.muted ? L"volume_off" : L"volume_up", audio_.muted},
-        {audio_.mic_muted ? L"mic_off" : L"mic", audio_.mic_muted},
-        {L"coffee", keep_awake_},
-        {L"dark_mode", bar_.IsDark()},
-    };
-    const float small_w = (inner_w - kTileGap * 3) / 4.0f;
-    for (int i = 0; i < 4; ++i) {
-        const D2D1_RECT_F tr = D2D1::RectF(r.left + kTileGap + i * (small_w + kTileGap), y, r.left + kTileGap + i * (small_w + kTileGap) + small_w, y + kTileH);
-        const ColorRgba bg = smalls[i].on ? colors_.primary : colors_.layer2;
-        p.FillRoundRect(tr, smalls[i].on ? iis::rounding::kNormal : iis::rounding::kFull,
-                        IsHover(HotId::Tile, i + 2) ? bg.Mix(smalls[i].on ? colors_.on_primary : colors_.on_layer2, 0.9f) : bg);
-        p.Icon(smalls[i].icon, MidX(tr), Center(tr), 22.0f, smalls[i].on ? colors_.on_primary : colors_.on_layer2, smalls[i].on ? 1.0f : 0.0f);
-        AddHot(tr, HotId::Tile, i + 2);
-    }
+    if (audio_.has_input) row(SliderKind::Mic, audio_.mic_volume, audio_.mic_muted ? L"mic_off" : L"mic", 0.0f);
 }
 
 void SidebarRight::DrawCenter(Painter& p, D2D1_RECT_F r) {
     p.FillRoundRect(r, iis::rounding::kNormal, colors_.layer1);
-    // Segmented tabs
-    const wchar_t* tabs[] = {T(L"Volume mixer", L"Mezclador"), T(L"Notifications", L"Notificaciones")};
-    const float tab_h = 34.0f;
-    const float tw = (r.right - r.left - 12.0f - 4.0f) / 2.0f;
-    for (int i = 0; i < 2; ++i) {
-        const D2D1_RECT_F tr = D2D1::RectF(r.left + 6.0f + i * (tw + 4.0f), r.top + 6.0f, r.left + 6.0f + i * (tw + 4.0f) + tw, r.top + 6.0f + tab_h);
-        const bool cur = center_tab_ == i;
-        if (cur) p.FillRoundRect(tr, iis::rounding::kFull, colors_.secondary_container);
-        else if (IsHover(HotId::CenterTab, i)) p.FillRoundRect(tr, iis::rounding::kFull, colors_.layer1_hover);
-        p.Text(tabs[i], tr, cur ? colors_.on_secondary_container : colors_.on_layer1, Font(iis::font_size::kSmall, 500.0f),
-               DWRITE_TEXT_ALIGNMENT_CENTER);
-        AddHot(tr, HotId::CenterTab, i);
-    }
-    const D2D1_RECT_F body = D2D1::RectF(r.left + 6.0f, r.top + 6.0f + tab_h + 6.0f, r.right - 6.0f, r.bottom - 6.0f);
-    list_rect_ = body;
+    const D2D1_RECT_F body = Inset(r, 8.0f, 8.0f);
     if (body.bottom - body.top < 20.0f) return;
-
-    p.PushRoundMask(body, iis::rounding::kSmall);
-    if (center_tab_ == 0) {
-        const float content = mixer_.apps.size() * kMixerRowH;
-        list_overflow_ = std::max(0.0f, content - (body.bottom - body.top));
-        if (list_scroll_.target > list_overflow_) list_scroll_.SetTarget(list_overflow_);
-        float y = body.top - list_scroll_.value;
-        for (size_t i = 0; i < mixer_.apps.size(); ++i, y += kMixerRowH) {
-            if (y + kMixerRowH < body.top || y > body.bottom) continue;
-            const sys::MixerApp& app = mixer_.apps[i];
-            D2D1_RECT_F row = D2D1::RectF(body.left, y, body.right, y + kMixerRowH);
-            // ii's mixer: the app's icon on the left, name and slider beside it.
-            const float icy = Center(row);
-            if (ID2D1Bitmap1* bmp = MixerIcon(p.Ctx(), app)) {
-                p.DrawBitmap(bmp, D2D1::RectF(row.left + 4.0f, icy - 16.0f, row.left + 36.0f, icy + 16.0f), app.muted ? 0.5f : 1.0f);
-            } else {
-                p.Icon(app.system ? L"notifications" : L"music_note", row.left + 20.0f, icy, 26.0f, colors_.subtext);
-            }
-            row.left += 42.0f;
-            p.Text(app.name, D2D1::RectF(row.left + 6.0f, row.top + 2.0f, row.right - 6.0f, row.top + 22.0f), colors_.on_layer1,
-                   Font(iis::font_size::kSmaller, 500.0f));
-            const D2D1_RECT_F mute = D2D1::RectF(row.left + 2.0f, row.top + 24.0f, row.left + 30.0f, row.bottom - 4.0f);
-            if (IsHover(HotId::MixerMute, static_cast<int>(i))) p.FillRoundRect(mute, iis::rounding::kFull, colors_.layer1_hover);
-            p.Icon(app.muted ? L"volume_off" : L"volume_up", MidX(mute), Center(mute), 18.0f, app.muted ? colors_.error : colors_.subtext);
-            AddHot(mute, HotId::MixerMute, static_cast<int>(i));
-            const D2D1_RECT_F track = D2D1::RectF(row.left + 36.0f, row.top + 28.0f, row.right - 6.0f, row.bottom - 8.0f);
-            const int key = 100 + static_cast<int>(i);
-            const float val = drag_kind_ == key ? drag_value_ : app.volume;
-            // Compact track: thin rounded bars, same colors as the big sliders.
-            const float hx = track.left + (track.right - track.left) * std::clamp(val, 0.0f, 1.0f);
-            p.FillRoundRect(D2D1::RectF(track.left, track.top + 4.0f, track.right, track.bottom - 4.0f), 6.0f, colors_.secondary_container);
-            p.FillRoundRect(D2D1::RectF(track.left, track.top + 4.0f, std::max(track.left + 8.0f, hx), track.bottom - 4.0f), 6.0f,
-                            app.muted ? colors_.subtext : colors_.primary);
-            p.FillRoundRect(D2D1::RectF(hx - 2.0f, track.top, hx + 2.0f, track.bottom), 2.0f, app.muted ? colors_.subtext : colors_.primary);
-            AddHot(track, HotId::MixerSlider, static_cast<int>(i));
-        }
-        if (mixer_.apps.empty()) {
-            p.Icon(L"volume_off", MidX(body), Center(body) - 14.0f, 36.0f, colors_.subtext);
-            p.Text(T(L"No apps are playing audio", L"Ninguna app está reproduciendo audio"),
-                   D2D1::RectF(body.left, Center(body) + 10.0f, body.right, Center(body) + 34.0f), colors_.subtext,
-                   Font(iis::font_size::kSmall), DWRITE_TEXT_ALIGNMENT_CENTER);
-        }
-    } else {
-        list_overflow_ = 0.0f;
-        p.Icon(L"notifications", MidX(body), Center(body) - 24.0f, 40.0f, colors_.subtext);
-        auto layout = TypeEngine::Get().WrapLayout(
-            T(L"No notifications here yet.\nReading Windows notifications needs Loom installed as a package; coming later.",
-              L"Aún no hay notificaciones aquí.\nLeer las de Windows requiere instalar Loom como paquete; llegará después."),
-            Font(iis::font_size::kSmaller), body.right - body.left - 30.0f, DWRITE_TEXT_ALIGNMENT_CENTER);
-        p.DrawLayout(layout.Get(), body.left + 15.0f, Center(body) + 4.0f, colors_.subtext);
+    p.Text(T(L"Notifications", L"Notificaciones"), D2D1::RectF(body.left + 6.0f, body.top, body.right, body.top + 28.0f), colors_.on_layer1,
+           Font(iis::font_size::kNormal, 600.0f));
+    const D2D1_RECT_F empty = D2D1::RectF(body.left, body.top + 28.0f, body.right, body.bottom);
+    if (sticker_ && empty.bottom - empty.top > 80.0f) {
+        // The user's sticker keeps the empty space company (Padoru, by request).
+        const float size = std::min(150.0f, empty.bottom - empty.top - 28.0f);
+        const float cy = empty.top + size * 0.5f + std::max(0.0f, (empty.bottom - empty.top - size - 28.0f) * 0.5f);
+        DrawSticker(p, D2D1::RectF(MidX(empty) - size * 0.5f, cy - size * 0.5f, MidX(empty) + size * 0.5f, cy + size * 0.5f));
+        p.Text(T(L"No notifications", L"Sin notificaciones"), D2D1::RectF(empty.left, cy + size * 0.5f + 6.0f, empty.right, cy + size * 0.5f + 28.0f),
+               colors_.subtext, Font(iis::font_size::kSmall), DWRITE_TEXT_ALIGNMENT_CENTER);
+        return;
     }
-    p.PopLayer();
+    p.Icon(L"notifications", MidX(empty), Center(empty) - 22.0f, 36.0f, colors_.subtext);
+    auto layout = TypeEngine::Get().WrapLayout(
+        T(L"No notifications here yet.\nReading Windows notifications needs Loom installed as a package; coming later.",
+          L"Aún no hay notificaciones aquí.\nLeer las de Windows requiere instalar Loom como paquete; llegará después."),
+        Font(iis::font_size::kSmaller), empty.right - empty.left - 30.0f, DWRITE_TEXT_ALIGNMENT_CENTER);
+    p.DrawLayout(layout.Get(), empty.left + 15.0f, Center(empty) + 2.0f, colors_.subtext);
 }
 
 void SidebarRight::DrawBottom(Painter& p, D2D1_RECT_F r, bool collapsed) {

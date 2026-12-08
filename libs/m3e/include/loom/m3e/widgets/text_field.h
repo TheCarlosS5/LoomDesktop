@@ -23,6 +23,8 @@ public:
     void SetText(std::wstring text);
     [[nodiscard]] const std::wstring& Text() const noexcept { return text_; }
     void SelectAll();
+    /// Password entry: shows bullets and refuses copy/cut.
+    void SetMasked(bool masked) { masked_ = masked; layout_.Reset(); }
 
     /// WM_CHAR (includes Ctrl+letter control codes, Backspace, Enter).
     Action OnChar(wchar_t ch);
@@ -62,6 +64,7 @@ private:
     float layout_width_ = -1.0f;
     D2D1_RECT_F box_{};
     float scroll_ = 0.0f;
+    bool masked_ = false;
 };
 
 /// Clipboard text helpers (UTF-16).

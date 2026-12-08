@@ -8,6 +8,40 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · Panel derecho pulido: listas de Wi-Fi y Bluetooth, volumen estilo Pixel, lápiz, sticker
+
+**Pedido:** que el clic derecho en Wi-Fi y Bluetooth muestre las redes y dispositivos sin mandar a
+Configuración; volumen general recogido que al desplegarse muestre las apps (como en Pixel); un lápiz
+para organizar los botones como en un celular; deslizadores que ocupen menos; una Padoru pequeñita.
+
+- **Wi-Fi** (`libs/sys/wifi.*`): API Native Wifi. Busca redes (`WlanScan`), las agrupa por nombre y
+  conecta con el perfil guardado o creando uno con la contraseña (WPA2/WPA3/WPA, conexión automática,
+  como lo hace Windows). Si la conexión falla, el perfil recién creado se borra para no guardar una
+  contraseña mala. La contraseña se escribe en un campo con puntos que no deja copiar, y se borra de
+  memoria al enviarla.
+- **Bluetooth** (`libs/sys/bluetooth.*`): dispositivos vinculados (clásicos y LE) vigilados en vivo con
+  `DeviceWatcher`. Para conectar auriculares se usa lo mismo que los ajustes rápidos de Windows: la
+  petición «reconectar/desconectar» del controlador de audio Bluetooth (`KSPROPSETID_BtAudio`), buscando
+  su filtro desde el punto de audio. Los que no son de audio (ratón, teclado) solo muestran su estado.
+- **Volumen estilo Pixel:** un solo deslizador; el mezclador por app se despliega debajo y solo se
+  consulta mientras está abierto. La pestaña «Mezclador» desaparece; el centro queda para notificaciones.
+- **Deslizadores** de 44 a 36 px de alto.
+- **Lápiz:** botones en una rejilla de 4 columnas (los grandes ocupan 2); arrastrar ordena (cambia
+  cuando el puntero llega al centro de otro botón, para que uno grande y uno pequeño no se
+  intercambien sin parar), tocar cambia el tamaño, `−` quita, `+` añade. Se guarda en `quick-tiles.txt`.
+  Nuevo botón: Captura (abre el recorte de Windows después de que el panel se haya ido).
+- **Sticker:** GIF animado decodificado con WIC componiendo cada cuadro (posición, transparencia y
+  borrado), animado con un temporizador al ritmo del GIF (no a 60 fps) y solo con el panel abierto.
+  El GIF de Padoru se descargó de GIPHY a `%LOCALAPPDATA%\LoomDesktop\sticker.gif`; **no** se incluye en
+  el repositorio porque es fan-art con derechos de terceros.
+
+Comprobado: el mezclador se despliega y repliega; la lista Wi-Fi muestra las redes cercanas con la
+conectada arriba; Bluetooth apagado muestra su mensaje y el interruptor (no se encendió en la prueba
+para no conectar los auriculares del usuario); arrastrar «Modo oscuro» al principio lo guarda (el orden
+se restauró después); la Padoru se anima en el hueco de notificaciones.
+
+---
+
 ## 2026-12-07 · El botón del dock abre el Inicio de Loom
 
 **Pedido:** que el botón de inicio del dock abra el Inicio de Loom en vez del buscador (los widgets de

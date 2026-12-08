@@ -114,10 +114,11 @@ TextField::Action TextField::OnChar(wchar_t ch) {
             SelectAll();
             return Action::CaretMoved;
         case 3:  // Ctrl+C
+            if (masked_) return Action::None;  // a password is never copied out
             if (HasSelection()) SetClipboardText(std::wstring_view(text_).substr(SelStart(), SelEnd() - SelStart()));
             return Action::None;
         case 24:  // Ctrl+X
-            if (!HasSelection()) return Action::None;
+            if (!HasSelection() || masked_) return Action::None;
             SetClipboardText(std::wstring_view(text_).substr(SelStart(), SelEnd() - SelStart()));
             EraseSelection();
             return Action::Changed;
@@ -201,7 +202,9 @@ TextField::Action TextField::OnKeyDown(UINT vk) {
 IDWriteTextLayout* TextField::EnsureLayout(float width) {
     if (!layout_ || width != layout_width_) {
         // A trailing newline needs a glyph to give the empty last line its height.
-        layout_ = TypeEngine::Get().WrapLayout(text_ + L"​", font_, std::max(1.0f, width));
+        // Masked: one bullet per UTF-16 unit, so caret positions map 1:1 onto the text.
+        const std::wstring shown = masked_ ? std::wstring(text_.size(), L'•') : text_;
+        layout_ = TypeEngine::Get().WrapLayout(shown + L"​", font_, std::max(1.0f, width));
         layout_width_ = width;
     }
     return layout_.Get();
