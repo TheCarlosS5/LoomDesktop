@@ -65,6 +65,9 @@ public:
     std::function<void(float)> on_brightness;
     /// Wi-Fi / Bluetooth radio state changes (for the OSD).
     std::function<void(const sys::RadioState&)> on_radio;
+    /// Game mode quick tile toggled.
+    void SetGameMode(bool on) { game_mode_ = on; if (IsVisible()) RequestFrame(); }
+    std::function<void(bool)> on_game_mode;
 
 protected:
     bool OnTick(float dt) override;
@@ -190,6 +193,7 @@ private:
     };
     std::map<std::wstring, MixerBitmap> mixer_bitmaps_;
     bool keep_awake_ = false;
+    bool game_mode_ = false;
 
     bool open_ = false;
     m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMove, 0.002f};

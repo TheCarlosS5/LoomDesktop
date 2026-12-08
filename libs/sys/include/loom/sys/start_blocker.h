@@ -22,6 +22,8 @@ class StartBlocker {
 public:
     /// 0x97: unassigned by Windows (F21-F24 are reserved with Win; 0xE8 is AutoHotkey's mask key).
     static constexpr UINT kTriggerVk = 0x97;
+    /// 0x98: unassigned by Windows — fired when Alt+F4 is pressed while the Windows Desktop is focused.
+    static constexpr UINT kPowerTriggerVk = 0x98;
 
     StartBlocker() = default;
     ~StartBlocker();
@@ -37,12 +39,16 @@ public:
 
     /// Injects Win+0x97: opens Loom's Start through its hotkey (with foreground rights).
     static void Trigger();
+    /// Closes an accidental Windows Start overlay without reopening Loom's Start.
+    static void DismissWindowsStart();
 
 private:
     static LRESULT CALLBACK Proc(int code, WPARAM wp, LPARAM lp);
     void Run(HANDLE ready);
+    void EmitLoop();
 
     std::thread thread_;
+    std::thread emitter_;
     std::atomic<DWORD> thread_id_{0};
 };
 

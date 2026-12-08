@@ -21,6 +21,8 @@ constexpr float kRefresh = 0.35f;    // seconds between window scans
 constexpr UINT_PTR kFrameTimer = 1;
 constexpr UINT kFrameMs = 33;        // 30 frames a second is plenty for snow (and cheap)
 constexpr float kPi = 3.14159265f;
+// Sentinel HWND for Loom's own Dock pill ledge (not a real app window).
+inline HWND DockSentinel() { return reinterpret_cast<HWND>(static_cast<uintptr_t>(1)); }
 
 struct ScanState {
     std::vector<std::pair<HWND, RECT>>* out;
@@ -86,6 +88,7 @@ void Snowfall::Apply() {
             ledge_age_ = kRefresh;
             last_step_ = GetTickCount64();
             Show();
+            SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             SetTimer(Hwnd(), kFrameTimer, kFrameMs, nullptr);
         }
         RequestFrame();
@@ -134,10 +137,30 @@ void Snowfall::Spawn(Flake& f, bool anywhere) {
 }
 
 void Snowfall::RefreshLedges() {
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
+    const RECT dock_r = dock_ledge ? dock_ledge() : RECT{};
+    const bool has_dock = !IsRectEmpty(&dock_r);
+    // When Loom's dock is visible (even pinned), let snowflakes beside the dock fall all the
+    // way to the bottom edge of the screen while snowflakes above the dock pile on its pill.
+    const int next_ground = has_dock ? (mi.rcMonitor.bottom - 1) : mi.rcWork.bottom;
+    if (next_ground != ground_) {
+        ground_ = next_ground;
+        for (auto it = caps_.begin(); it != caps_.end();) {
+            if (!it->hwnd) {
+                Shake(*it, 0, static_cast<int>(it->h.size()));
+                it = caps_.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+
     std::vector<std::pair<HWND, RECT>> found;
     ScanState st{&found, GetCurrentProcessId()};
     EnumWindows(Collect, reinterpret_cast<LPARAM>(&st));  // front to back
     ledges_.clear();
+    if (has_dock) ledges_.push_back({DockSentinel(), dock_r});
     for (const auto& [h, r] : found) ledges_.push_back({h, r});
 
     // Heaps on windows that moved, closed or went behind others slide off.
@@ -289,7 +312,8 @@ void Snowfall::Step(float dt) {
             for (const Cap& c : caps_) {
                 if (c.hwnd == ledges_[k].hwnd && EqualRect(&c.rect, &r)) existing = &c;
             }
-            const float surface = edge - (existing && col < static_cast<int>(existing->h.size()) ? existing->h[static_cast<size_t>(col)] : 0.0f);
+            const float surface =
+                edge - (existing && col >= 0 && col < static_cast<int>(existing->h.size()) ? existing->h[static_cast<size_t>(col)] : 0.0f);
             if (y0 > surface || f.y < surface) continue;
             if (!Visible(k, f.x, edge + 1.0f)) continue;
             Deposit(CapFor(ledges_[k]), col, f.size * 0.8f, window_cap);

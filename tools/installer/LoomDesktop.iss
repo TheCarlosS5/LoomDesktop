@@ -3,7 +3,7 @@
 ; safe upgrade/uninstall with automatic Windows taskbar restoration.
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.0"
 #endif
 #ifndef StageDir
   #define StageDir "..\..\out\release-stage"
@@ -31,6 +31,7 @@ MinVersion=10.0.19041
 LicenseFile={#StageDir}\LICENSE
 OutputDir={#OutputDir}
 OutputBaseFilename=LoomDesktop-Setup-{#AppVersion}
+SetupIconFile=..\..\apps\resources\loom.ico
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern dynamic
@@ -57,6 +58,8 @@ spanish.IconUninstall=Desinstalar LoomDesktop
 english.IconUninstall=Uninstall LoomDesktop
 spanish.LaunchNow=Iniciar LoomDesktop ahora
 english.LaunchNow=Launch LoomDesktop now
+spanish.StartAllBackWarn=Se detectó StartAllBack en este equipo.%n%nStartAllBack modifica la barra de tareas y el menú Inicio de Windows y puede entrar en conflicto con LoomDesktop.%n%nTe recomendamos deshabilitar o desinstalar StartAllBack antes de usar LoomDesktop. ¿Deseas continuar con la instalación de todas formas?
+english.StartAllBackWarn=StartAllBack was detected on this PC.%n%nStartAllBack modifies the Windows taskbar and Start menu and can conflict with LoomDesktop.%n%nWe recommend disabling or uninstalling StartAllBack before using LoomDesktop. Do you want to continue installing anyway?
 
 [Tasks]
 Name: "startup"; Description: "{cm:TaskStartup}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -115,6 +118,25 @@ begin
     Exec(ShellExe, '--restore-taskbar', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
   Sleep(250);
+end;
+
+function DetectStartAllBack(): Boolean;
+begin
+  Result :=
+    RegKeyExists(HKEY_CURRENT_USER, 'Software\StartIsBack') or
+    RegKeyExists(HKEY_LOCAL_MACHINE, 'SOFTWARE\StartIsBack') or
+    FileExists(ExpandConstant('{localappdata}\StartAllBack\StartAllBackX64.dll')) or
+    FileExists(ExpandConstant('{commonpf}\StartAllBack\StartAllBackX64.dll'));
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+  if (not WizardSilent) and DetectStartAllBack() then
+  begin
+    if MsgBox(CustomMessage('StartAllBackWarn'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDNO then
+      Result := False;
+  end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

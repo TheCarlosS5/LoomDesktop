@@ -17,8 +17,10 @@ Easter egg. Se activa en Ajustes → Extras o con `/nieve` en el [[launcher]].
 mientras nieva y 0 % apagada.
 
 **Repisas:** cada 0,35 s, `EnumWindows` (desde la ventana de delante hacia atrás) da los bordes
-superiores de las ventanas. Se ignoran las de Loom, las de herramienta, las transparentes, las
-ocultas, Progman, WorkerW y la barra de tareas.
+superiores de las ventanas, más la píldora visible del [[dock]] (`dock_ledge` → `Dock::PillScreenRect`,
+con centinela propio para que el dock siga siendo overlay ligero y no una ventana normal). Cuando el
+dock se oculta o cambia de tamaño, su nieve cae (`Shake`); además el suelo se refresca al fijar o
+desfijar el dock y deja caer los copos a ambos lados hasta el borde inferior del monitor.
 
 **Montones (`Cap`):**
 - Una altura por cada columna de 3 px.

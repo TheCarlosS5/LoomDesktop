@@ -18,8 +18,10 @@ Desplegable centrado bajo la barra superior ([[ii_bar]]) con diseño propio Mate
     segundos + tira de telemetría rápida, calendario mensual interactivo, y tarjeta personalizable
     para GIF transparente / imagen animada (`hub-art.gif`, con respaldo a `sticker.gif`) más enlace
     compacto a la pestaña de música (sin controles duplicados).
-  - **Música:** único reproductor multimedia con fondo difuminado de portada (10×10 cúbico),
-    carátula grande, progreso ondulado animado y controles.
+  - **Música:** diseño dividido en dos tarjetas M3E: reproductor compacto a la izquierda (carátula
+    proporcional, progreso ondulado, controles y chip de volumen con rueda) y panel de **letra
+    sincronizada en vivo** a la derecha ([[lyrics]] vía LRCLIB, auto-scroll por muelle, rueda manual,
+    botón Activa/Apagada y ecualizador M3E cuando la pista no tiene letra).
   - **Rendimiento:** 3 anillos radiales (CPU, RAM, Swap) y gráfico de área en vivo con historial de
     60 muestras.
 - **Accesos en cabecera:** abre [[wallpaper_carousel]] y [[settings_window]].

@@ -11,6 +11,7 @@ namespace loom::shell {
 /// Every field has a default, so an old or partial file still loads.
 struct LoomSettings {
     // Style
+    std::string ui_preset = "m3e";    // "m3e" (Material 3 Expressive) or "macos" (macOS / iOS glass)
     bool dark = true;
     bool wallpaper_color = true;      // seed from the wallpaper; otherwise `accent`
     uint32_t accent = 0xFF6750A4;
@@ -23,8 +24,13 @@ struct LoomSettings {
     int right_panel = 100;
     std::string season = "none";      // "auto" (Christmas in December), "christmas" or "none"
     bool snow = false;                // snow falling onto the windows
+    bool game_mode = false;           // reduce motion / pause decorative animations for gaming
 
     // Bar
+    int bar_style = 0;                // 0 continuous (hug), 1 floating pill, 2 split islands (pills)
+    int bar_transparency = 0;         // 0..80 (%)
+    std::string bar_order = "left,media,workspaces,clock,right";
+    std::string bar_hidden;           // comma-separated hidden module ids
     bool clock_24h = true;
     bool screen_corners = true;
     bool utility_buttons = true;
@@ -38,7 +44,7 @@ struct LoomSettings {
     bool dock_pinned = false;
     bool dock_start_left = true;      // Start button first, as Windows' taskbar
     int dock_size = 100;              // %, 70..150
-    bool dock_magnify = true;         // macOS-style zoom under the pointer
+    bool dock_magnify = false;        // macOS-style zoom under the pointer (opt-in)
     std::string sticker;              // right sidebar sticker: gallery id, "custom" or "" (none)
     std::string notify_sound = "windows";  // Windows' notification sound: "windows", a Loom tone id or "custom"
     std::wstring notify_sound_custom;      // the WAV chosen for "custom"
@@ -56,6 +62,7 @@ struct LoomSettings {
 
     /// The Christmas look is on (hats on the logos, lights).
     [[nodiscard]] bool Christmas() const;
+    [[nodiscard]] bool IsMacOs() const noexcept { return ui_preset == "macos"; }
     [[nodiscard]] double ContrastLevel() const noexcept { return contrast == 2 ? 1.0 : contrast == 1 ? 0.5 : 0.0; }
 };
 

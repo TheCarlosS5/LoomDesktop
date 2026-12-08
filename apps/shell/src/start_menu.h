@@ -33,12 +33,17 @@ public:
     void Open();
     void Dismiss();
     [[nodiscard]] bool IsOpen() const noexcept { return open_; }
+    [[nodiscard]] bool RecentlyDismissed(ULONGLONG ms = 600) const noexcept {
+        return last_dismiss_at_ != 0 && GetTickCount64() - last_dismiss_at_ < ms;
+    }
     void SetColors(const m3e::ii::Colors& colors);
     void SetChristmas(bool on) { christmas_ = on; }
 
     /// Typing or a click on the search pill: open the launcher with this text.
     std::function<void(const std::wstring&)> on_search;
     std::function<void()> on_loom_settings;
+    /// Power button in Start footer: opens the centered PowerOverlay instead of the mini popup.
+    std::function<void()> on_power_overlay;
     /// Opened or started closing (the dock shows itself under Start).
     std::function<void(bool open)> on_open_changed;
 
@@ -120,6 +125,7 @@ private:
 
     bool open_ = false;
     bool all_apps_ = false;
+    ULONGLONG last_dismiss_at_ = 0;
     m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
     m3e::SpringValue view_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};  // 0 pinned, 1 all apps
     m3e::SpringValue scroll_{0.0f, m3e::springs::kFastSpatial, 0.3f};

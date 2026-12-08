@@ -73,6 +73,12 @@ void Osd::SetColors(const iis::Colors& colors) {
     if (IsVisible()) RequestFrame();
 }
 
+void Osd::SetMacOsMode(bool on) {
+    if (macos_mode_ == on) return;
+    macos_mode_ = on;
+    if (IsVisible()) RequestFrame();
+}
+
 void Osd::SeedState(const sys::BatteryState& battery, const sys::NetworkState&, const sys::AudioState&) {
     // Battery is read synchronously at bar init; network/audio/radios arrive asynchronously
     // on the service thread, so each of those records its own first snapshot silently.
@@ -198,6 +204,11 @@ void Osd::OnNetwork(const sys::NetworkState& network) {
 void Osd::OnDarkMode(bool dark) {
     ShowStatus(dark ? L"dark_mode" : L"light_mode", dark ? T(L"Dark mode", L"Modo oscuro") : T(L"Light mode", L"Modo claro"),
                dark ? T(L"Dark", L"Oscuro") : T(L"Light", L"Claro"), Tone::Active, 1500);
+}
+
+void Osd::OnGameMode(bool on) {
+    ShowStatus(L"sports_esports", on ? T(L"Game mode on", L"Modo juego activado") : T(L"Game mode off", L"Modo juego desactivado"),
+               on ? L"ON" : L"OFF", on ? Tone::Active : Tone::Muted, 1750);
 }
 
 void Osd::CheckLockKeys() {
@@ -343,8 +354,12 @@ void Osd::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     if (rv01 > 0.12f) {
         p.Shadow(pill, iis::rounding::kFull, ColorRgba{0, 0, 0, 0.42f * rv01}, 10.0f, 3.0f);
     }
-    p.FillRoundRect(pill, iis::rounding::kFull, colors_.layer0);
-    p.StrokeRoundRect(pill, iis::rounding::kFull, colors_.layer0_border, 1.0f);
+    const ColorRgba pill_bg = macos_mode_ ? ColorRgba{0.05f, 0.06f, 0.08f, 0.94f} : colors_.layer0;
+    const ColorRgba pill_border = macos_mode_ ? ColorRgba{1.0f, 1.0f, 1.0f, 0.16f} : colors_.layer0_border;
+    const ColorRgba pill_fg = macos_mode_ ? ColorRgba{0.96f, 0.97f, 1.0f, 1.0f} : colors_.on_layer0;
+    const ColorRgba pill_sub = macos_mode_ ? ColorRgba{0.72f, 0.75f, 0.82f, 1.0f} : colors_.subtext;
+    p.FillRoundRect(pill, iis::rounding::kFull, pill_bg);
+    p.StrokeRoundRect(pill, iis::rounding::kFull, pill_border, 1.0f);
 
     const float cy = (pill.top + pill.bottom) * 0.5f;
     const float icx = pill.left + 8.0f + kBadgeR;
@@ -358,9 +373,9 @@ void Osd::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         const float col_r = pill.right - 18.0f;
         const FontSpec f = Font(13.0f, 600.0f);
         const float value = std::clamp(value_.value, 0.0f, 1.0f);
-        p.Text(title_, D2D1::RectF(col_l, pill.top + 8.0f, col_r - 36.0f, cy + 3.0f), colors_.on_layer0, f);
+        p.Text(title_, D2D1::RectF(col_l, pill.top + 8.0f, col_r - 36.0f, cy + 3.0f), pill_fg, f);
         p.Text(std::to_wstring(static_cast<int>(std::lround(value * 100.0f))) + L"%",
-               D2D1::RectF(col_r - 44.0f, pill.top + 8.0f, col_r, cy + 3.0f), colors_.subtext, Font(12.0f, 600.0f),
+               D2D1::RectF(col_r - 44.0f, pill.top + 8.0f, col_r, cy + 3.0f), pill_sub, Font(12.0f, 600.0f),
                DWRITE_TEXT_ALIGNMENT_TRAILING);
         const float by = cy + 8.0f;
         p.FillRoundRect(D2D1::RectF(col_l, by, col_r, by + bar_h), iis::rounding::kFull, colors_.secondary_container);
@@ -376,10 +391,10 @@ void Osd::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         ColorRgba chip_fg = colors_.on_primary;
         float icon_fill = 1.0f;
         if (tone_ == Tone::Muted) {
-            badge_bg = colors_.layer2;
-            badge_fg = colors_.subtext;
-            chip_bg = colors_.layer2;
-            chip_fg = colors_.subtext;
+            badge_bg = macos_mode_ ? ColorRgba{0.16f, 0.18f, 0.22f, 1.0f} : colors_.layer2;
+            badge_fg = pill_sub;
+            chip_bg = macos_mode_ ? ColorRgba{0.16f, 0.18f, 0.22f, 1.0f} : colors_.layer2;
+            chip_fg = pill_sub;
             icon_fill = 0.0f;
         } else if (tone_ == Tone::Alert) {
             badge_bg = colors_.error.WithAlpha(0.18f);
@@ -401,7 +416,7 @@ void Osd::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
             p.Text(badge_, chip, chip_fg, bf, DWRITE_TEXT_ALIGNMENT_CENTER);
             text_r = chip.left - 10.0f;
         }
-        p.Text(title_, D2D1::RectF(pill.left + 52.0f, pill.top, text_r, pill.bottom), colors_.on_layer0, Font(13.5f, 600.0f));
+        p.Text(title_, D2D1::RectF(pill.left + 52.0f, pill.top, text_r, pill.bottom), pill_fg, Font(13.5f, 600.0f));
     }
 
     p.PopLayer();

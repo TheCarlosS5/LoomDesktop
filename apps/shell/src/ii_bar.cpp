@@ -282,19 +282,109 @@ void IiBar::ApplySettings(const LoomSettings& s, bool animate) {
         time_text_ = FormatTime(st, clock_24h_);
     }
     show_util_ = s.utility_buttons;
-    if (show_corners_ != s.screen_corners) {
-        show_corners_ = s.screen_corners;
-        if (corner_left_ && corner_right_) {
-            if (show_corners_ && !hidden_for_fullscreen_) {
-                corner_left_->Show();
-                corner_right_->Show();
-            } else {
-                corner_left_->Hide();
-                corner_right_->Hide();
-            }
+    show_corners_ = s.screen_corners;
+    macos_mode_ = (s.ui_preset == "macos");
+    bar_style_ = std::clamp(s.bar_style, 0, 2);
+    bar_transparency_ = std::clamp(s.bar_transparency, 0, 80);
+    ParseBarLayout(s.bar_order, s.bar_hidden);
+    UpdateCornersVisibility();
+    RequestFrame();
+}
+
+void IiBar::UpdateCornersVisibility() {
+    if (!corner_left_ || !corner_right_) return;
+    const bool want = show_corners_ && !hidden_for_fullscreen_ && bar_style_ == 0 && bar_transparency_ == 0;
+    if (want) {
+        corner_left_->Show();
+        corner_right_->Show();
+    } else {
+        corner_left_->Hide();
+        corner_right_->Hide();
+    }
+}
+
+void IiBar::ParseBarLayout(const std::string& order_csv, const std::string& hidden_csv) {
+    auto id_to_mod = [](const std::string& tok) -> int {
+        if (tok == "left") return static_cast<int>(BarMod::Left);
+        if (tok == "media" || tok == "resources") return static_cast<int>(BarMod::Media);
+        if (tok == "workspaces") return static_cast<int>(BarMod::Workspaces);
+        if (tok == "clock" || tok == "utils") return static_cast<int>(BarMod::Clock);
+        if (tok == "right" || tok == "tray" || tok == "indicators") return static_cast<int>(BarMod::Right);
+        return -1;
+    };
+    std::array<bool, 5> seen{};
+    size_t pos = 0, out_i = 0;
+    while (pos <= order_csv.size() && out_i < 5) {
+        const size_t comma = order_csv.find(',', pos);
+        const std::string tok = order_csv.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
+        const int m = id_to_mod(tok);
+        if (m >= 0 && !seen[static_cast<size_t>(m)]) {
+            seen[static_cast<size_t>(m)] = true;
+            bar_order_[out_i++] = static_cast<BarMod>(m);
         }
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    for (int m = 0; m < 5 && out_i < 5; ++m) {
+        if (!seen[static_cast<size_t>(m)]) bar_order_[out_i++] = static_cast<BarMod>(m);
+    }
+
+    bar_hidden_.fill(false);
+    pos = 0;
+    while (pos <= hidden_csv.size()) {
+        const size_t comma = hidden_csv.find(',', pos);
+        const std::string tok = hidden_csv.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
+        const int m = id_to_mod(tok);
+        if (m >= 0) bar_hidden_[static_cast<size_t>(m)] = true;
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    // Always keep at least one module visible.
+    if (std::all_of(bar_hidden_.begin(), bar_hidden_.end(), [](bool h) { return h; })) {
+        bar_hidden_[static_cast<size_t>(BarMod::Clock)] = false;
+    }
+}
+
+std::string IiBar::SerializeBarOrder() const {
+    static constexpr const char* kNames[5] = {"left", "media", "workspaces", "clock", "right"};
+    std::string out;
+    for (size_t i = 0; i < 5; ++i) {
+        if (i) out += ',';
+        out += kNames[static_cast<size_t>(bar_order_[i])];
+    }
+    return out;
+}
+
+std::string IiBar::SerializeBarHidden() const {
+    static constexpr const char* kNames[5] = {"left", "media", "workspaces", "clock", "right"};
+    std::string out;
+    for (size_t i = 0; i < 5; ++i) {
+        if (!bar_hidden_[i]) continue;
+        if (!out.empty()) out += ',';
+        out += kNames[i];
+    }
+    return out;
+}
+
+void IiBar::SetEditMode(bool on) {
+    if (edit_mode_ == on) return;
+    edit_mode_ = on;
+    edit_drag_mod_ = -1;
+    edit_dragging_ = false;
+    edit_hover_mod_ = -1;
+    if (!edit_mode_ && on_bar_layout_changed) {
+        on_bar_layout_changed(SerializeBarOrder(), SerializeBarHidden());
     }
     RequestFrame();
+}
+
+int IiBar::HitModule(float x) const {
+    for (int m = 0; m < 5; ++m) {
+        if (!layout_.mod_visible[static_cast<size_t>(m)]) continue;
+        const D2D1_RECT_F& r = layout_.mod_rects[static_cast<size_t>(m)];
+        if (r.right > r.left && x >= r.left && x <= r.right) return m;
+    }
+    return -1;
 }
 
 void IiBar::SetFullscreenHidden(bool hidden) {
@@ -306,14 +396,11 @@ void IiBar::SetFullscreenHidden(bool hidden) {
         HideTrayTip();
         if (tray_overflow_) tray_overflow_->Dismiss();
         Hide();
-        corner_left_->Hide();
-        corner_right_->Hide();
+        if (corner_left_) corner_left_->Hide();
+        if (corner_right_) corner_right_->Hide();
     } else {
         Show();
-        if (show_corners_) {
-            corner_left_->Show();
-            corner_right_->Show();
-        }
+        UpdateCornersVisibility();
     }
 }
 
@@ -501,111 +588,244 @@ IiBar::Layout IiBar::ComputeLayout(float width, float height) const {
     const float side = l.form == 2 ? iis::sizes::kBarCenterSideModuleWidthHellaShortened
                      : l.form == 1 ? iis::sizes::kBarCenterSideModuleWidthShortened
                                    : iis::sizes::kBarCenterSideModuleWidth;
-
     l.ws_slots = std::clamp(std::max(desktops_.count + 1, kMinWorkspaceSlots), 1, kMaxWorkspaceSlots);
     const float ws_w = l.ws_slots * kSlot + kWsPadding * 2.0f;
-    const float total = side + kMiddleSpacing + ws_w + kMiddleSpacing + side;
-    const float x0 = std::round((width - total) * 0.5f);
-    const float gt = kGroupInset, gb = height - kGroupInset;
 
-    l.middle = D2D1::RectF(x0, 0, x0 + total, height);
-    l.left_group = D2D1::RectF(x0, gt, x0 + side, gb);
-    l.ws_group = D2D1::RectF(l.left_group.right + kMiddleSpacing, gt, l.left_group.right + kMiddleSpacing + ws_w, gb);
-    l.right_group = D2D1::RectF(l.ws_group.right + kMiddleSpacing, gt, l.ws_group.right + kMiddleSpacing + side, gb);
-    l.ws_x0 = l.ws_group.left + kWsPadding;
+    const bool floating = (bar_style_ == 1);
+    const bool islands = (bar_style_ == 2);
+    const float pad_x = floating ? 14.0f : (islands ? 10.0f : iis::rounding::kScreen);
+    const float gt = floating ? 5.0f : (islands ? 3.5f : kGroupInset);
+    const float gb = height - gt;
+    l.bar_frame = floating ? D2D1::RectF(8.0f, 3.0f, width - 8.0f, height - 3.0f) : D2D1::RectF(0.0f, 0.0f, width, height);
 
-    // Left side: sidebar button, then the active window's two lines.
-    const float rs = iis::rounding::kScreen;
-    l.left_button = D2D1::RectF(rs, height * 0.5f - 15.0f, rs + 34.0f, height * 0.5f + 15.0f);
-    l.active_window = D2D1::RectF(l.left_button.right + 10.0f, 0, std::max(l.left_button.right + 10.0f, l.middle.left - rs), height);
+    const bool is_default_order =
+        bar_order_[0] == BarMod::Left && bar_order_[1] == BarMod::Media && bar_order_[2] == BarMod::Workspaces &&
+        bar_order_[3] == BarMod::Clock && bar_order_[4] == BarMod::Right;
+    const bool all_visible = std::none_of(bar_hidden_.begin(), bar_hidden_.end(), [](bool h) { return h; });
 
-    // Resources + media (left center group).
+    for (int m = 0; m < 5; ++m) l.mod_visible[static_cast<size_t>(m)] = edit_mode_ || !bar_hidden_[static_cast<size_t>(m)];
+
+    // Helper: populate sub-rects for a module given its outer box `r`.
+    const float cy = height * 0.5f;
     const float w100 = Painter::TextWidth(L"100", Font(iis::font_size::kSmall));
     const float res_w = kRing + 2.0f + w100;
-    float x = l.left_group.left + kGroupPadding + 4.0f;
-    l.resources_left = x;
-    x += res_w;                                         // memory
-    x += (6.0f + res_w) * swap_shown_.value;           // swap
-    x += (6.0f + res_w) * cpu_shown_.value;            // cpu
-    x += 4.0f;
-    l.media = D2D1::RectF(x, gt, l.left_group.right - kGroupPadding, gb);
-
-    // Clock group: [clock fill][util buttons][battery]
-    float right = l.right_group.right - kGroupPadding;
-    if (battery_.present && l.form < 2) {
-        const float bw = iis::font_size::kLarge + 2.0f + Painter::TextWidth(L"100", Font(iis::font_size::kSmall)) + 6.0f;
-        l.battery = D2D1::RectF(right - bw, gt, right, gb);
-        right = l.battery.left - 4.0f;
-    }
-    if (l.form == 0 && show_util_) {
-        right -= 4.0f;  // UtilButtons' outer spacing
-        for (int i = 1; i >= 0; --i) {
-            const float cy = height * 0.5f;
-            l.util[static_cast<size_t>(i)] = D2D1::RectF(right - kUtilButton, cy - kUtilButton * 0.5f, right, cy + kUtilButton * 0.5f);
-            right -= kUtilButton + 4.0f;
-        }
-    }
-    l.clock = D2D1::RectF(l.right_group.left + kGroupPadding, gt, right, gb);
-
-    // Right side: the indicators button hugs the right edge.
-    const float iw = IndicatorsContentWidth() + 20.0f;
-    l.indicators = D2D1::RectF(width - rs - iw, height * 0.5f - 15.0f, width - rs, height * 0.5f + 15.0f);
-
-    // System tray (ii's SysTray, only in the full form): [overflow][icons][•] left of the
-    // indicators. What does not fit goes to the overflow popup.
-    const int count = static_cast<int>(tray_bar_.size());
-    // While dragging, the overflow button is always there as a drop target (as in Windows 11),
-    // squeezed into the margin so the icons do not move under the pointer.
+    const float ind_w = IndicatorsContentWidth() + 20.0f;
+    const int tray_count = static_cast<int>(tray_bar_.size());
     const bool need_more = tray_over_base_ > 0;
-    if ((count > 0 || need_more || tray_drag_.active) && l.form == 0) {
-        const float dot_w = Painter::TextWidth(L"•", Font(iis::font_size::kLarger));
-        l.tray_dot_x = l.indicators.left - kTrayToIndicators - dot_w;
-        const float right = l.tray_dot_x - kTraySpacing;
-        const float avail = right - (l.middle.right + rs);
-        const float step = kTrayIcon + kTraySpacing;
-        int fit = static_cast<int>(std::floor((avail + kTraySpacing) / step));
-        if (fit < count || need_more) fit = static_cast<int>(std::floor((avail - kTrayMore) / step));
-        fit = std::clamp(fit, 0, count);
-        float x = right - (fit > 0 ? fit * step - kTraySpacing : 0.0f);
-        const float cy = height * 0.5f;
-        if (fit < count || need_more) {
-            const float mx = x - (fit > 0 ? kTraySpacing : 0.0f) - kTrayMore;
-            l.tray_more = D2D1::RectF(mx, cy - kTrayMore * 0.5f, mx + kTrayMore, cy + kTrayMore * 0.5f);
-        } else if (tray_drag_.active) {
-            const float mx = std::max(l.middle.right + 4.0f, x - (fit > 0 ? 6.0f : 0.0f) - kTrayMore);
-            l.tray_more = D2D1::RectF(mx, cy - kTrayMore * 0.5f, mx + kTrayMore, cy + kTrayMore * 0.5f);
+
+    auto populate_module = [&](BarMod mod, D2D1_RECT_F r) {
+        l.mod_rects[static_cast<size_t>(mod)] = r;
+        switch (mod) {
+            case BarMod::Left:
+                l.left_button = D2D1::RectF(r.left + 4.0f, cy - 15.0f, r.left + 38.0f, cy + 15.0f);
+                l.active_window = D2D1::RectF(l.left_button.right + 8.0f, 0.0f,
+                                              std::max(l.left_button.right + 8.0f, r.right - 8.0f), height);
+                break;
+            case BarMod::Media: {
+                l.left_group = r;
+                float x = r.left + kGroupPadding + 4.0f;
+                l.resources_left = x;
+                x += res_w;
+                x += (6.0f + res_w) * swap_shown_.value;
+                x += (6.0f + res_w) * cpu_shown_.value;
+                x += 4.0f;
+                l.media = D2D1::RectF(x, gt, std::max(x, r.right - kGroupPadding), gb);
+                break;
+            }
+            case BarMod::Workspaces:
+                l.ws_group = r;
+                l.ws_x0 = r.left + kWsPadding;
+                break;
+            case BarMod::Clock: {
+                l.right_group = r;
+                float right = r.right - kGroupPadding;
+                if (battery_.present && l.form < 2) {
+                    const float bw = iis::font_size::kLarge + 2.0f + w100 + 6.0f;
+                    l.battery = D2D1::RectF(right - bw, gt, right, gb);
+                    right = l.battery.left - 4.0f;
+                }
+                if (l.form == 0 && show_util_) {
+                    right -= 4.0f;
+                    for (int i = 1; i >= 0; --i) {
+                        l.util[static_cast<size_t>(i)] =
+                            D2D1::RectF(right - kUtilButton, cy - kUtilButton * 0.5f, right, cy + kUtilButton * 0.5f);
+                        right -= kUtilButton + 4.0f;
+                    }
+                }
+                l.clock = D2D1::RectF(r.left + kGroupPadding, gt, std::max(r.left + kGroupPadding, right), gb);
+                break;
+            }
+            case BarMod::Right: {
+                l.indicators = D2D1::RectF(std::max(r.left + 4.0f, r.right - ind_w - 4.0f), cy - 15.0f, r.right - 4.0f, cy + 15.0f);
+                l.tray.clear();
+                l.tray_more = D2D1_RECT_F{};
+                l.tray_dot_x = 0.0f;
+                if ((tray_count > 0 || need_more || tray_drag_.active) && l.form == 0) {
+                    const float dot_w = Painter::TextWidth(L"•", Font(iis::font_size::kLarger));
+                    l.tray_dot_x = l.indicators.left - kTrayToIndicators - dot_w;
+                    const float tr = l.tray_dot_x - kTraySpacing;
+                    const float avail = tr - (r.left + 6.0f);
+                    const float step = kTrayIcon + kTraySpacing;
+                    int fit = static_cast<int>(std::floor((avail + kTraySpacing) / step));
+                    if (fit < tray_count || need_more) fit = static_cast<int>(std::floor((avail - kTrayMore) / step));
+                    fit = std::clamp(fit, 0, tray_count);
+                    float tx = tr - (fit > 0 ? fit * step - kTraySpacing : 0.0f);
+                    if (fit < tray_count || need_more) {
+                        const float mx = tx - (fit > 0 ? kTraySpacing : 0.0f) - kTrayMore;
+                        l.tray_more = D2D1::RectF(mx, cy - kTrayMore * 0.5f, mx + kTrayMore, cy + kTrayMore * 0.5f);
+                    } else if (tray_drag_.active) {
+                        const float mx = std::max(r.left + 4.0f, tx - (fit > 0 ? 6.0f : 0.0f) - kTrayMore);
+                        l.tray_more = D2D1::RectF(mx, cy - kTrayMore * 0.5f, mx + kTrayMore, cy + kTrayMore * 0.5f);
+                    }
+                    for (int i = 0; i < fit; ++i) {
+                        l.tray.push_back(D2D1::RectF(tx, cy - kTrayIcon * 0.5f, tx + kTrayIcon, cy + kTrayIcon * 0.5f));
+                        tx += step;
+                    }
+                }
+                break;
+            }
         }
-        for (int i = 0; i < fit; ++i) {
-            l.tray.push_back(D2D1::RectF(x, cy - kTrayIcon * 0.5f, x + kTrayIcon, cy + kTrayIcon * 0.5f));
-            x += step;
+    };
+
+    if (is_default_order && all_visible && !edit_mode_) {
+        const float total = side + kMiddleSpacing + ws_w + kMiddleSpacing + side;
+        const float x0 = std::round((width - total) * 0.5f);
+        l.middle = D2D1::RectF(x0, 0.0f, x0 + total, height);
+        const D2D1_RECT_F r_media = D2D1::RectF(x0, gt, x0 + side, gb);
+        const D2D1_RECT_F r_ws = D2D1::RectF(r_media.right + kMiddleSpacing, gt, r_media.right + kMiddleSpacing + ws_w, gb);
+        const D2D1_RECT_F r_clock = D2D1::RectF(r_ws.right + kMiddleSpacing, gt, r_ws.right + kMiddleSpacing + side, gb);
+        const D2D1_RECT_F r_left = D2D1::RectF(pad_x - 4.0f, gt, std::max(pad_x + 48.0f, l.middle.left - 10.0f), gb);
+        const D2D1_RECT_F r_right = D2D1::RectF(std::min(width - pad_x - ind_w - 8.0f, l.middle.right + 10.0f), gt, width - pad_x + 4.0f, gb);
+        populate_module(BarMod::Left, r_left);
+        populate_module(BarMod::Media, r_media);
+        populate_module(BarMod::Workspaces, r_ws);
+        populate_module(BarMod::Clock, r_clock);
+        populate_module(BarMod::Right, r_right);
+        // Keep tight pill width on Left & Right in Islands mode.
+        if (islands) {
+            const float right_inner = l.tray_more.right > l.tray_more.left ? l.tray_more.left - 8.0f
+                                    : !l.tray.empty() ? l.tray.front().left - 8.0f
+                                                      : l.indicators.left - 4.0f;
+            l.mod_rects[static_cast<size_t>(BarMod::Right)] =
+                D2D1::RectF(std::max(r_right.left, right_inner), gt, r_right.right, gb);
+        }
+        return l;
+    }
+
+    // Dynamic custom-ordered / edited layout: distributes active modules smoothly across the bar.
+    float avail_left = pad_x;
+    float avail_right = width - pad_x;
+    if (edit_mode_) {
+        const float done_w = 62.0f, reset_w = 88.0f;
+        l.edit_done = D2D1::RectF(avail_right - done_w, cy - 13.0f, avail_right, cy + 13.0f);
+        l.edit_reset = D2D1::RectF(l.edit_done.left - 6.0f - reset_w, cy - 13.0f, l.edit_done.left - 6.0f, cy + 13.0f);
+        avail_right = l.edit_reset.left - 10.0f;
+    }
+
+    std::vector<BarMod> active;
+    for (BarMod m : bar_order_) {
+        if (l.mod_visible[static_cast<size_t>(m)]) active.push_back(m);
+    }
+    if (active.empty()) return l;
+
+    const float tray_est = (l.form == 0 && (tray_count > 0 || need_more))
+        ? (std::min(tray_count, 5) * (kTrayIcon + kTraySpacing) + (need_more ? kTrayMore + 8.0f : 0.0f) + 26.0f)
+        : 0.0f;
+    auto pref_width = [&](BarMod m) -> float {
+        switch (m) {
+            case BarMod::Left: return edit_mode_ ? 165.0f : 210.0f;
+            case BarMod::Media: return std::min(side, edit_mode_ ? 245.0f : side);
+            case BarMod::Workspaces: return ws_w;
+            case BarMod::Clock: return std::min(side, edit_mode_ ? 235.0f : side);
+            case BarMod::Right: return ind_w + tray_est + 12.0f;
+        }
+        return 120.0f;
+    };
+
+    const float gap = kMiddleSpacing;
+    std::vector<float> widths;
+    float sum_w = 0.0f;
+    for (BarMod m : active) {
+        const float mw = pref_width(m);
+        widths.push_back(mw);
+        sum_w += mw;
+    }
+    const float max_w = std::max(120.0f, avail_right - avail_left - gap * static_cast<float>(active.size() - 1));
+    if (sum_w > max_w && sum_w > 1.0f) {
+        const float k = max_w / sum_w;
+        sum_w = 0.0f;
+        for (float& mw : widths) {
+            mw = std::max(56.0f, mw * k);
+            sum_w += mw;
         }
     }
+
+    // Anchor first module to left edge, last to right edge, and center the middle group cleanly.
+    const size_t n = active.size();
+    if (n == 1) {
+        const float cx0 = std::round((avail_left + avail_right - widths[0]) * 0.5f);
+        populate_module(active[0], D2D1::RectF(cx0, gt, cx0 + widths[0], gb));
+    } else if (n == 2) {
+        populate_module(active[0], D2D1::RectF(avail_left, gt, avail_left + widths[0], gb));
+        populate_module(active[1], D2D1::RectF(avail_right - widths[1], gt, avail_right, gb));
+    } else {
+        populate_module(active[0], D2D1::RectF(avail_left, gt, avail_left + widths[0], gb));
+        populate_module(active[n - 1], D2D1::RectF(avail_right - widths[n - 1], gt, avail_right, gb));
+        float mid_sum = 0.0f;
+        for (size_t i = 1; i + 1 < n; ++i) mid_sum += widths[i];
+        mid_sum += gap * static_cast<float>(n - 3);
+        const float mid_min = avail_left + widths[0] + gap;
+        const float mid_max = avail_right - widths[n - 1] - gap;
+        float mx = std::clamp(std::round((avail_left + avail_right - mid_sum) * 0.5f), mid_min, std::max(mid_min, mid_max - mid_sum));
+        for (size_t i = 1; i + 1 < n; ++i) {
+            populate_module(active[i], D2D1::RectF(mx, gt, mx + widths[i], gb));
+            mx += widths[i] + gap;
+        }
+    }
+    l.middle = D2D1::RectF(avail_left, 0.0f, avail_right, height);
     return l;
 }
 
 IiBar::Target IiBar::HitTest(float x, float y, int* slot) const {
     const Layout& l = layout_;
     if (slot) *slot = -1;
-    if (x < l.middle.left) return Target::LeftSide;
-    for (size_t i = 0; i < l.tray.size(); ++i) {
-        if (x >= l.tray[i].left - kTraySpacing * 0.5f && x < l.tray[i].right + kTraySpacing * 0.5f) {
-            if (slot) *slot = static_cast<int>(i);
-            return Target::Tray;
+    if (edit_mode_) {
+        if (Contains(l.edit_done, x, y)) return Target::EditDone;
+        if (Contains(l.edit_reset, x, y)) return Target::EditReset;
+        return Target::None;
+    }
+    if (l.mod_visible[static_cast<size_t>(BarMod::Right)]) {
+        for (size_t i = 0; i < l.tray.size(); ++i) {
+            if (x >= l.tray[i].left - kTraySpacing * 0.5f && x < l.tray[i].right + kTraySpacing * 0.5f) {
+                if (slot) *slot = static_cast<int>(i);
+                return Target::Tray;
+            }
+        }
+        if (l.tray_more.right > l.tray_more.left && x >= l.tray_more.left - 4.0f && x < l.tray_more.right + 4.0f) return Target::TrayMore;
+        const D2D1_RECT_F& rr = l.mod_rects[static_cast<size_t>(BarMod::Right)];
+        if (rr.right > rr.left && x >= rr.left && x <= rr.right) return Target::RightSide;
+    }
+    if (l.mod_visible[static_cast<size_t>(BarMod::Left)]) {
+        const D2D1_RECT_F& lr = l.mod_rects[static_cast<size_t>(BarMod::Left)];
+        if (lr.right > lr.left && x >= lr.left && x <= lr.right) return Target::LeftSide;
+    }
+    if (l.mod_visible[static_cast<size_t>(BarMod::Workspaces)]) {
+        if (l.ws_group.right > l.ws_group.left && x >= l.ws_group.left && x < l.ws_group.right) {
+            const int s = static_cast<int>(std::floor((x - l.ws_x0) / kSlot));
+            if (slot) *slot = std::clamp(s, 0, l.ws_slots - 1);
+            return Target::Workspaces;
         }
     }
-    if (l.tray_more.right > l.tray_more.left && x >= l.tray_more.left - 4.0f && x < l.tray_more.right + 4.0f) return Target::TrayMore;
-    if (x >= l.middle.right) return Target::RightSide;
-    if (Contains(l.ws_group, x, y) || (x >= l.ws_group.left && x < l.ws_group.right)) {
-        const int s = static_cast<int>(std::floor((x - l.ws_x0) / kSlot));
-        if (slot) *slot = std::clamp(s, 0, l.ws_slots - 1);
-        return Target::Workspaces;
+    if (l.mod_visible[static_cast<size_t>(BarMod::Clock)]) {
+        for (size_t i = 0; i < l.util.size(); ++i) {
+            if (l.form == 0 && show_util_ && Contains(Inset(l.util[i], -2, -4), x, y)) return i == 0 ? Target::UtilSnip : Target::UtilTheme;
+        }
+        if (l.right_group.right > l.right_group.left && x >= l.right_group.left && x < l.right_group.right) return Target::Clock;
     }
-    for (size_t i = 0; i < l.util.size(); ++i) {
-        if (l.form == 0 && show_util_ && Contains(Inset(l.util[i], -2, -4), x, y)) return i == 0 ? Target::UtilSnip : Target::UtilTheme;
+    if (l.mod_visible[static_cast<size_t>(BarMod::Media)]) {
+        if (l.left_group.right > l.left_group.left && x >= l.left_group.left && x < l.media.left) return Target::Resources;
+        if (l.left_group.right > l.left_group.left && x >= l.left_group.left && x < l.left_group.right) return Target::Media;
     }
-    if (x >= l.right_group.left && x < l.right_group.right) return Target::Clock;
-    if (x >= l.left_group.left && x < l.media.left) return Target::Resources;
-    if (x >= l.left_group.left && x < l.left_group.right) return Target::Media;
     return Target::None;
 }
 
@@ -613,6 +833,31 @@ IiBar::Target IiBar::HitTest(float x, float y, int* slot) const {
 // Input
 
 void IiBar::OnPointerMove(float x, float y) {
+    if (edit_mode_) {
+        edit_drag_x_ = x;
+        if (edit_drag_mod_ >= 0 && (GetKeyState(VK_LBUTTON) & 0x8000)) {
+            if (!edit_dragging_ && std::fabs(x - edit_drag_start_x_) > 5.0f) edit_dragging_ = true;
+            if (edit_dragging_) {
+                const int target_mod = HitModule(x);
+                if (target_mod >= 0 && target_mod != edit_drag_mod_) {
+                    auto it_a = std::find(bar_order_.begin(), bar_order_.end(), static_cast<BarMod>(edit_drag_mod_));
+                    auto it_b = std::find(bar_order_.begin(), bar_order_.end(), static_cast<BarMod>(target_mod));
+                    if (it_a != bar_order_.end() && it_b != bar_order_.end()) {
+                        std::iter_swap(it_a, it_b);
+                        RequestFrame();
+                    }
+                }
+            }
+            RequestFrame();
+            return;
+        }
+        edit_drag_mod_ = -1;
+        edit_dragging_ = false;
+        edit_hover_mod_ = HitModule(x);
+        hover_ = HitTest(x, y, nullptr);
+        RequestFrame();
+        return;
+    }
     if (tray_drag_.pending && !tray_drag_.active && (GetKeyState(VK_LBUTTON) & 0x8000) &&
         std::hypot(x - tray_drag_.start_x, y - tray_drag_.start_y) > 4.0f) {
         TrayDragStart(tray_drag_.key, false);
@@ -672,6 +917,16 @@ void IiBar::OnPointerLeave() {
 }
 
 void IiBar::OnPointerDown(PointerButton button, float x, float y) {
+    if (edit_mode_) {
+        pressed_ = HitTest(x, y, nullptr);
+        if (pressed_ == Target::None && button == PointerButton::Left) {
+            edit_drag_mod_ = HitModule(x);
+            edit_drag_start_x_ = edit_drag_x_ = x;
+            edit_dragging_ = false;
+        }
+        RequestFrame();
+        return;
+    }
     pressed_ = HitTest(x, y, &pressed_slot_);
     tray_drag_.pending = button == PointerButton::Left && pressed_ == Target::Tray && pressed_slot_ >= 0 &&
                          pressed_slot_ < static_cast<int>(tray_bar_.size());
@@ -685,6 +940,43 @@ void IiBar::OnPointerDown(PointerButton button, float x, float y) {
 }
 
 void IiBar::OnPointerUp(PointerButton button, float x, float y) {
+    if (edit_mode_) {
+        const Target t = HitTest(x, y, nullptr);
+        const Target pressed = pressed_;
+        const bool was_dragging = edit_dragging_;
+        const int dragged = edit_drag_mod_;
+        pressed_ = Target::None;
+        edit_drag_mod_ = -1;
+        edit_dragging_ = false;
+        if (t == pressed && button == PointerButton::Left) {
+            if (t == Target::EditDone) {
+                SetEditMode(false);
+                return;
+            }
+            if (t == Target::EditReset) {
+                bar_order_ = {BarMod::Left, BarMod::Media, BarMod::Workspaces, BarMod::Clock, BarMod::Right};
+                bar_hidden_.fill(false);
+                if (on_bar_layout_changed) on_bar_layout_changed(SerializeBarOrder(), SerializeBarHidden());
+                RequestFrame();
+                return;
+            }
+        }
+        if (was_dragging && dragged >= 0) {
+            if (on_bar_layout_changed) on_bar_layout_changed(SerializeBarOrder(), SerializeBarHidden());
+        } else if (button == PointerButton::Right) {
+            const int mod = HitModule(x);
+            if (mod >= 0) {
+                const size_t idx = static_cast<size_t>(mod);
+                const int visible_count = static_cast<int>(std::count(bar_hidden_.begin(), bar_hidden_.end(), false));
+                if (bar_hidden_[idx] || visible_count > 1) {
+                    bar_hidden_[idx] = !bar_hidden_[idx];
+                    if (on_bar_layout_changed) on_bar_layout_changed(SerializeBarOrder(), SerializeBarHidden());
+                }
+            }
+        }
+        RequestFrame();
+        return;
+    }
     tray_drag_.pending = false;
     if (tray_drag_.active && !tray_drag_.from_overflow) {
         pressed_ = Target::None;
@@ -751,8 +1043,13 @@ void IiBar::OnPointerUp(PointerButton button, float x, float y) {
             break;
         case Target::LeftSide:
             if (button == PointerButton::Left && on_left_sidebar) on_left_sidebar();
+            else if (button == PointerButton::Right) SetEditMode(true);
             break;
         case Target::None:
+            if (button == PointerButton::Right) SetEditMode(true);
+            break;
+        case Target::EditDone:
+        case Target::EditReset:
             break;
     }
 }
@@ -782,17 +1079,91 @@ void IiBar::OnWheel(float delta, float x, float y) {
 void IiBar::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     layout_ = ComputeLayout(w, h);
     Painter p(ctx);
-    p.FillRect(D2D1::RectF(0, 0, w, h), colors_.layer0);
 
-    DrawLeftSide(p, layout_);
-    p.FillRoundRect(layout_.left_group, iis::rounding::kSmall, colors_.layer1);
-    p.FillRoundRect(layout_.ws_group, iis::rounding::kSmall, colors_.layer1);
-    p.FillRoundRect(layout_.right_group, iis::rounding::kSmall, colors_.layer1);
-    DrawResourcesAndMedia(p, layout_);
-    DrawWorkspaces(p, layout_);
-    DrawClockGroup(p, layout_);
-    DrawRightSide(p, layout_);
-    DrawTray(p, layout_);
+    const float base_alpha = std::clamp(1.0f - static_cast<float>(bar_transparency_) / 100.0f, 0.18f, 1.0f);
+    const ColorRgba bar_bg = colors_.layer0.WithAlpha(base_alpha);
+    const ColorRgba rim = macos_mode_ ? ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.16f : 0.45f}
+                                      : colors_.layer0_border.WithAlpha(std::max(0.35f, base_alpha));
+    const ColorRgba sub_bg = colors_.layer1.WithAlpha(bar_style_ == 2 ? 0.0f : (macos_mode_ ? 0.48f : std::min(1.0f, base_alpha + 0.08f)));
+
+    if (bar_style_ == 0) {
+        p.FillRect(D2D1::RectF(0, 0, w, h), bar_bg);
+        if (bar_transparency_ > 0 || macos_mode_) {
+            p.FillRect(D2D1::RectF(0, h - 1.0f, w, h), rim.WithAlpha(rim.a * 0.6f));
+        }
+    } else if (bar_style_ == 1) {
+        p.FillRoundRect(layout_.bar_frame, iis::rounding::kFull, bar_bg);
+        p.StrokeRoundRect(layout_.bar_frame, iis::rounding::kFull, rim, 1.0f);
+    }
+
+    auto draw_mod = [&](BarMod m) {
+        const size_t idx = static_cast<size_t>(m);
+        if (!layout_.mod_visible[idx]) return;
+        const D2D1_RECT_F& r = layout_.mod_rects[idx];
+        if (r.right <= r.left) return;
+
+        const bool hidden_in_edit = edit_mode_ && bar_hidden_[idx];
+        if (hidden_in_edit) p.PushOpacity(0.38f);
+
+        if (bar_style_ == 2) {
+            p.FillRoundRect(r, iis::rounding::kFull, bar_bg);
+            p.StrokeRoundRect(r, iis::rounding::kFull, rim, 1.0f);
+        }
+
+        switch (m) {
+            case BarMod::Left:
+                DrawLeftSide(p, layout_);
+                break;
+            case BarMod::Media:
+                if (bar_style_ != 2 && sub_bg.a > 0.01f) p.FillRoundRect(layout_.left_group, iis::rounding::kSmall, sub_bg);
+                DrawResourcesAndMedia(p, layout_);
+                break;
+            case BarMod::Workspaces:
+                if (bar_style_ != 2 && sub_bg.a > 0.01f) p.FillRoundRect(layout_.ws_group, iis::rounding::kSmall, sub_bg);
+                DrawWorkspaces(p, layout_);
+                break;
+            case BarMod::Clock:
+                if (bar_style_ != 2 && sub_bg.a > 0.01f) p.FillRoundRect(layout_.right_group, iis::rounding::kSmall, sub_bg);
+                DrawClockGroup(p, layout_);
+                break;
+            case BarMod::Right:
+                DrawRightSide(p, layout_);
+                DrawTray(p, layout_);
+                break;
+        }
+
+        if (hidden_in_edit) p.PopLayer();
+
+        if (edit_mode_) {
+            const bool active_drag = edit_drag_mod_ == static_cast<int>(m);
+            const bool hovered = edit_hover_mod_ == static_cast<int>(m);
+            const ColorRgba border = active_drag ? colors_.primary
+                                   : hovered     ? colors_.primary.WithAlpha(0.85f)
+                                   : hidden_in_edit ? colors_.error.WithAlpha(0.65f)
+                                                    : colors_.primary.WithAlpha(0.45f);
+            p.StrokeRoundRect(Inset(r, 0.5f, 0.5f), bar_style_ == 2 ? iis::rounding::kFull : iis::rounding::kSmall,
+                              border, active_drag ? 2.0f : 1.25f);
+            if (hidden_in_edit) {
+                p.FillCircle(r.right - 12.0f, (r.top + r.bottom) * 0.5f, 9.0f, colors_.error);
+                p.Icon(L"visibility_off", r.right - 12.0f, (r.top + r.bottom) * 0.5f, 12.0f, colors_.on_error);
+            }
+        }
+    };
+
+    for (BarMod m : bar_order_) draw_mod(m);
+
+    if (edit_mode_) {
+        const bool es = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
+        p.FillRoundRect(layout_.edit_reset, iis::rounding::kFull,
+                        hover_ == Target::EditReset ? colors_.layer2_hover : colors_.layer2);
+        p.Text(es ? L"Restablecer" : L"Reset", layout_.edit_reset, colors_.on_layer2, Font(11.5f, 600.0f),
+               DWRITE_TEXT_ALIGNMENT_CENTER);
+        p.FillRoundRect(layout_.edit_done, iis::rounding::kFull,
+                        hover_ == Target::EditDone ? colors_.primary.Mix(colors_.on_primary, 0.9f) : colors_.primary);
+        p.Text(es ? L"Listo" : L"Done", layout_.edit_done, colors_.on_primary, Font(11.5f, 700.0f),
+               DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+
     PublishTrayRects();
 }
 

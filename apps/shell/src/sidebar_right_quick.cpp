@@ -49,7 +49,7 @@ struct TileSpec {
 // The catalog, in the order "Add" offers them. The first six are the defaults.
 constexpr TileSpec kCatalog[] = {
     {"wifi", true}, {"bluetooth", true}, {"sound", false}, {"mic", false},
-    {"awake", false}, {"dark", false}, {"screenshot", false}, {"picker", false}, {"clipboard", false},
+    {"awake", false}, {"dark", false}, {"game", false}, {"screenshot", false}, {"picker", false}, {"clipboard", false},
 };
 
 bool Known(const std::string& id) {
@@ -161,6 +161,11 @@ SidebarRight::TileView SidebarRight::ViewOf(const std::string& id) const {
         v.title = T(L"Dark mode", L"Modo oscuro");
         v.status = on_off(bar_.IsDark());
         v.on = bar_.IsDark();
+    } else if (id == "game") {
+        v.icon = L"sports_esports";
+        v.title = T(L"Game mode", L"Modo juego");
+        v.status = on_off(game_mode_);
+        v.on = game_mode_;
     } else if (id == "picker") {
         v.icon = L"colorize";
         v.title = T(L"Color picker", L"Selector de color");
@@ -267,6 +272,9 @@ void SidebarRight::ActivateTile(const std::string& id, bool right_click) {
         SetThreadExecutionState(keep_awake_ ? (ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED) : ES_CONTINUOUS);
     } else if (id == "dark") {
         bar_.ToggleDark();
+    } else if (id == "game") {
+        game_mode_ = !game_mode_;
+        if (on_game_mode) on_game_mode(game_mode_);
     } else if (id == "screenshot") {
         // The snip starts once the panel has slid away, so it isn't in the picture.
         Dismiss();
