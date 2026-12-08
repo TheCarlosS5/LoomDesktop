@@ -107,6 +107,10 @@ public:
     void SetPinned(bool pinned);
     /// Look of the start ("apps") button: an id from start_icons.h.
     void SetStartIcon(const std::string& id);
+    /// Start button first (as Windows' taskbar) or last (as ii); the pin toggle takes the other end.
+    void SetStartLeft(bool left);
+    /// Loom's Start is open: show the dock under it (Win key), even when it auto-hides.
+    void SetStartOpen(bool open);
     /// The user toggled the pin button (saved with the settings).
     std::function<void(bool pinned)> on_pinned;
 
@@ -192,6 +196,9 @@ private:
     m3e::SpringValue pin_hover_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
     m3e::SpringValue pin_on_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
     std::string start_icon_ = "apps";
+    bool start_left_ = true;
+    bool start_open_ = false;
+    [[nodiscard]] bool WantShown() const;
     m3e::SpringValue apps_hover_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
     D2D1_RECT_F pin_rect_{}, apps_rect_{};
     int window_width_px_ = 0;

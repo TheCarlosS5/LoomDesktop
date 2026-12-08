@@ -1,4 +1,5 @@
 #include "loom/sys/tray_host.h"
+#include "loom/core/activity.h"
 
 #include "loom/core/log.h"
 #include "loom/sys/taskbar.h"
@@ -207,7 +208,10 @@ void TrayHost::Send(const std::wstring& key, Click click, POINT anchor) {
     }
     if (!e->owner) return;
     // Let the app bring its menu or window to the front.
-    if (click != Click::Hover) AllowSetForegroundWindow(e->pid);
+    if (click != Click::Hover) {
+        AllowSetForegroundWindow(e->pid);
+        loom::core::NoteLaunch();  // the app opens its menu or window: Loom's panels keep their hands off the focus
+    }
     const HWND owner = e->owner;
     const UINT callback = e->callback, version = e->version, uid = e->uid;
     const auto post = [&](UINT mouse) {

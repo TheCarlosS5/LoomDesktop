@@ -453,6 +453,21 @@ void Dock::SetEnabled(bool enabled) {
     ApplySuppression();
 }
 
+void Dock::SetStartLeft(bool left) {
+    if (left == start_left_) return;
+    start_left_ = left;
+    RequestFrame();
+}
+
+void Dock::SetStartOpen(bool open) {
+    start_open_ = open;
+    UpdateReveal();
+}
+
+bool Dock::WantShown() const {
+    return pinned_ || hovered_ || preview_hovered_ || edge_hovered_ || desktop_focused_ || start_open_ || (preview_ && preview_->IsOpen());
+}
+
 void Dock::SetStartIcon(const std::string& id) {
     if (id == start_icon_) return;
     start_icon_ = id;
@@ -549,9 +564,7 @@ void Dock::Reposition() {
 
 void Dock::UpdateReveal() {
     if (fullscreen_hidden_ || shell_overlay_ || !enabled_) return;
-    const bool want = pinned_ || hovered_ || preview_hovered_ || edge_hovered_ || desktop_focused_ ||
-                      (preview_ && preview_->IsOpen());
-    if (want) {
+    if (WantShown()) {
         KillTimer(Hwnd(), kHideTimer);
         reveal_.SetTarget(1.0f);
         if (!IsVisible()) Show();
@@ -572,9 +585,7 @@ void Dock::ScheduleHoverPreview() {
 void Dock::OnTimer(UINT_PTR id) {
     KillTimer(Hwnd(), id);
     if (id == kHideTimer) {
-        const bool want = pinned_ || hovered_ || preview_hovered_ || edge_hovered_ || desktop_focused_ ||
-                          (preview_ && preview_->IsOpen());
-        if (!want) {
+        if (!WantShown()) {
             reveal_.SetTarget(0.0f);
             RequestFrame();
         }
@@ -876,20 +887,30 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
 
     float x = bg.left + kPad;
 
+    // Start ("apps") button: first, as Windows' Start, or last, as in ii.
+    auto draw_start = [&] {
+        const D2D1_RECT_F r = D2D1::RectF(x, cy - kButton * 0.5f, x + kButton, cy + kButton * 0.5f);
+        apps_rect_ = r;
+        p.FillRoundRect(r, iis::rounding::kNormal, pressed_hit_ == Hit::Apps ? colors_.layer1_active : Over(colors_.layer1_hover, apps_hover_.value));
+        DrawStartIcon(p, start_icon_, (r.left + r.right) * 0.5f, cy, kButton * 0.5f, colors_.on_layer0);
+        x = r.right;
+    };
     // Pin toggle
-    {
+    auto draw_pin = [&] {
         const D2D1_RECT_F r = D2D1::RectF(x, cy - kPinButton * 0.5f, x + kPinButton, cy + kPinButton * 0.5f);
         pin_rect_ = r;
         p.FillRoundRect(r, iis::rounding::kNormal, pressed_hit_ == Hit::Pin ? colors_.layer1_active : Over(colors_.layer1_hover, pin_hover_.value));
         p.FillRoundRect(r, iis::rounding::kNormal, Over(colors_.primary, pin_on_.value));
         const ColorRgba fg = ColorRgba::Lerp(colors_.on_layer0, colors_.on_primary, pin_on_.value);
         p.Icon(L"keep", (r.left + r.right) * 0.5f, cy, iis::font_size::kLarger, fg, pin_on_.value);
-        x = r.right + kRowSpacing;
-    }
+        x = r.right;
+    };
 
     auto separator = [&](float sx, float alpha) {
         p.FillRect(D2D1::RectF(sx, cy - 8.0f, sx + 1.0f, cy + 8.0f), Over(colors_.outline_variant, alpha));
     };
+    start_left_ ? draw_start() : draw_pin();
+    x += kRowSpacing;
     separator(x, 1.0f);
     x += 1.0f + kRowSpacing;
 
@@ -948,14 +969,7 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
 
     separator(x, 1.0f);
     x += 1.0f + kRowSpacing;
-
-    // Overview ("apps") button
-    {
-        const D2D1_RECT_F r = D2D1::RectF(x, cy - kButton * 0.5f, x + kButton, cy + kButton * 0.5f);
-        apps_rect_ = r;
-        p.FillRoundRect(r, iis::rounding::kNormal, pressed_hit_ == Hit::Apps ? colors_.layer1_active : Over(colors_.layer1_hover, apps_hover_.value));
-        DrawStartIcon(p, start_icon_, (r.left + r.right) * 0.5f, cy, kButton * 0.5f, colors_.on_layer0);
-    }
+    start_left_ ? draw_pin() : draw_start();
 }
 
 } // namespace loom::shell

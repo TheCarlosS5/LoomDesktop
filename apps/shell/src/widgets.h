@@ -25,8 +25,8 @@ namespace loom::shell {
 
 class DesktopWidgets;
 
-enum class WidgetType { Clock = 0, Photo = 1, Resources = 2, Music = 3, Weather = 4 };
-constexpr int kWidgetTypes = 5;
+enum class WidgetType { Clock = 0, Photo = 1, Resources = 2, Music = 3, Weather = 4, Calendar = 5, Profile = 6, Timer = 7 };
+constexpr int kWidgetTypes = 8;
 
 /// Open-Meteo's forecast for one place (keyless; only the place's coordinates are sent).
 struct WeatherState {
@@ -48,7 +48,8 @@ struct WidgetConfig {
     WidgetType type = WidgetType::Clock;
     int x = 0, y = 0;     // top-left of the content, physical pixels on the primary monitor
     int style = 0;
-    std::wstring path;    // photo file; weather: "lat;lon;Place"
+    std::wstring path;    // photo file; weather: "lat;lon;Place"; timer: "work;break;auto;sync" (minutes, 0/1)
+    float scale = 1.0f;   // resized in the editor (corner handle), 0.6 .. 2
 };
 
 /// One widget on the desktop: its own small window kept just above the desktop icons layer
@@ -56,6 +57,7 @@ struct WidgetConfig {
 class WidgetWindow final : public m3e::DCompWindow {
 public:
     WidgetWindow(DesktopWidgets& owner, WidgetConfig config);
+    static constexpr float kMargin = 22.0f;  // shadow + edit chrome around the content (DIP)
 
     bool Init(UINT dpi);
     void Place();
@@ -77,13 +79,25 @@ protected:
     bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
 
 private:
-    enum class Hot { None, Body, Remove, Style, Photo, Prev, Play, Next };
+    enum class Hot {
+        None, Body, Remove, Style, Photo, Resize, Prev, Play, Next,
+        TimerStart, TimerReset, TimerMinus, TimerPlus, TimerAuto, TimerSync, CalPrev, CalNext, CalToday
+    };
     struct HotRect {
         D2D1_RECT_F rect;
         Hot id;
     };
     [[nodiscard]] D2D1_SIZE_F ContentSize() const;
-    void AddHot(D2D1_RECT_F r, Hot id) { hots_.push_back({r, id}); }
+    /// Content is drawn at `config.scale` around the content's corner; hot rects are kept in
+    /// window coordinates so hit testing needs no transform.
+    void AddHot(D2D1_RECT_F r, Hot id) {
+        if (hot_scaled_) {
+            const float s = config.scale;
+            r = D2D1::RectF(kMargin + (r.left - kMargin) * s, kMargin + (r.top - kMargin) * s, kMargin + (r.right - kMargin) * s,
+                            kMargin + (r.bottom - kMargin) * s);
+        }
+        hots_.push_back({r, id});
+    }
     [[nodiscard]] Hot HitTest(float x, float y) const;
 
     void DrawClock(m3e::Painter& p, D2D1_RECT_F r);
@@ -91,6 +105,21 @@ private:
     void DrawResources(m3e::Painter& p, D2D1_RECT_F r);
     void DrawMusic(m3e::Painter& p, D2D1_RECT_F r);
     void DrawWeather(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawWeatherSky(m3e::Painter& p, D2D1_RECT_F r, const WeatherState& w);
+    void DrawMusicRound(m3e::Painter& p, D2D1_RECT_F r, ID2D1Bitmap1* cover, const sys::ImagePixels* art);
+    void DrawCalendar(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawProfile(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawTimer(m3e::Painter& p, D2D1_RECT_F r);
+    // Pomodoro
+    struct TimerConfig {
+        int work_min = 25, break_min = 5;
+        bool auto_next = false, sync_media = false;
+    };
+    [[nodiscard]] TimerConfig ReadTimerConfig() const;
+    void WriteTimerConfig(const TimerConfig& t);
+    void TimerPress(Hot id);
+    void TimerFinished();
+    [[nodiscard]] int TimerRemainingMs() const;
     void DrawEditChrome(m3e::Painter& p, D2D1_RECT_F r);
     ID2D1Bitmap1* Bitmap(ID2D1DeviceContext5* ctx, Microsoft::WRL::ComPtr<ID2D1Bitmap1>& slot, const void* key, const void*& slot_key,
                          uint64_t& slot_gen, int w, int h, const uint8_t* pixels);
@@ -102,8 +131,33 @@ private:
     Hot hover_ = Hot::None;
     Hot pressed_ = Hot::None;
     bool dragging_ = false;
+    bool resizing_ = false;
+    bool hot_scaled_ = false;
+    float resize_scale_ = 1.0f;
+    int resize_width_px_ = 1;
     POINT drag_start_{};
     POINT origin_{};
+
+    // timer (Pomodoro): runs while `timer_running_`, until `timer_end_` (GetTickCount64)
+    bool timer_running_ = false;
+    bool timer_work_ = true;
+    int timer_left_ms_ = -1;   // paused: what was left; -1: the phase's full length
+    int timer_extra_ms_ = 0;   // +1m / -1m on the current phase
+    ULONGLONG timer_end_ = 0;
+    int timer_rounds_ = 0;
+    // calendar: months away from today's
+    int cal_offset_ = 0;
+    // profile: the account picture and the wallpaper banner
+    std::shared_ptr<sys::Animation> avatar_, wallpaper_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap1> avatar_bitmap_, wallpaper_bitmap_;
+    const void* avatar_key_ = nullptr;
+    const void* wallpaper_key_ = nullptr;
+    uint64_t avatar_generation_ = 0, wallpaper_generation_ = 0;
+    std::wstring user_name_, user_login_;
+    bool avatar_custom_ = false;
+    std::wstring avatar_path_, wallpaper_path_;
+    /// Reads the account picture and the wallpaper again when either file changed (every minute).
+    void LoadProfile();
 
     // photo
     std::shared_ptr<sys::Animation> photo_;

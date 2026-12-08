@@ -1,4 +1,5 @@
 #include "start_menu.h"
+#include "loom/core/activity.h"
 
 #include "loom/core/log.h"
 #include "loom/m3e/render/gpu.h"
@@ -123,6 +124,7 @@ void StartMenu::Open() {
     UpdateBodyHeight(true);
     ShowActivated();
     RequestFrame();
+    if (on_open_changed) on_open_changed(true);
 }
 
 void StartMenu::Dismiss() {
@@ -131,6 +133,7 @@ void StartMenu::Dismiss() {
     popup_open_ = false;
     reveal_.SetTarget(0.0f);
     RequestFrame();
+    if (on_open_changed) on_open_changed(false);
 }
 
 bool StartMenu::OnTick(float dt) {
@@ -286,6 +289,7 @@ void StartMenu::Launch(const std::wstring& id, bool admin) {
         sei.lpVerb = L"runas";
         sei.lpFile = target.c_str();
         sei.nShow = SW_SHOWNORMAL;
+        loom::core::NoteLaunch();
         if (!ShellExecuteExW(&sei)) loom::core::LogWarn(L"Start: could not run as administrator: " + id);
         return;
     }

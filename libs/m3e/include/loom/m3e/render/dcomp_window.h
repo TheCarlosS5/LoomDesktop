@@ -36,7 +36,10 @@ public:
     bool Create(const wchar_t* title, int x, int y, int width, int height, UINT dpi, const WindowOptions& options = {});
 
     void Show();
-    /// Shows the window and gives it keyboard focus (panels with text input).
+    /// Shows the window and gives it keyboard focus (panels with text input). The window that had
+    /// the focus gets it back when this one hides while still holding it (Esc, a click inside),
+    /// unless an app was just launched: otherwise that app stays unfocused and the next Alt+Tab
+    /// only re-focuses it instead of switching.
     void ShowActivated();
 
     /// Runs `task` on this window's UI thread (from any thread). Returns false, dropping the
@@ -104,6 +107,7 @@ private:
     int width_px_ = 1;
     int height_px_ = 1;
     bool visible_ = false;
+    HWND focus_return_ = nullptr;
     bool animating_ = false;
     bool tracking_mouse_ = false;
     uint64_t gpu_generation_ = 0;

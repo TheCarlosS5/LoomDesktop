@@ -1,7 +1,9 @@
 #include "loom/sys/system_info.h"
+#include "loom/core/activity.h"
 #include "loom/core/log.h"
 
 #include <objbase.h>
+#include <sddl.h>
 #include <pdh.h>
 #include <shellapi.h>
 
@@ -9,6 +11,7 @@
 #include <cmath>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace loom::sys {
 
@@ -95,7 +98,51 @@ void ResourceService::Sample() {
     state.Publish(s, notify_);
 }
 
+UserPicture GetUserPicture() {
+    UserPicture out;
+    // The account's SID names its pictures' registry key.
+    std::wstring sid;
+    HANDLE token = nullptr;
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        DWORD size = 0;
+        GetTokenInformation(token, TokenUser, nullptr, 0, &size);
+        std::vector<BYTE> buf(size);
+        if (size && GetTokenInformation(token, TokenUser, buf.data(), size, &size)) {
+            LPWSTR text = nullptr;
+            if (ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(buf.data())->User.Sid, &text)) {
+                sid = text;
+                LocalFree(text);
+            }
+        }
+        CloseHandle(token);
+    }
+    if (!sid.empty()) {
+        const std::wstring key = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AccountPicture\\Users\\" + sid;
+        for (const wchar_t* name : {L"Image1080", L"Image448", L"Image424", L"Image240", L"Image208", L"Image192", L"Image96"}) {
+            wchar_t path[MAX_PATH * 2]{};
+            DWORD bytes = sizeof(path);
+            if (RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), name, RRF_RT_REG_SZ, nullptr, path, &bytes) == ERROR_SUCCESS &&
+                GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES) {
+                out.path = path;
+                out.custom = true;
+                return out;
+            }
+        }
+    }
+    // shell32's SHGetUserPicturePath (ordinal 261, what Windows' own UI uses): writes the
+    // current picture, or the default silhouette, to a temporary file.
+    using Fn = HRESULT(WINAPI*)(LPCWSTR, DWORD, LPWSTR, UINT);
+    if (HMODULE shell = GetModuleHandleW(L"shell32.dll")) {
+        if (auto fn = reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(shell, MAKEINTRESOURCEA(261))))) {
+            wchar_t path[MAX_PATH * 2]{};
+            if (SUCCEEDED(fn(nullptr, 0x80000000, path, static_cast<UINT>(std::size(path)))) && path[0]) out.path = path;
+        }
+    }
+    return out;
+}
+
 void LaunchShell(const wchar_t* target, const wchar_t* args) {
+    loom::core::NoteLaunch();
     std::wstring t = target ? target : L"";
     std::wstring a = args ? args : L"";
     std::thread([t = std::move(t), a = std::move(a)] {

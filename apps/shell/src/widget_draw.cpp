@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cwctype>
+#include <tuple>
+#include <vector>
 
 namespace loom::shell {
 
@@ -87,6 +89,76 @@ void Card(Painter& p, D2D1_RECT_F r, const iis::Colors& c) {
     p.Shadow(r, kCardRadius, ColorRgba{0, 0, 0, 0.35f});
     p.FillRoundRect(r, kCardRadius, c.layer0.WithAlpha(0.94f));
     p.StrokeRoundRect(r, kCardRadius, c.layer0_border, 1.0f);
+}
+
+D2D1_COLOR_F Col(const ColorRgba& c) { return D2D1::ColorF(c.r, c.g, c.b, c.a); }
+
+/// A rounded rectangle filled with a two-color gradient (top to bottom, or left to right).
+void GradientRoundRect(Painter& p, D2D1_RECT_F r, float radius, const ColorRgba& from, const ColorRgba& to, bool vertical = true) {
+    ID2D1DeviceContext5* ctx = p.Ctx();
+    const D2D1_GRADIENT_STOP stops[2] = {{0.0f, Col(from)}, {1.0f, Col(to)}};
+    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> coll;
+    if (FAILED(ctx->CreateGradientStopCollection(stops, 2, &coll))) return;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> brush;
+    const D2D1_POINT_2F end = vertical ? D2D1::Point2F(r.left, r.bottom) : D2D1::Point2F(r.right, r.top);
+    if (FAILED(ctx->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(r.left, r.top), end), coll.Get(), &brush))) return;
+    ctx->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), brush.Get());
+}
+
+/// A soft round glow: `c` at the center fading to nothing at `radius`.
+void Glow(Painter& p, float cx, float cy, float radius, const ColorRgba& c) {
+    ID2D1DeviceContext5* ctx = p.Ctx();
+    const D2D1_GRADIENT_STOP stops[2] = {{0.0f, Col(c)}, {1.0f, Col(c.WithAlpha(0.0f))}};
+    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> coll;
+    if (FAILED(ctx->CreateGradientStopCollection(stops, 2, &coll))) return;
+    Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> brush;
+    if (FAILED(ctx->CreateRadialGradientBrush(
+            D2D1::RadialGradientBrushProperties(D2D1::Point2F(cx, cy), D2D1::Point2F(0, 0), radius, radius), coll.Get(), &brush))) {
+        return;
+    }
+    ctx->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius, radius), brush.Get());
+}
+
+/// An open line through `pts`, round caps and joins.
+void Polyline(Painter& p, const std::vector<D2D1_POINT_2F>& pts, const ColorRgba& c, float width) {
+    if (pts.size() < 2) return;
+    ID2D1DeviceContext5* ctx = p.Ctx();
+    Microsoft::WRL::ComPtr<ID2D1Factory> factory;
+    ctx->GetFactory(&factory);
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> geo;
+    Microsoft::WRL::ComPtr<ID2D1GeometrySink> sink;
+    if (FAILED(factory->CreatePathGeometry(&geo)) || FAILED(geo->Open(&sink))) return;
+    sink->BeginFigure(pts[0], D2D1_FIGURE_BEGIN_HOLLOW);
+    sink->AddLines(pts.data() + 1, static_cast<UINT32>(pts.size() - 1));
+    sink->EndFigure(D2D1_FIGURE_END_OPEN);
+    if (FAILED(sink->Close())) return;
+    Microsoft::WRL::ComPtr<ID2D1StrokeStyle> style;
+    factory->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,
+                                                           D2D1_LINE_JOIN_ROUND),
+                               nullptr, 0, &style);
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
+    if (FAILED(ctx->CreateSolidColorBrush(Col(c), &brush))) return;
+    ctx->DrawGeometry(geo.Get(), brush.Get(), width, style.Get());
+}
+
+/// The lyric line being sung and the next one (synced, or by the share of the song played).
+void LyricLines(const sys::MediaState& m, const Lyrics* lyrics, double pos, std::wstring& now_line, std::wstring& next_line) {
+    now_line.clear();
+    next_line.clear();
+    if (!m.has_session || m.title.empty()) return;
+    if (!lyrics || lyrics->lines.empty()) {
+        now_line = T(L"No lyrics for this song", L"Sin letra para esta canción");
+    } else if (lyrics->synced) {
+        const int i = lyrics->LineAt(pos + 0.25);
+        now_line = i >= 0 ? lyrics->lines[static_cast<size_t>(i)].text : L"♪";
+        if (now_line.empty()) now_line = L"♪";
+        if (static_cast<size_t>(i + 1) < lyrics->lines.size()) next_line = lyrics->lines[static_cast<size_t>(i + 1)].text;
+    } else {
+        const size_t n = lyrics->lines.size();
+        const size_t i = m.duration_s > 0.0 ? std::min(n - 1, static_cast<size_t>(pos / m.duration_s * n)) : 0;
+        now_line = lyrics->lines[i].text;
+        if (i + 1 < n) next_line = lyrics->lines[i + 1].text;
+    }
 }
 
 } // namespace
@@ -308,11 +380,15 @@ void WidgetWindow::DrawMusic(Painter& p, D2D1_RECT_F r) {
     p.PopLayer();
     p.StrokeRoundRect(r, kCardRadius, c.layer0_border, 1.0f);
 
+    ID2D1Bitmap1* cover_bmp = art ? Bitmap(ctx, art_bitmap_, art, art_key_, art_generation_, art->width, art->height, art->pbgra.data()) : nullptr;
+    if (config.style == 2) {
+        DrawMusicRound(p, r, cover_bmp, art);
+        return;
+    }
     const bool square = config.style == 1;
     const float pad = square ? 16.0f : 20.0f;
     const float cover_size = square ? (r.right - r.left - pad * 2) : 140.0f;
     const D2D1_RECT_F cover = D2D1::RectF(r.left + pad, r.top + pad, r.left + pad + cover_size, r.top + pad + cover_size);
-    ID2D1Bitmap1* cover_bmp = art ? Bitmap(ctx, art_bitmap_, art, art_key_, art_generation_, art->width, art->height, art->pbgra.data()) : nullptr;
     if (cover_bmp) {
         const float iw = static_cast<float>(art->width), ih = static_cast<float>(art->height);
         const float side = std::min(iw, ih);
@@ -444,6 +520,10 @@ void WidgetWindow::DrawWeather(Painter& p, D2D1_RECT_F r) {
                DWRITE_TEXT_ALIGNMENT_CENTER);
         return;
     }
+    if (config.style == 1) {
+        DrawWeatherSky(p, r, *w);
+        return;
+    }
     const WeatherLook look = LookFor(w->code, w->day);
 
     // Header: big icon in a tonal circle, temperature, condition and place.
@@ -503,6 +583,441 @@ void WidgetWindow::DrawWeather(Painter& p, D2D1_RECT_F r) {
         p.Text(Degrees(d.hi) + L" " + Degrees(d.lo), D2D1::RectF(x0, row_top + 46.0f, x0 + dw, row_top + 64.0f), c.on_layer0,
                Font(12.5f, 500.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
+}
+
+} // namespace loom::shell
+
+namespace loom::shell {
+
+namespace {
+
+std::wstring Greeting() {
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    if (now.wHour >= 5 && now.wHour < 12) return T(L"Good morning", L"Buenos días");
+    if (now.wHour >= 12 && now.wHour < 19) return T(L"Good afternoon", L"Buenas tardes");
+    return T(L"Good evening", L"Buenas noches");
+}
+
+std::wstring Uptime() {
+    const ULONGLONG min = GetTickCount64() / 60000;
+    wchar_t buf[64];
+    if (min >= 1440) swprintf_s(buf, L"%llu d %llu h", min / 1440, (min / 60) % 24);
+    else if (min >= 60) swprintf_s(buf, L"%llu h %llu min", min / 60, min % 60);
+    else swprintf_s(buf, L"%llu min", min);
+    return std::wstring(T(L"Up for ", L"Encendido hace ")) + buf;
+}
+
+/// A small M3 switch (track and thumb).
+void Switch(Painter& p, float x, float cy, bool on, const iis::Colors& c) {
+    const D2D1_RECT_F track = D2D1::RectF(x, cy - 12.0f, x + 44.0f, cy + 12.0f);
+    if (on) {
+        p.FillRoundRect(track, 12.0f, c.primary);
+        p.FillCircle(track.right - 12.0f, cy, 8.0f, c.on_primary);
+    } else {
+        p.FillRoundRect(track, 12.0f, c.layer2);
+        p.StrokeRoundRect(track, 12.0f, c.subtext, 1.5f);
+        p.FillCircle(track.left + 12.0f, cy, 6.0f, c.subtext);
+    }
+}
+
+} // namespace
+
+// ======================================================================================
+// weather, Ambxst's sky: the sun (or moon) on its arc between sunrise and sunset
+
+void WidgetWindow::DrawWeatherSky(Painter& p, D2D1_RECT_F r, const WeatherState& w) {
+    const iis::Colors& c = owner_.Colors();
+    Card(p, r, c);
+    const D2D1_RECT_F sky = D2D1::RectF(r.left + 10.0f, r.top + 10.0f, r.right - 10.0f, r.top + 162.0f);
+    const bool cloudy = w.code >= 3;
+    ColorRgba top = w.day ? ColorRgba{0.30f, 0.52f, 0.86f} : ColorRgba{0.06f, 0.07f, 0.19f};
+    ColorRgba bottom = w.day ? ColorRgba{0.62f, 0.78f, 0.96f} : ColorRgba{0.20f, 0.21f, 0.42f};
+    if (cloudy) {
+        // Overcast: greyer by day; at night it stays a deep blue.
+        top = top.Mix(w.day ? ColorRgba{0.45f, 0.48f, 0.55f} : ColorRgba{0.10f, 0.11f, 0.18f}, 0.55f);
+        bottom = bottom.Mix(w.day ? ColorRgba{0.55f, 0.58f, 0.64f} : ColorRgba{0.18f, 0.19f, 0.30f}, 0.55f);
+    }
+    // A touch of the theme's color, so the sky sits with the rest of the desktop.
+    top = top.Mix(c.primary, 0.88f);
+    bottom = bottom.Mix(c.primary, 0.90f);
+    p.PushRoundMask(sky, 20.0f);
+    GradientRoundRect(p, sky, 20.0f, top, bottom);
+    if (w.code >= 1) {
+        // Soft clouds: large translucent blobs.
+        const float cw = sky.right - sky.left;
+        const struct {
+            float x, y, rx;
+        } blobs[] = {{0.18f, 0.30f, 34.0f}, {0.30f, 0.36f, 26.0f}, {0.70f, 0.22f, 30.0f}, {0.82f, 0.30f, 24.0f}, {0.55f, 0.62f, 40.0f}};
+        for (const auto& b : blobs) Glow(p, sky.left + cw * b.x, sky.top + (sky.bottom - sky.top) * b.y, b.rx * 1.6f, ColorRgba{1, 1, 1, cloudy ? 0.16f : 0.09f});
+    }
+    // The arc, low across the sky.
+    const float acx = MidX(sky), acy = sky.bottom + 46.0f;
+    const float rx = (sky.right - sky.left) * 0.56f, ry = 128.0f;
+    std::vector<D2D1_POINT_2F> arc;
+    for (int i = 0; i <= 90; ++i) {
+        const float th = kPi * i / 90.0f;
+        arc.push_back(D2D1::Point2F(acx - rx * std::cos(th), acy - ry * std::sin(th)));
+    }
+    Polyline(p, arc, ColorRgba{1, 1, 1, 0.08f}, 14.0f);
+    Polyline(p, arc, ColorRgba{1, 1, 1, 0.30f}, 2.0f);
+    // Where the sun (or the moon) is now.
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    const double h = now.wHour + now.wMinute / 60.0;
+    double t;
+    if (w.day) {
+        t = (h - w.sunrise_h) / std::max(0.5, w.sunset_h - w.sunrise_h);
+    } else {
+        const double night = 24.0 - w.sunset_h + w.sunrise_h;
+        t = (h >= w.sunset_h ? h - w.sunset_h : h + 24.0 - w.sunset_h) / std::max(0.5, night);
+    }
+    t = std::clamp(t, 0.03, 0.97);
+    const float th = static_cast<float>(kPi * t);
+    const float sx = acx - rx * std::cos(th), sy = acy - ry * std::sin(th);
+    if (w.day) {
+        Glow(p, sx, sy, 34.0f, ColorRgba{1.0f, 0.96f, 0.80f, 0.55f});
+        p.FillCircle(sx, sy, 12.0f, ColorRgba{1.0f, 0.98f, 0.90f});
+    } else {
+        Glow(p, sx, sy, 30.0f, ColorRgba{0.85f, 0.88f, 1.0f, 0.35f});
+        p.FillCircle(sx, sy, 11.0f, ColorRgba{0.93f, 0.94f, 1.0f});
+        p.FillCircle(sx + 5.0f, sy - 3.0f, 9.0f, top.Mix(bottom, 0.5f));  // crescent
+    }
+    const ColorRgba white{1, 1, 1, 1};
+    p.Text(Degrees(w.temp) + L"C", D2D1::RectF(sky.left + 16.0f, sky.top + 10.0f, sky.left + 200.0f, sky.top + 54.0f), white, Font(34.0f, 700.0f));
+    const WeatherLook look = LookFor(w.code, w.day);
+    p.Text(T(look.en, look.es), D2D1::RectF(MidX(sky), sky.top + 14.0f, sky.right - 16.0f, sky.top + 36.0f), white.WithAlpha(0.85f),
+           Font(14.0f, 600.0f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+    const size_t semi = config.path.find(L';', config.path.find(L';') + 1);
+    std::wstring place = semi == std::wstring::npos ? L"" : config.path.substr(semi + 1);
+    if (const size_t comma = place.find(L','); comma != std::wstring::npos) place.resize(comma);
+    p.Text(place, D2D1::RectF(MidX(sky), sky.top + 36.0f, sky.right - 16.0f, sky.top + 56.0f), white.WithAlpha(0.65f), Font(12.5f, 500.0f),
+           DWRITE_TEXT_ALIGNMENT_TRAILING);
+    p.PopLayer();
+
+    // Next days, in a row with dividers.
+    const D2D1_RECT_F row = D2D1::RectF(r.left + 10.0f, sky.bottom + 8.0f, r.right - 10.0f, r.bottom - 10.0f);
+    p.FillRoundRect(row, 20.0f, c.layer1);
+    const size_t n = std::min<size_t>(w.days.size(), 5);
+    if (n == 0) return;
+    const float dw = (row.right - row.left) / static_cast<float>(n);
+    for (size_t i = 0; i < n; ++i) {
+        const auto& d = w.days[i];
+        const float x0 = row.left + dw * static_cast<float>(i);
+        if (i) p.FillRect(D2D1::RectF(x0, row.top + 14.0f, x0 + 1.0f, row.bottom - 14.0f), c.outline_variant);
+        p.Text(i == 0 ? std::wstring(T(L"Today", L"Hoy")) : d.name, D2D1::RectF(x0, row.top + 8.0f, x0 + dw, row.top + 26.0f), c.on_layer1,
+               Font(13.0f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        p.Icon(LookFor(d.code, true).icon, x0 + dw * 0.5f, row.top + 42.0f, 22.0f, c.primary, 1.0f);
+        p.Text((d.hi >= 0 ? L"+" : L"") + Degrees(d.hi), D2D1::RectF(x0, row.top + 56.0f, x0 + dw, row.top + 74.0f), c.on_layer1,
+               Font(13.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        p.Text(Degrees(d.lo), D2D1::RectF(x0, row.top + 73.0f, x0 + dw, row.top + 90.0f), c.subtext, Font(12.0f, 500.0f),
+               DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+}
+
+// ======================================================================================
+// music, Ambxst's card: a round cover inside a wavy progress ring
+
+void WidgetWindow::DrawMusicRound(Painter& p, D2D1_RECT_F r, ID2D1Bitmap1* cover, const sys::ImagePixels* art) {
+    const iis::Colors& c = owner_.Colors();
+    const sys::MediaState& m = owner_.Media();
+    const bool has = m.has_session && !m.title.empty();
+    const ColorRgba fg = c.on_layer0;
+    p.StrokeRoundRect(r, kCardRadius, c.primary.WithAlpha(0.55f), 2.0f);
+
+    const float cx = MidX(r), cy = r.top + 124.0f;
+    const float radius = 82.0f, ring = 100.0f;
+    if (cover && art) {
+        const float iw = static_cast<float>(art->width), ih = static_cast<float>(art->height);
+        const float side = std::min(iw, ih);
+        const D2D1_RECT_F src = D2D1::RectF((iw - side) * 0.5f, (ih - side) * 0.5f, (iw + side) * 0.5f, (ih + side) * 0.5f);
+        const D2D1_RECT_F dst = D2D1::RectF(cx - radius, cy - radius, cx + radius, cy + radius);
+        p.PushRoundMask(dst, radius);
+        p.Ctx()->DrawBitmap(cover, &dst, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, &src, nullptr);
+        p.PopLayer();
+    } else {
+        p.FillCircle(cx, cy, radius, c.layer2);
+        p.Icon(L"music_note", cx, cy, 56.0f, c.subtext);
+    }
+    // The ring: 270 degrees, open at the bottom. Played: a wave; still to play: a thin line.
+    const double pos = m.PositionNow();
+    const float f = has && m.duration_s > 0.0 ? static_cast<float>(std::clamp(pos / m.duration_s, 0.0, 1.0)) : 0.0f;
+    const float a0 = -135.0f, sweep = 270.0f, split = a0 + sweep * f;
+    const float phase = static_cast<float>(pos) * 3.0f;  // the wave drifts while the song plays
+    std::vector<D2D1_POINT_2F> played, rest;
+    for (float a = a0; a <= split; a += 1.5f) {
+        const float rad = a * kPi / 180.0f;
+        const float rr = ring + 4.0f * std::sin(rad * 22.0f - phase);
+        played.push_back(D2D1::Point2F(cx + rr * std::sin(rad), cy - rr * std::cos(rad)));
+    }
+    for (float a = split + 4.0f; a <= a0 + sweep; a += 2.0f) {
+        const float rad = a * kPi / 180.0f;
+        rest.push_back(D2D1::Point2F(cx + ring * std::sin(rad), cy - ring * std::cos(rad)));
+    }
+    Polyline(p, rest, fg.WithAlpha(0.28f), 4.0f);
+    Polyline(p, played, c.primary, 4.5f);
+
+    float y = cy + ring + 18.0f;
+    p.Text(has ? m.title : std::wstring(T(L"Nothing playing", L"Nada sonando")), D2D1::RectF(r.left + 16.0f, y, r.right - 16.0f, y + 26.0f), fg,
+           Font(18.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    p.Text(has ? m.artist : std::wstring(T(L"Play something in any app", L"Reproduce algo en cualquier app")),
+           D2D1::RectF(r.left + 16.0f, y + 26.0f, r.right - 16.0f, y + 46.0f), fg.WithAlpha(0.8f), Font(14.0f, 500.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    p.Text(m.album, D2D1::RectF(r.left + 16.0f, y + 46.0f, r.right - 16.0f, y + 64.0f), fg.WithAlpha(0.6f), Font(13.0f, 500.0f),
+           DWRITE_TEXT_ALIGNMENT_CENTER);
+    y += 70.0f;
+    if (owner_.LyricsEnabled()) {
+        std::wstring now_line, next_line;
+        LyricLines(m, owner_.CurrentLyrics(), pos, now_line, next_line);
+        p.Text(now_line, D2D1::RectF(r.left + 14.0f, y, r.right - 14.0f, y + 34.0f), c.primary, Font(15.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        y += 42.0f;
+    }
+    // Controls: previous, a big rounded play/pause, next.
+    const float by = y + 24.0f;
+    p.PushOpacity(has ? 1.0f : 0.5f);
+    const D2D1_RECT_F play = D2D1::RectF(cx - 30.0f, by - 24.0f, cx + 30.0f, by + 24.0f);
+    p.FillRoundRect(play, 18.0f, hover_ == Hot::Play ? c.primary.Mix(c.on_primary, 0.88f) : c.primary);
+    p.Icon(m.playing ? L"pause" : L"play_arrow", cx, by, 30.0f, c.on_primary, 1.0f);
+    struct Side {
+        Hot id;
+        const wchar_t* icon;
+        float x;
+    };
+    for (const Side& b : {Side{Hot::Prev, L"skip_previous", cx - 70.0f}, Side{Hot::Next, L"skip_next", cx + 70.0f}}) {
+        if (hover_ == b.id) p.FillCircle(b.x, by, 20.0f, fg.WithAlpha(0.12f));
+        p.Icon(b.icon, b.x, by, 26.0f, fg, 1.0f);
+        if (has && !editing_) AddHot(D2D1::RectF(b.x - 20.0f, by - 20.0f, b.x + 20.0f, by + 20.0f), b.id);
+    }
+    if (has && !editing_) AddHot(play, Hot::Play);
+    p.PopLayer();
+    if (has && m.duration_s > 0.0) {
+        p.Text(Duration(pos) + L" / " + Duration(m.duration_s), D2D1::RectF(r.left, by + 30.0f, r.right, by + 48.0f), fg.WithAlpha(0.65f),
+               Font(12.0f, 500.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+}
+
+// ======================================================================================
+// calendar (Ambxst's month card)
+
+void WidgetWindow::DrawCalendar(Painter& p, D2D1_RECT_F r) {
+    const iis::Colors& c = owner_.Colors();
+    Card(p, r, c);
+    SYSTEMTIME today{};
+    GetLocalTime(&today);
+    int year = today.wYear, month = today.wMonth + cal_offset_;
+    while (month < 1) { month += 12; --year; }
+    while (month > 12) { month -= 12; ++year; }
+    SYSTEMTIME first{};
+    first.wYear = static_cast<WORD>(year);
+    first.wMonth = static_cast<WORD>(month);
+    first.wDay = 1;
+    FILETIME ft{};
+    SystemTimeToFileTime(&first, &ft);
+    FileTimeToSystemTime(&ft, &first);  // fills in the day of the week
+    static const int kDays[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    auto days_in = [](int y, int mo) {
+        const bool leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+        return mo == 2 && leap ? 29 : kDays[mo - 1];
+    };
+    const int lead = (first.wDayOfWeek + 6) % 7;  // weeks start on Monday
+    const int prev_days = days_in(month == 1 ? year - 1 : year, month == 1 ? 12 : month - 1);
+    const int count = days_in(year, month);
+
+    // Header: month pill (back to today) and arrows.
+    wchar_t title[64]{};
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &first, L"MMMM yyyy", title, 64, nullptr);
+    const D2D1_RECT_F pill = D2D1::RectF(r.left + 14.0f, r.top + 14.0f, r.right - 100.0f, r.top + 48.0f);
+    p.FillRoundRect(pill, 17.0f, hover_ == Hot::CalToday ? c.layer1_hover : c.layer1);
+    p.Text(title, pill, c.on_layer1, Font(15.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    if (!editing_) AddHot(pill, Hot::CalToday);
+    for (const auto& [id, icon, x] : {std::tuple{Hot::CalPrev, L"chevron_left", r.right - 76.0f}, std::tuple{Hot::CalNext, L"chevron_right", r.right - 34.0f}}) {
+        p.FillCircle(x, Center(pill), 17.0f, hover_ == id ? c.layer1_hover : c.layer1);
+        p.Icon(icon, x, Center(pill), 22.0f, c.on_layer1);
+        if (!editing_) AddHot(D2D1::RectF(x - 17.0f, pill.top, x + 17.0f, pill.bottom), id);
+    }
+
+    // Weekday initials (from the user's locale), Monday first.
+    const float gx = r.left + 14.0f, gw = (r.right - r.left - 28.0f) / 7.0f;
+    float y = pill.bottom + 12.0f;
+    SYSTEMTIME monday{};
+    monday.wYear = 2024;
+    monday.wMonth = 1;
+    monday.wDay = 1;  // a Monday
+    for (int i = 0; i < 7; ++i) {
+        monday.wDay = static_cast<WORD>(1 + i);
+        wchar_t name[16]{};
+        GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &monday, L"ddd", name, 16, nullptr);
+        std::wstring s = name;
+        while (!s.empty() && s.back() == L'.') s.pop_back();
+        if (s.size() > 2) s.resize(2);
+        if (!s.empty()) s[0] = static_cast<wchar_t>(std::towupper(s[0]));
+        p.Text(s, D2D1::RectF(gx + gw * i, y, gx + gw * (i + 1), y + 18.0f), c.subtext, Font(12.5f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+    y += 24.0f;
+    p.FillRect(D2D1::RectF(gx + 4.0f, y, r.right - 18.0f, y + 1.0f), c.outline_variant);
+    y += 6.0f;
+
+    const float rh = (r.bottom - 12.0f - y) / 6.0f;
+    const int today_cell = cal_offset_ == 0 ? lead + today.wDay - 1 : -1;
+    if (today_cell >= 0) {
+        // This week's row, softly highlighted.
+        const float ry = y + rh * static_cast<float>(today_cell / 7);
+        p.FillRoundRect(D2D1::RectF(gx, ry + 2.0f, r.right - 14.0f, ry + rh - 2.0f), (rh - 4.0f) * 0.5f, c.layer1);
+    }
+    for (int cell = 0; cell < 42; ++cell) {
+        int day = cell - lead + 1;
+        bool other = false;
+        if (day < 1) {
+            day += prev_days;
+            other = true;
+        } else if (day > count) {
+            day -= count;
+            other = true;
+        }
+        const float x0 = gx + gw * static_cast<float>(cell % 7), y0 = y + rh * static_cast<float>(cell / 7);
+        const D2D1_RECT_F box = D2D1::RectF(x0, y0, x0 + gw, y0 + rh);
+        const bool is_today = cell == today_cell;
+        if (is_today) p.FillCircle(MidX(box), Center(box), std::min(gw, rh) * 0.5f - 2.0f, c.primary);
+        p.Text(std::to_wstring(day), box, is_today ? c.on_primary : other ? c.subtext.WithAlpha(0.5f) : c.on_layer0,
+               Font(13.5f, is_today ? 700.0f : 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+}
+
+// ======================================================================================
+// profile (Noctalia's card): account picture, name, the wallpaper as a banner
+
+void WidgetWindow::DrawProfile(Painter& p, D2D1_RECT_F r) {
+    const iis::Colors& c = owner_.Colors();
+    Card(p, r, c);
+    ID2D1DeviceContext5* ctx = p.Ctx();
+    const bool compact = config.style == 1;
+    auto draw_avatar = [&](float cx, float cy, float radius) {
+        p.FillCircle(cx, cy, radius + 5.0f, c.primary);
+        p.FillCircle(cx, cy, radius + 2.0f, c.layer0);
+        ID2D1Bitmap1* bmp = avatar_custom_ && avatar_ && !avatar_->frames.empty()
+                                ? Bitmap(ctx, avatar_bitmap_, avatar_.get(), avatar_key_, avatar_generation_, avatar_->width, avatar_->height,
+                                         avatar_->frames[0].data())
+                                : nullptr;
+        if (bmp) {
+            const float iw = static_cast<float>(avatar_->width), ih = static_cast<float>(avatar_->height), side = std::min(iw, ih);
+            const D2D1_RECT_F src = D2D1::RectF((iw - side) * 0.5f, (ih - side) * 0.5f, (iw + side) * 0.5f, (ih + side) * 0.5f);
+            const D2D1_RECT_F dst = D2D1::RectF(cx - radius, cy - radius, cx + radius, cy + radius);
+            p.PushRoundMask(dst, radius);
+            ctx->DrawBitmap(bmp, &dst, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, &src, nullptr);
+            p.PopLayer();
+        } else {
+            // No picture set in Windows: the initial, as Start shows it.
+            p.FillCircle(cx, cy, radius, c.primary_container);
+            const std::wstring initial = user_name_.empty() ? L"?" : std::wstring(1, static_cast<wchar_t>(std::towupper(user_name_[0])));
+            p.Text(initial, D2D1::RectF(cx - radius, cy - radius, cx + radius, cy + radius), c.on_primary_container, Font(radius * 0.9f, 700.0f),
+                   DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+    };
+    if (compact) {
+        const float cx = MidX(r);
+        draw_avatar(cx, r.top + 84.0f, 56.0f);
+        p.Text(Greeting(), D2D1::RectF(r.left + 12.0f, r.top + 152.0f, r.right - 12.0f, r.top + 172.0f), c.primary, Font(13.0f, 600.0f),
+               DWRITE_TEXT_ALIGNMENT_CENTER);
+        p.Text(user_name_, D2D1::RectF(r.left + 12.0f, r.top + 172.0f, r.right - 12.0f, r.top + 222.0f), c.on_layer0, Font(18.0f, 700.0f),
+               DWRITE_TEXT_ALIGNMENT_CENTER);
+        p.Text(Uptime(), D2D1::RectF(r.left + 12.0f, r.bottom - 32.0f, r.right - 12.0f, r.bottom - 12.0f), c.subtext, Font(12.0f, 500.0f),
+               DWRITE_TEXT_ALIGNMENT_CENTER);
+        return;
+    }
+    const D2D1_RECT_F banner = D2D1::RectF(r.left + 10.0f, r.top + 10.0f, r.right - 10.0f, r.bottom - 10.0f);
+    p.PushRoundMask(banner, 20.0f);
+    ID2D1Bitmap1* wall = wallpaper_ && !wallpaper_->frames.empty()
+                             ? Bitmap(ctx, wallpaper_bitmap_, wallpaper_.get(), wallpaper_key_, wallpaper_generation_, wallpaper_->width,
+                                      wallpaper_->height, wallpaper_->frames[0].data())
+                             : nullptr;
+    if (wall) {
+        // Cover the banner, keeping the picture's shape.
+        const float bw = banner.right - banner.left, bh = banner.bottom - banner.top;
+        const float iw = static_cast<float>(wallpaper_->width), ih = static_cast<float>(wallpaper_->height);
+        const float s = std::max(bw / iw, bh / ih);
+        const float sw = bw / s, sh = bh / s;
+        const D2D1_RECT_F src = D2D1::RectF((iw - sw) * 0.5f, (ih - sh) * 0.5f, (iw + sw) * 0.5f, (ih + sh) * 0.5f);
+        ctx->DrawBitmap(wall, &banner, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, &src, nullptr);
+        GradientRoundRect(p, banner, 20.0f, ColorRgba{0, 0, 0, 0.62f}, ColorRgba{0, 0, 0, 0.12f}, false);
+    } else {
+        GradientRoundRect(p, banner, 20.0f, c.primary_container, c.layer1, false);
+    }
+    p.PopLayer();
+    const float acx = banner.left + 74.0f, acy = Center(banner);
+    draw_avatar(acx, acy, 50.0f);
+    const ColorRgba fg = wall ? ColorRgba{1, 1, 1, 1} : c.on_layer0;
+    const float tx = acx + 72.0f;
+    p.Text(Greeting(), D2D1::RectF(tx, acy - 54.0f, banner.right - 12.0f, acy - 34.0f), wall ? fg.WithAlpha(0.8f) : c.primary, Font(13.0f, 600.0f));
+    p.Text(user_name_, D2D1::RectF(tx, acy - 34.0f, banner.right - 12.0f, acy - 4.0f), fg, Font(22.0f, 700.0f));
+    p.Text(user_login_, D2D1::RectF(tx, acy + 2.0f, banner.right - 12.0f, acy + 22.0f), fg.WithAlpha(0.85f), Font(13.0f, 500.0f));
+    p.Text(Uptime(), D2D1::RectF(tx, acy + 24.0f, banner.right - 12.0f, acy + 44.0f), fg.WithAlpha(0.85f), Font(13.0f, 500.0f));
+}
+
+// ======================================================================================
+// Pomodoro (Ambxst's): phase chip, reset, big time, bar, -1m / start / +1m, Auto and music sync
+
+void WidgetWindow::DrawTimer(Painter& p, D2D1_RECT_F r) {
+    const iis::Colors& c = owner_.Colors();
+    Card(p, r, c);
+    const TimerConfig t = ReadTimerConfig();
+    const int left = TimerRemainingMs();
+    const int total = (timer_work_ ? t.work_min : t.break_min) * 60000 + timer_extra_ms_;
+
+    std::wstring chip = timer_work_ ? T(L"Work session", L"Sesión de trabajo") : T(L"Break", L"Descanso");
+    if (timer_rounds_ > 0) chip += L" · " + std::to_wstring(timer_rounds_);
+    const FontSpec cf = Font(13.0f, 700.0f);
+    const D2D1_RECT_F pill = D2D1::RectF(r.left + 16.0f, r.top + 16.0f, r.left + 16.0f + Painter::TextWidth(chip, cf) + 50.0f, r.top + 48.0f);
+    p.FillRoundRect(pill, 12.0f, timer_work_ ? c.layer1 : c.primary_container);
+    p.Icon(timer_work_ ? L"work" : L"self_improvement", pill.left + 18.0f, Center(pill), 18.0f, timer_work_ ? c.primary : c.on_primary_container, 1.0f);
+    p.Text(chip, D2D1::RectF(pill.left + 34.0f, pill.top, pill.right - 8.0f, pill.bottom), timer_work_ ? c.on_layer1 : c.on_primary_container, cf);
+    const float rx = r.right - 34.0f, ry = Center(pill);
+    p.FillRoundRect(D2D1::RectF(rx - 18.0f, ry - 16.0f, rx + 18.0f, ry + 16.0f), 12.0f, hover_ == Hot::TimerReset ? c.layer1_hover : c.layer1);
+    p.Icon(L"restart_alt", rx, ry, 20.0f, c.on_layer1);
+    if (!editing_) AddHot(D2D1::RectF(rx - 18.0f, ry - 16.0f, rx + 18.0f, ry + 16.0f), Hot::TimerReset);
+
+    const int secs = (left + 999) / 1000;
+    wchar_t buf[32];
+    swprintf_s(buf, L"%02d : %02d", secs / 60, secs % 60);
+    p.Text(buf, D2D1::RectF(r.left, pill.bottom + 6.0f, r.right, pill.bottom + 64.0f), c.on_layer0, Font(44.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    const D2D1_RECT_F bar = D2D1::RectF(r.left + 60.0f, pill.bottom + 70.0f, r.right - 60.0f, pill.bottom + 76.0f);
+    p.FillRoundRect(bar, 3.0f, c.secondary_container);
+    const float frac = total > 0 ? std::clamp(static_cast<float>(left) / static_cast<float>(total), 0.0f, 1.0f) : 0.0f;
+    if (frac > 0.0f) p.FillRoundRect(D2D1::RectF(bar.left, bar.top, bar.left + std::max(6.0f, (bar.right - bar.left) * frac), bar.bottom), 3.0f, c.primary);
+
+    // -1m, start / pause, +1m
+    const float by = bar.bottom + 16.0f;
+    const D2D1_RECT_F minus = D2D1::RectF(r.left + 16.0f, by, r.left + 76.0f, by + 44.0f);
+    const D2D1_RECT_F plus = D2D1::RectF(r.right - 76.0f, by, r.right - 16.0f, by + 44.0f);
+    const D2D1_RECT_F start = D2D1::RectF(minus.right + 10.0f, by, plus.left - 10.0f, by + 44.0f);
+    for (const auto& [rect, id, label] : {std::tuple{minus, Hot::TimerMinus, L"-1m"}, std::tuple{plus, Hot::TimerPlus, L"+1m"}}) {
+        p.FillRoundRect(rect, 14.0f, hover_ == id ? c.layer1_hover : c.layer1);
+        p.Text(label, rect, c.on_layer1, Font(14.0f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        if (!editing_) AddHot(rect, id);
+    }
+    const bool paused = !timer_running_ && timer_left_ms_ >= 0;
+    const std::wstring action = timer_running_ ? T(L"PAUSE", L"PAUSAR")
+                                : paused       ? T(L"RESUME", L"CONTINUAR")
+                                : timer_work_  ? T(L"START WORK", L"EMPEZAR")
+                                               : T(L"START BREAK", L"DESCANSAR");
+    const ColorRgba sbg = timer_running_ ? c.primary : c.secondary_container;
+    const ColorRgba sfg = timer_running_ ? c.on_primary : c.on_secondary_container;
+    p.FillRoundRect(start, 14.0f, hover_ == Hot::TimerStart ? sbg.Mix(sfg, 0.9f) : sbg);
+    p.Text(action, start, sfg, Font(14.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    if (!editing_) AddHot(start, Hot::TimerStart);
+
+    // Auto (next phase starts by itself) and music sync (pauses the music on breaks).
+    const float ty = start.bottom + 24.0f;
+    const FontSpec lf = Font(13.0f, 500.0f);
+    const std::wstring auto_label = T(L"Auto", L"Auto"), sync_label = T(L"Pause music", L"Pausar música");
+    const float aw = Painter::TextWidth(auto_label, lf), sw = Painter::TextWidth(sync_label, lf);
+    const float total_w = aw + 8.0f + 44.0f + 28.0f + sw + 8.0f + 44.0f;
+    float x = MidX(r) - total_w * 0.5f;
+    p.Text(auto_label, D2D1::RectF(x, ty - 10.0f, x + aw + 2.0f, ty + 10.0f), c.subtext, lf);
+    Switch(p, x + aw + 8.0f, ty, t.auto_next, c);
+    if (!editing_) AddHot(D2D1::RectF(x, ty - 14.0f, x + aw + 52.0f, ty + 14.0f), Hot::TimerAuto);
+    x += aw + 8.0f + 44.0f + 28.0f;
+    p.Text(sync_label, D2D1::RectF(x, ty - 10.0f, x + sw + 2.0f, ty + 10.0f), c.subtext, lf);
+    Switch(p, x + sw + 8.0f, ty, t.sync_media, c);
+    if (!editing_) AddHot(D2D1::RectF(x, ty - 14.0f, x + sw + 52.0f, ty + 14.0f), Hot::TimerSync);
 }
 
 } // namespace loom::shell

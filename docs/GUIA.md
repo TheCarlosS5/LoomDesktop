@@ -122,6 +122,9 @@ en [Configuración de Loom](#configuración-de-loom).
   deja fijo (reserva su espacio en pantalla).
 - Clic: abrir o enfocar la app. Clic central: nueva ventana. Clic derecho: fijar o quitar.
 - Al pasar sobre una app abierta se ven miniaturas en vivo de sus ventanas (con botón de cerrar).
+- El botón de inicio va a la izquierda, como en Windows (se puede pasar a la derecha en
+  **Configuración de Loom → Dock → Botón de inicio a la izquierda**). Al pulsar la tecla Windows, el
+  dock aparece junto con el Inicio.
 - El botón de inicio (cuadrícula) abre el [Inicio de Loom](#inicio-de-loom); otro clic lo cierra. Su
   icono se cambia en **Configuración de
   Loom → Dock → Botón de inicio**: el de ii, logos de Windows, macOS, Linux, ChromeOS, Android, Ubuntu,
@@ -187,7 +190,13 @@ sonido de Windows, que con la barra de tareas oculta se quedaban abiertos sin po
   volumen y micrófono. Arrastrar o usar la rueda. Como en Pixel, el volumen es uno solo: la flecha a su
   derecha despliega debajo el volumen de cada app (con su icono, silencio y deslizador).
 - **Botones rápidos (estilo Android):** Wi-Fi, Bluetooth, sonido, micrófono, mantener activo (impide
-  que la pantalla se apague mientras Loom corre), modo oscuro y captura (recortar un área). En Wi-Fi y
+  que la pantalla se apague mientras Loom corre), modo oscuro y captura (recortar un área). Con el
+  lápiz se pueden añadir dos herramientas más:
+  - **Selector de color:** aparece una lupa que sigue al ratón; clic copia el color como `#RRGGBB`.
+    `Esc` o clic derecho cancelan.
+  - **Portapapeles:** abre el historial del portapapeles de Windows (lo mismo que Win+V).
+
+  En Wi-Fi y
   Bluetooth, clic enciende o apaga; **clic derecho** o la flecha `>` abre su lista dentro del panel:
   - **Wi-Fi:** redes cercanas (se vuelven a buscar cada 10 s). Clic en una abierta o guardada conecta;
     en una segura nueva pide la contraseña (`Enter` o «Conectar»; si es incorrecta, no se guarda). En
@@ -199,7 +208,7 @@ sonido de Windows, que con la barra de tareas oculta se quedaban abiertos sin po
 - **Lápiz (editar):** como en Android. Arrastra los botones para ordenarlos, tócalos para alternar
   entre grande y pequeño, quítalos con `−` y añade los que falten desde «Añadir botones». Ahí mismo se
   elige el **sticker del panel**: un GIF animado que acompaña el hueco de las notificaciones
-  (Elegir GIF… / Quitar). `Esc` sale del modo de edición, luego de una lista y luego del panel.
+  (Elegir GIF… / Quitar; la galería de chibis está en Configuración de Loom → Extras). `Esc` sale del modo de edición, luego de una lista y luego del panel.
 - **Notificaciones:** todavía vacía (leer las notificaciones de Windows requiere que Loom esté
   instalado como paquete).
 - **Abajo:** calendario (flechas para cambiar de mes, clic en el título para volver a hoy) y lista
@@ -220,19 +229,31 @@ Viven sobre el fondo de pantalla, debajo de todas las ventanas (como los iconos 
 añadirlos, moverlos o quitarlos: **clic derecho en el escritorio → Personalizar Loom**. Se abre el editor
 abajo y los widgets flotan encima de todo mientras tanto:
 
-- **Añadir:** Reloj, Foto, CPU y RAM, Música, Clima (botones del editor).
+- **Añadir:** Reloj, Foto, CPU y RAM, Música, Clima, Calendario, Perfil y Pomodoro (botones del
+  editor).
 - **Mover:** arrástralos; se alinean a una rejilla de 8 px.
+- **Tamaño:** arrastra el asa de la esquina inferior derecha para agrandarlos o achicarlos, como una
+  ventana (del 60 % al 200 %).
 - **Estilo:** el botón de paleta de cada widget cambia su estilo.
   - Reloj: digital grande, apilado (horas sobre minutos, como en Pixel), «cookie» de ii (con el
     segundero como un punto que gira) y analógico minimalista. Usa el formato de 12/24 h de la barra.
   - Foto: cuadrada, redonda o apaisada. El botón de imagen elige otra foto; los GIF se animan.
   - CPU y RAM: anillos o barras (CPU, memoria y archivo de paginación).
-  - Música: tarjeta horizontal o cuadrada. Portada, título, artista, progreso y controles; de fondo, la
-    misma portada difuminada como un banner.
-  - Clima: al añadirlo pide la ciudad. Compacto (temperatura, estado, sensación, máxima y mínima) o
-    grande (además humedad, viento y el pronóstico de 4 días). Se actualiza cada 30 minutos. Datos de
+  - Música: tarjeta horizontal, cuadrada (con la portada difuminada de fondo) o redonda (portada en
+    círculo dentro de un anillo de progreso ondulado). Título, artista, progreso y controles.
+  - Clima: al añadirlo pide la ciudad. Compacto (temperatura, estado, sensación, máxima y mínima),
+    cielo (el sol o la luna en su arco según la hora, y 5 días) o grande (humedad, viento y 4 días).
+    Se actualiza cada 30 minutos. Datos de
     [Open-Meteo](https://open-meteo.com) (gratis, sin cuenta); solo se envían el nombre de la ciudad, al
     buscarla, y luego sus coordenadas.
+  - Calendario: el mes, con hoy marcado y la semana actual resaltada. Flechas para cambiar de mes;
+    clic en el nombre del mes para volver a hoy.
+  - Perfil: la foto de tu cuenta de Windows, tu nombre, `usuario@equipo`, un saludo y el tiempo
+    encendido; el estilo grande usa tu fondo de pantalla de banner. La foto se cambia en Configuración
+    de Windows → Cuentas → Tu información, y el widget la recoge en menos de un minuto.
+  - Pomodoro: 25 min de trabajo y 5 de descanso. EMPEZAR/PAUSAR, −1m y +1m, reiniciar. «Auto» empieza
+    la siguiente fase sola; «Pausar música» pausa lo que suena en los descansos. Suena un tono al
+    terminar cada fase.
 - **Quitar:** la `×` roja.
 - **Listo**, `Enter` o `Esc` cierran el editor y los widgets vuelven al escritorio.
 
@@ -254,7 +275,8 @@ La ventana se mueve arrastrando su cabecera.
 | --- | --- |
 | Estilo | Modo oscuro/claro; color del fondo de pantalla o uno de 12 colores fijos; esquema de colores de Material (Expresivo, Tonal, Vibrante, Neutro, Contenido, Fidelidad, Macedonia, Monocromo, Arcoíris); contraste (estándar, medio, alto); vista previa de la paleta |
 | Barra | Reloj de 24 h o de 12 h; esquinas de pantalla redondeadas; botones de utilidad junto al reloj; bandeja del sistema de Loom y sus iconos en gris o a color; deslizadores en los bordes; letras sincronizadas en el widget de música |
-| Dock | Mostrar el dock; iconos monocromos (como ii) o a color; dock fijado; icono del botón de inicio |
+| Dock | Mostrar el dock; iconos monocromos (como ii) o a color; dock fijado; botón de inicio a la izquierda; icono del botón de inicio |
+| Extras | Sticker del panel derecho (galería de chibis: Padoru, Bad Apple!!, Reimu, Cirno, Remilia, Miku… o tu propio GIF); sonido de las notificaciones de Windows (tonos propios de Loom, tu WAV o el de Windows); acceso al editor de widgets |
 | Sistema | Ocultar la barra de tareas de Windows (se aplica al volver a iniciar Loom); usar el Inicio de Loom en lugar del de Windows; abrir el buscador con Alt+Espacio; lista de atajos de teclado y si alguno lo usa otra app; accesos a la Configuración de Windows, al fondo, a los colores y a la carpeta de datos |
 | Acerca de | Versión, créditos y enlaces a esta guía y a la bitácora |
 
@@ -276,7 +298,9 @@ Todo vive en `%LOCALAPPDATA%\LoomDesktop\`:
 | `todo.json` | Lista de tareas |
 | `quick-tiles.txt` | Botones rápidos del panel derecho, en orden (y si son grandes) |
 | `sticker.gif` | Sticker del panel derecho (copia del GIF elegido) |
-| `widgets.json` | Widgets del escritorio: tipo, posición, estilo y foto |
+| `stickers\*.gif` | Galería de stickers descargada de GIPHY y Tenor (no va en el repositorio) |
+| `sounds\loom-*.wav` | Tonos de notificación generados por Loom |
+| `widgets.json` | Widgets del escritorio: tipo, posición, estilo, tamaño y foto (o ciudad, o ajustes del Pomodoro) |
 | `launcher-usage.tsv` | Cuántas veces abriste cada app desde el buscador (para ordenar) |
 
 ## Límites conocidos

@@ -1,4 +1,5 @@
 #include "loom/m3e/render/dcomp_window.h"
+#include "loom/core/activity.h"
 #include "loom/core/event_bus.h"
 #include "loom/core/log.h"
 
@@ -222,6 +223,11 @@ void DCompWindow::Show() {
 void DCompWindow::ShowActivated() {
     if (!hwnd_) return;
     visible_ = true;
+    const HWND previous = GetForegroundWindow();
+    DWORD pid = 0;
+    if (previous) GetWindowThreadProcessId(previous, &pid);
+    if (previous && previous != hwnd_ && pid != GetCurrentProcessId()) focus_return_ = previous;
+    else if (!previous) focus_return_ = nullptr;
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
     SetFocus(hwnd_);
@@ -240,7 +246,13 @@ bool DCompWindow::PostUiTask(HWND hwnd, std::function<void()> task) {
 void DCompWindow::Hide() {
     visible_ = false;
     animating_ = false;
-    if (hwnd_) ShowWindow(hwnd_, SW_HIDE);
+    if (!hwnd_) return;
+    const HWND back = focus_return_;
+    focus_return_ = nullptr;
+    const bool give_back = back && GetForegroundWindow() == hwnd_ && !loom::core::LaunchedRecently() && IsWindow(back) &&
+                           IsWindowVisible(back) && !IsIconic(back);
+    if (give_back) SetForegroundWindow(back);  // while still in front, so Windows allows it
+    ShowWindow(hwnd_, SW_HIDE);
 }
 
 void DCompWindow::Close() {

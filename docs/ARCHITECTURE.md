@@ -51,6 +51,21 @@ does not replace or patch Windows' shell:
   the desktop takes the foreground; topmost only while the editor is open. The desktop menu entry
   "Personalizar Loom" is a plain `HKCU\Software\Classes\DesktopBackground\Shell` verb, written at
   start and deleted on exit; it runs `loom-shell --customize`, which posts to the running shell.
+- Panels that take the focus (Start, launcher, sidebars, settings) remember the foreground window
+  of the other process they were opened over (`DCompWindow::ShowActivated`) and hand the focus back
+  in `Hide()` while still in front, so the first Alt+Tab after `Esc` switches apps instead of only
+  re-focusing the one behind. Skipped for 4 s after Loom launched something
+  (`core::NoteLaunch`/`LaunchedRecently`, `loom/core/activity.h`), so a just-opened app keeps it.
+- The notification sound option writes `HKCU\AppEvents\Schemes\Apps\.Default\Notification.Default\.Current`
+  (default value, `REG_SZ` unless the path has `%variables%`). The user's value is read with
+  `RRF_NOEXPAND` and saved in `settings.json` before the first change; "Windows" writes it back.
+  Loom's tones are synthesized at runtime into `sounds\` (`apps/shell/src/tones.*`).
+- Sticker gallery GIFs (`apps/shell/src/stickers.*`) are third-party fan art: downloaded at runtime
+  from GIPHY/Tenor into `stickers\`, checked for a `GIF8` header and decoded before use, never
+  shipped in the repository.
+- The color picker is a fullscreen topmost window excluded from capture
+  (`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`), so its `BitBlt` of the screen never sees its
+  own magnifier.
 - If the shell exits or crashes, nothing stays hidden or broken: Explorer drops the AppBar
   reservation with the window, and the taskbar is restored as described above.
 

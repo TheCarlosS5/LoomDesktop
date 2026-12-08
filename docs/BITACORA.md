@@ -8,6 +8,64 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · Alt+Tab, widgets más fieles, perfil, stickers, tonos y herramientas
+
+**Pedido:** que Alt+Tab no falle; widgets más parecidos a los diseños vistos (Ambxst, Noctalia);
+un widget con la foto de la cuenta; una galería de chibis para el panel; el botón de inicio del dock a
+la izquierda y el dock visible al pulsar Windows; widgets que se puedan agrandar y achicar; tonos de
+notificación al estilo Pixel; más herramientas.
+
+- **Alt+Tab «que no agarra».** Todas las ventanas de Loom son de herramienta y no se activan, así que
+  ninguna entra en la lista de Alt+Tab. El fallo estaba en otro lado: al cerrar el Inicio, el buscador
+  o un panel con `Esc`, la app de atrás se quedaba sin foco y el primer Alt+Tab solo se lo devolvía.
+  Ahora `DCompWindow` recuerda qué ventana estaba delante al abrirse y le devuelve el foco al
+  ocultarse. No lo hace si Loom acaba de abrir una app (`core::NoteLaunch`, 4 s), para no quitarle el
+  foco a lo recién abierto. Comprobado: tras `Esc` en el Inicio, el foco vuelve a la terminal.
+  Alt+Tab inyectado no hace nada ni sin Loom, así que no sirve como prueba automática.
+- **Dock:** el botón de inicio va a la izquierda, como en Windows (opción «Botón de inicio a la
+  izquierda» en la página Dock); el alfiler queda a la derecha. Con el Inicio abierto (tecla Windows) el
+  dock aparece y se queda visible hasta que el Inicio se cierra.
+- **Widgets nuevos:**
+  - **Calendario** (Ambxst): píldora del mes (clic, vuelve a hoy), flechas, iniciales de los días
+    según tu idioma, semanas que empiezan en lunes, hoy en un círculo y la semana actual resaltada.
+  - **Perfil** (Noctalia): foto de la cuenta de Windows (`AccountPicture` del registro; si no hay,
+    la de Windows por defecto), nombre, `usuario@equipo`, saludo según la hora y tiempo encendido. El
+    estilo grande lleva tu fondo de pantalla de banner. Si cambias la foto o el fondo, se actualiza en
+    menos de un minuto.
+  - **Pomodoro** (Ambxst): fase («Sesión de trabajo»/«Descanso» y rondas), reiniciar, tiempo grande con
+    barra, −1m / EMPEZAR-PAUSAR / +1m, «Auto» (la siguiente fase empieza sola) y «Pausar música»
+    (pausa en los descansos y reanuda al trabajar). Suena un tono de Loom al terminar cada fase.
+- **Estilos nuevos:**
+  - **Clima «cielo»** (Ambxst): cielo en degradado (día, noche, nublado), nubes suaves, el sol o la
+    luna en su arco según la hora de salida y puesta, y una fila con 5 días (Hoy, +máx, mín).
+  - **Música «redonda»** (Ambxst): portada circular dentro de un anillo de progreso ondulado de 270°,
+    título, artista, álbum, letra opcional, controles y tiempo.
+- **Tamaño de los widgets:** en el editor, el asa de la esquina inferior derecha los agranda o achica
+  del 60 % al 200 % (muestra el porcentaje mientras arrastras). Se guarda como `scale`.
+- **Configuración de Loom → Extras** (página nueva):
+  - **Sticker del panel:** galería de 10 GIF (Padoru, Bad Apple!!, Reimu, Reimu fumo, Cirno, Chen,
+    Remilia, Aya, Momiji, Miku) o tu propio archivo. Son fan art de GIPHY y Tenor: Loom los descarga
+    a `stickers\` en este equipo la primera vez que abres la página y **no están en el repositorio**.
+    Se valida que sean GIF de verdad antes de usarlos.
+  - **Sonido de notificaciones:** los tonos de Pixel son de Google y no se pueden redistribuir, así
+    que Loom genera los suyos (síntesis aditiva tipo marimba, campana y cristal, WAV de 0,5 s):
+    Gota, Burbuja, Campanita, Cristal, Arpegio y Suave. También acepta un WAV tuyo. Se aplican a
+    todas las notificaciones de Windows (`HKCU\AppEvents\...\Notification.Default`); el sonido que
+    tenías se guarda antes del primer cambio y «Windows» lo devuelve tal cual (mismo tipo de valor).
+  - Acceso directo a «Personalizar widgets».
+- **Herramientas nuevas** en los botones rápidos del panel derecho (lápiz → Añadir botones):
+  - **Selector de color** (idea de hyprpicker): una lupa sigue al ratón por toda la pantalla; clic
+    copia el color como `#RRGGBB` y lo confirma con una píldora. `Esc` o clic derecho cancelan. La
+    ventana se excluye de las capturas, así que la lupa nunca se muestrea a sí misma.
+  - **Portapapeles:** abre el historial del portapapeles de Windows (Win+V) sobre la app activa.
+
+**Comprobado en vivo:** los 8 tipos en el editor; calendario reducido al 84 % (guardado); clima
+«cielo» de Bogotá con 5 días; música redonda; Pomodoro empieza, cuenta y se reinicia; la galería
+descargó los 10 GIF y «Bad Apple!!» cambió el panel al momento; el tono «Gota» se aplicó y se
+devolvió el sonido original; el selector copió `#4A4458`, igual al píxel real. Se arregló en el
+camino que el sonido restaurado quedaba como `REG_EXPAND_SZ` en vez de `REG_SZ`. Todo lo que se tocó
+para probar (widgets, sticker, sonido, portapapeles, ajustes) se dejó como estaba.
+
 ## 2026-12-07 · Ideas de otros shells: widget de clima
 
 **Pedido:** mirar cómo se ven otros dotfiles y sacar lo mejor de su diseño.

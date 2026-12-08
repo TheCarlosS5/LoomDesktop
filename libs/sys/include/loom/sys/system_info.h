@@ -47,6 +47,14 @@ private:
     int last_cpu_ = -1, last_mem_ = -1, last_swap_ = -1;
 };
 
+/// The signed-in user's account picture: the largest one set in Windows' account settings
+/// (`custom` true), else the picture Windows shows for accounts without one. Empty if neither.
+struct UserPicture {
+    std::wstring path;
+    bool custom = false;
+};
+UserPicture GetUserPicture();
+
 /// Opens a URI/app with the shell on a short-lived STA thread (ShellExecute may block).
 void LaunchShell(const wchar_t* target, const wchar_t* args = nullptr);
 

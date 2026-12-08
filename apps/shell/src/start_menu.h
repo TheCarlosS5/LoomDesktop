@@ -38,6 +38,8 @@ public:
     /// Typing or a click on the search pill: open the launcher with this text.
     std::function<void(const std::wstring&)> on_search;
     std::function<void()> on_loom_settings;
+    /// Opened or started closing (the dock shows itself under Start).
+    std::function<void(bool open)> on_open_changed;
 
 protected:
     bool OnTick(float dt) override;

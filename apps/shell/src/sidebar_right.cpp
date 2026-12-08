@@ -223,6 +223,24 @@ void SidebarRight::OnTimer(UINT_PTR id) {
         KillTimer(Hwnd(), kShotTimer);
         sys::LaunchShell(L"ms-screenclip:");
     }
+    if (id == kPickTimer) {
+        KillTimer(Hwnd(), kPickTimer);
+        if (on_color_picker) on_color_picker();
+    }
+    if (id == kClipTimer) {
+        // Windows' clipboard history, over the app that has the focus again.
+        KillTimer(Hwnd(), kClipTimer);
+        INPUT in[4]{};
+        for (auto& i : in) i.type = INPUT_KEYBOARD;
+        in[0].ki.wVk = VK_LWIN;
+        in[0].ki.dwFlags = KEYEVENTF_EXTENDEDKEY;
+        in[1].ki.wVk = 'V';
+        in[2].ki.wVk = 'V';
+        in[2].ki.dwFlags = KEYEVENTF_KEYUP;
+        in[3].ki.wVk = VK_LWIN;
+        in[3].ki.dwFlags = KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY;
+        SendInput(4, in, sizeof(INPUT));
+    }
     if (id == kDetailTimer && open_) {
         static int ticks = 0;
         // Wi-Fi: a fresh scan every 10 s while the list is shown (Windows' flyout does the same).

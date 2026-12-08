@@ -29,6 +29,8 @@ namespace loom::shell {
 /// sections never overlap.
 class SidebarRight final : public m3e::DCompWindow {
 public:
+    /// sticker.gif was replaced (Loom settings' gallery).
+    void ReloadSticker() { LoadSticker(); }
     SidebarRight(Services& services, IiBar& bar);
     ~SidebarRight() override;
 
@@ -53,6 +55,8 @@ public:
     void RefreshBrightness() { brightness_.Refresh(); }
     /// The gear button (ii opens its own settings app): Loom's settings panel.
     std::function<void()> on_loom_settings;
+    /// The "Color picker" tile.
+    std::function<void()> on_color_picker;
     /// Each brightness reading (for the OSD).
     std::function<void(float)> on_brightness;
 
@@ -102,6 +106,8 @@ private:
     };
     enum class SliderKind { Brightness = 0, Volume = 1, Mic = 2 };
     static constexpr UINT_PTR kShotTimer = 3;  // the snip starts after the panel slid away
+    static constexpr UINT_PTR kPickTimer = 5;  // likewise the color picker
+    static constexpr UINT_PTR kClipTimer = 6;  // and Windows' clipboard history (Win+V)
     static constexpr UINT_PTR kStickerTimer = 4;
 
     void Reposition();

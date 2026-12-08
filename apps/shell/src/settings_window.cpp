@@ -1,5 +1,9 @@
 #include "settings_window.h"
 #include "start_icons.h"
+#include "stickers.h"
+#include "tones.h"
+
+#include "loom/m3e/render/gpu.h"
 
 #include "loom/core/log.h"
 #include "loom/sys/secrets.h"
@@ -7,6 +11,7 @@
 
 #include <shellscalingapi.h>
 #include <windowsx.h>
+#include <shobjidl.h>
 
 #include <algorithm>
 #include <cmath>
@@ -32,11 +37,11 @@ constexpr float kChoiceH = 38.0f;
 constexpr float kSwatch = 40.0f;
 
 // Control keys
-constexpr int kChoiceMode = 1, kChoiceSource = 2, kChoiceVariant = 3, kChoiceContrast = 4;
+constexpr int kChoiceMode = 1, kChoiceSource = 2, kChoiceVariant = 3, kChoiceContrast = 4, kChoiceTone = 5;
 constexpr int kSwClock = 10, kSwCorners = 11, kSwUtil = 12, kSwTray = 13, kSwTrayMono = 14, kSwEdge = 15, kSwLyrics = 16;
-constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22;
+constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22, kSwDockStartLeft = 23;
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32;
-constexpr int kLinkSystem = 40, kLinkAbout = 50;
+constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60;
 
 constexpr uint32_t kPresets[] = {0xFF6750A4, 0xFF1E88E5, 0xFF00ACC1, 0xFF00897B, 0xFF43A047, 0xFF9E9D24,
                                  0xFFFBC02D, 0xFFF4511E, 0xFFE53935, 0xFFD81B60, 0xFF6D4C41, 0xFF607D8B};
@@ -63,6 +68,7 @@ constexpr PageDef kPages[] = {
     {L"palette", L"Style", L"Estilo"},
     {L"toolbar", L"Bar", L"Barra"},
     {L"dock_to_bottom", L"Dock", L"Dock"},
+    {L"auto_awesome", L"Extras", L"Extras"},
     {L"tune", L"System", L"Sistema"},
     {L"info", L"About", L"Acerca de"},
 };
@@ -251,6 +257,7 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kSwDock: s.dock_enabled = !s.dock_enabled; break;
                     case kSwDockMono: s.dock_monochrome = !s.dock_monochrome; break;
                     case kSwDockPin: s.dock_pinned = !s.dock_pinned; break;
+                    case kSwDockStartLeft: s.dock_start_left = !s.dock_start_left; break;
                     case kSwTaskbar: s.hide_taskbar = !s.hide_taskbar; break;
                     case kSwHotkey: s.launcher_hotkey = !s.launcher_hotkey; break;
                     case kSwStart: s.replace_start = !s.replace_start; break;
@@ -261,6 +268,10 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
         }
         case HotId::Choice: {
             const int key = hot->a, index = hot->b;
+            if (key == kChoiceTone) {
+                ChooseTone(index);
+                break;
+            }
             Change([key, index](LoomSettings& s) {
                 switch (key) {
                     case kChoiceMode: s.dark = index == 0; break;
@@ -293,6 +304,9 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
         }
         case HotId::Link:
             RunLink(hot->a);
+            break;
+        case HotId::Sticker:
+            ChooseSticker(hot->b);
             break;
         default:
             break;
@@ -337,6 +351,12 @@ void SettingsWindow::RunLink(int key) {
             if (auto f = DocsFile(L"BITACORA.md"); !f.empty()) sys::LaunchShell(f.c_str());
             break;
         case kLinkAbout + 2: sys::LaunchShell(L"https://github.com/end-4/dots-hyprland"); break;
+        case kLinkExtras + 0:
+            if (on_open_widgets) {
+                Close();
+                on_open_widgets();
+            }
+            break;
         default: break;
     }
 }
@@ -604,8 +624,216 @@ void SettingsWindow::DrawDock(Painter& p, float& y) {
     y = SwitchRow(p, y, kSwDockPin, T(L"Keep the dock pinned", L"Fijar el dock"),
                   T(L"Always visible; windows make room for it", L"Siempre visible; las ventanas le dejan su espacio"), settings_.dock_pinned,
                   settings_.dock_enabled);
+    y = SwitchRow(p, y, kSwDockStartLeft, T(L"Start button on the left", L"Botón de inicio a la izquierda"),
+                  T(L"First in the dock, as in Windows; off: last, as in ii", L"El primero del dock, como en Windows; desactivado: el último, como en ii"),
+                  settings_.dock_start_left, settings_.dock_enabled);
     y = Section(p, y + 12.0f, L"apps", T(L"Start button", L"Botón de inicio"));
     y = StartIconTiles(p, y);
+}
+
+// --------------------------------------------------------------------------------------
+// Extras: the sidebar's sticker, the notification sound, the desktop widgets
+
+namespace {
+
+bool PickFile(HWND owner, const std::wstring& title, const std::wstring& filter_name, const wchar_t* filter, std::wstring& out) {
+    Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) return false;
+    const COMDLG_FILTERSPEC types[] = {{filter_name.c_str(), filter}};
+    dialog->SetFileTypes(1, types);
+    dialog->SetTitle(title.c_str());
+    Microsoft::WRL::ComPtr<IShellItem> item;
+    PWSTR path = nullptr;
+    bool ok = false;
+    if (SUCCEEDED(dialog->Show(owner)) && SUCCEEDED(dialog->GetResult(&item)) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
+        out = path;
+        CoTaskMemFree(path);
+        ok = true;
+    }
+    return ok;
+}
+
+std::wstring ExpandEnv(const std::wstring& s) {
+    wchar_t buf[MAX_PATH * 2]{};
+    return ExpandEnvironmentStringsW(s.c_str(), buf, static_cast<DWORD>(std::size(buf))) ? std::wstring(buf) : s;
+}
+
+} // namespace
+
+ID2D1Bitmap1* SettingsWindow::StickerThumb(ID2D1DeviceContext5* ctx, const std::string& id) {
+    Thumb& t = thumbs_[id];
+    if (!t.image) {
+        if (!StickerCached(id)) return nullptr;
+        t.image = sys::DecodeAnimation(StickerCachePath(id), 120, 120, 1);
+        if (!t.image || t.image->frames.empty()) return nullptr;
+    }
+    const uint64_t gen = GpuContext::Get().Generation();
+    if (!t.bitmap || t.generation != gen) {
+        t.bitmap.Reset();
+        t.generation = gen;
+        const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
+                                                   D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        ctx->CreateBitmap(D2D1::SizeU(static_cast<UINT32>(t.image->width), static_cast<UINT32>(t.image->height)), t.image->frames[0].data(),
+                          static_cast<UINT32>(t.image->width) * 4, props, &t.bitmap);
+    }
+    return t.bitmap.Get();
+}
+
+float SettingsWindow::StickerTiles(Painter& p, float y) {
+    constexpr float kTileW = 96.0f, kTileH = 112.0f, kGap = 8.0f;
+    const auto& catalog = StickerCatalog();
+    const bool has_file = GetFileAttributesW(sys::LoomDataPath(L"sticker.gif").c_str()) != INVALID_FILE_ATTRIBUTES;
+    const std::string current = has_file ? (settings_.sticker.empty() ? std::string("custom") : settings_.sticker) : std::string();
+    const FontSpec f = Font(iis::font_size::kSmaller, 500.0f);
+    // 0: none, 1..n: gallery, n+1: a file of your own.
+    const int count = static_cast<int>(catalog.size()) + 2;
+    float x = body_.left;
+    for (int i = 0; i < count; ++i) {
+        if (x > body_.left && x + kTileW > body_.right) {
+            x = body_.left;
+            y += kTileH + kGap;
+        }
+        const D2D1_RECT_F r = D2D1::RectF(x, y, x + kTileW, y + kTileH);
+        const bool gallery = i >= 1 && i <= static_cast<int>(catalog.size());
+        const std::string id = gallery ? catalog[static_cast<size_t>(i - 1)].id : (i == 0 ? "" : "custom");
+        const bool sel = id == current;
+        const bool hover = IsHover(HotId::Sticker, 0, i);
+        p.FillRoundRect(r, sel ? iis::rounding::kSmall : iis::rounding::kNormal,
+                        sel ? colors_.primary : hover ? colors_.secondary_container_hover : colors_.secondary_container);
+        const ColorRgba fg = sel ? colors_.on_primary : colors_.on_secondary_container;
+        const D2D1_RECT_F art = D2D1::RectF(r.left + 8.0f, r.top + 8.0f, r.right - 8.0f, r.bottom - 30.0f);
+        std::wstring label;
+        if (gallery) {
+            label = catalog[static_cast<size_t>(i - 1)].name;
+            if (ID2D1Bitmap1* bmp = StickerThumb(p.Ctx(), id)) {
+                const auto& img = thumbs_[id].image;
+                const float s = std::min((art.right - art.left) / img->width, (art.bottom - art.top) / img->height);
+                const float w = img->width * s, h = img->height * s;
+                const float cx = (art.left + art.right) * 0.5f, cy = (art.top + art.bottom) * 0.5f;
+                p.PushRoundMask(art, iis::rounding::kSmall);
+                p.DrawBitmap(bmp, D2D1::RectF(cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f));
+                p.PopLayer();
+            } else {
+                p.Icon(fetching_.count(id) ? L"downloading" : L"cloud_download", (art.left + art.right) * 0.5f, (art.top + art.bottom) * 0.5f,
+                       28.0f, fg);
+            }
+        } else {
+            label = i == 0 ? T(L"None", L"Ninguno") : T(L"Your file…", L"Tu archivo…");
+            p.Icon(i == 0 ? L"block" : L"folder_open", (art.left + art.right) * 0.5f, (art.top + art.bottom) * 0.5f, 30.0f, fg);
+        }
+        p.Text(label, D2D1::RectF(r.left + 4.0f, r.bottom - 28.0f, r.right - 4.0f, r.bottom - 6.0f), fg, f, DWRITE_TEXT_ALIGNMENT_CENTER);
+        hots_.push_back({r, HotId::Sticker, 0, i});
+        x += kTileW + kGap;
+    }
+    return y + kTileH + 10.0f;
+}
+
+void SettingsWindow::ChooseSticker(int index) {
+    const auto& catalog = StickerCatalog();
+    auto applied = [this](const std::string& id) {
+        Change([id](LoomSettings& s) { s.sticker = id; });
+        if (on_sticker_changed) on_sticker_changed();
+        RequestFrame();
+    };
+    if (index == 0) {
+        ApplySticker("");
+        applied("");
+    } else if (index <= static_cast<int>(catalog.size())) {
+        const std::string id = catalog[static_cast<size_t>(index - 1)].id;
+        if (StickerCached(id)) {
+            if (ApplySticker(id)) applied(id);
+        } else if (!fetching_.count(id)) {
+            fetching_.insert(id);
+            FetchSticker(id, Hwnd(), [this, id, applied](bool ok) {
+                fetching_.erase(id);
+                if (ok && ApplySticker(id)) applied(id);
+                RequestFrame();
+            });
+        }
+    } else {
+        std::wstring path;
+        if (PickFile(Hwnd(), T(L"Choose the panel's sticker", L"Elige el sticker del panel"), T(L"Images", L"Imágenes"),
+                     L"*.gif;*.png;*.webp", path) &&
+            sys::DecodeAnimation(path, 64, 64, 1) && CopyFileW(path.c_str(), sys::LoomDataPath(L"sticker.gif").c_str(), FALSE)) {
+            applied("custom");
+        }
+        SetForegroundWindow(Hwnd());
+    }
+    RequestFrame();
+}
+
+void SettingsWindow::ChooseTone(int index) {
+    const auto& tones = ToneCatalog();
+    // 0: Windows' own, 1..n: Loom's tones, n+1: a WAV of your own.
+    LoomSettings next = settings_;
+    if (!next.notify_sound_saved && index != 0) {
+        next.notify_sound_original = CurrentNotificationSound();
+        next.notify_sound_saved = true;
+    }
+    std::wstring wav;
+    if (index == 0) {
+        next.notify_sound = "windows";
+        if (next.notify_sound_saved) SetNotificationSound(next.notify_sound_original);
+        wav = ExpandEnv(next.notify_sound_saved ? next.notify_sound_original : CurrentNotificationSound());
+    } else if (index <= static_cast<int>(tones.size())) {
+        const std::string id = tones[static_cast<size_t>(index - 1)].id;
+        wav = TonePath(id);
+        if (wav.empty() || !SetNotificationSound(wav)) return;
+        next.notify_sound = id;
+    } else {
+        std::wstring path;
+        const bool ok = PickFile(Hwnd(), T(L"Choose a notification sound", L"Elige un sonido de notificación"), T(L"WAV sounds", L"Sonidos WAV"),
+                                 L"*.wav", path);
+        SetForegroundWindow(Hwnd());
+        if (!ok || !SetNotificationSound(path)) return;
+        next.notify_sound = "custom";
+        next.notify_sound_custom = path;
+        wav = path;
+    }
+    PreviewSound(wav);
+    Change([next](LoomSettings& s) { s = next; });
+}
+
+void SettingsWindow::DrawExtras(Painter& p, float& y) {
+    if (!prefetched_) {
+        // Thumbnails for the gallery: fetched once, the first time this page is shown.
+        prefetched_ = true;
+        for (const StickerDef& d : StickerCatalog()) {
+            if (StickerCached(d.id) || fetching_.count(d.id)) continue;
+            fetching_.insert(d.id);
+            const std::string id = d.id;
+            FetchSticker(id, Hwnd(), [this, id](bool) {
+                fetching_.erase(id);
+                thumbs_.erase(id);
+                RequestFrame();
+            });
+        }
+    }
+    y = Section(p, y, L"mood", T(L"Right panel sticker", L"Sticker del panel derecho"));
+    y = StickerTiles(p, y);
+    y = Paragraph(p, y,
+                  T(L"Fan-art GIFs from GIPHY and Tenor, downloaded to Loom's folder on this computer. Shown under the notifications.",
+                    L"GIF de fan art de GIPHY y Tenor, descargados a la carpeta de Loom en este equipo. Se ven bajo las notificaciones."),
+                  colors_.subtext, iis::font_size::kSmaller);
+
+    y = Section(p, y + 10.0f, L"notifications_active", T(L"Notification sound", L"Sonido de notificaciones"));
+    std::vector<Option> tones = {{L"window", T(L"Windows", L"Windows")}};
+    int selected = 0;
+    const auto& catalog = ToneCatalog();
+    for (size_t i = 0; i < catalog.size(); ++i) {
+        tones.push_back({L"music_note", T(catalog[i].en, catalog[i].es)});
+        if (settings_.notify_sound == catalog[i].id) selected = static_cast<int>(i) + 1;
+    }
+    tones.push_back({L"folder_open", T(L"WAV file…", L"Archivo WAV…")});
+    if (settings_.notify_sound == "custom") selected = static_cast<int>(tones.size()) - 1;
+    y = Choices(p, y, kChoiceTone, tones, selected);
+    y = Paragraph(p, y,
+                  T(L"Loom's own short chimes, in the style of a phone's. Used for every Windows notification; \"Windows\" brings back the sound you had. Click one to hear it.",
+                    L"Tonos cortos propios de Loom, al estilo de los de un teléfono. Suenan en todas las notificaciones de Windows; «Windows» devuelve el sonido que tenías. Pulsa uno para oírlo."),
+                  colors_.subtext, iis::font_size::kSmaller);
+
+    y = Section(p, y + 10.0f, L"widgets", T(L"Desktop widgets", L"Widgets del escritorio"));
+    y = Links(p, y, {{L"edit", T(L"Customize widgets", L"Personalizar widgets")}}, kLinkExtras);
 }
 
 void SettingsWindow::DrawSystem(Painter& p, float& y) {
@@ -739,7 +967,8 @@ void SettingsWindow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         case 0: DrawStyle(p, y); break;
         case 1: DrawBar(p, y); break;
         case 2: DrawDock(p, y); break;
-        case 3: DrawSystem(p, y); break;
+        case 3: DrawExtras(p, y); break;
+        case 4: DrawSystem(p, y); break;
         default: DrawAbout(p, y); break;
     }
     content_h_ = (y - start) + 44.0f;

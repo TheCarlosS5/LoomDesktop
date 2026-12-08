@@ -4,6 +4,7 @@
 #include "ii_bar.h"
 #include "sidebar_left.h"
 #include "sidebar_right.h"
+#include "color_picker.h"
 #include "hotkeys.h"
 #include "launcher.h"
 #include "start_menu.h"
@@ -106,8 +107,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             loom::shell::Osd osd;
             const bool osd_ok = osd.Init(bar.CurrentColors());
             const bool right_ok = right.Init(bar.CurrentColors());
+            // The right panel's color picker tile.
+            loom::shell::ColorPicker picker;
+            const bool picker_ok = picker.Init(bar.CurrentColors());
             if (right_ok) {
                 bar.on_right_sidebar = [&right] { right.Toggle(); };
+                if (picker_ok) right.on_color_picker = [&picker] { picker.Start(); };
                 bar.on_audio = [&right, &osd, osd_ok](const loom::sys::AudioState& a) {
                     right.SetAudio(a);
                     if (osd_ok) osd.OnVolume(a.volume, a.muted);
@@ -193,6 +198,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 start.on_loom_settings = [&settings_window] { settings_window.Open(); };
                 launcher.on_settings = [&settings_window] { settings_window.Open(); };
                 settings_window.shortcut_taken = [&hotkeys](int id) { return hotkeys.Taken(id); };
+                settings_window.on_sticker_changed = [&right, right_ok] {
+                    if (right_ok) right.ReloadSticker();
+                };
+                settings_window.on_open_widgets = [&widgets, widgets_ok] {
+                    if (widgets_ok) widgets.OpenEditor();
+                };
                 settings_window.on_change = [&](const loom::shell::LoomSettings& s) {
                     settings = s;
                     loom::shell::SaveSettings(settings);
@@ -202,6 +213,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                         dock.SetMonochrome(settings.dock_monochrome);
                         dock.SetPinned(settings.dock_pinned);
                         dock.SetStartIcon(settings.dock_icon);
+                        dock.SetStartLeft(settings.dock_start_left);
                     }
                     hotkeys.SetEnabled(loom::shell::kHotkeyLauncher, settings.launcher_hotkey);
                     apply_start(settings.replace_start);
@@ -221,12 +233,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             bar.on_wallpaper_seed = [&](uint32_t seed) {
                 if (settings_ok) settings_window.SetWallpaperSeed(seed);
             };
-            bar.on_theme = [&dock, &left, &right, &launcher, &settings_window, &osd, &start, &edge, &widgets, &bar, widgets_ok, dock_ok](const loom::m3e::ii::Colors& c) {
+            bar.on_theme = [&dock, &left, &right, &picker, &launcher, &settings_window, &osd, &start, &edge, &widgets, &bar, widgets_ok, dock_ok](const loom::m3e::ii::Colors& c) {
                 edge.SetColors(c);
                 if (widgets_ok) widgets.SetColors(c, bar.IsDark());
                 if (dock_ok) dock.SetColors(c);
                 left.SetColors(c);
                 right.SetColors(c);
+                picker.SetColors(c);
                 launcher.SetColors(c);
                 settings_window.SetColors(c);
                 osd.SetColors(c);
@@ -234,12 +247,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             };
             if (dock_ok) {
                 // The dock's start button opens Loom's Start (the search when Start is unavailable).
-                if (start_ok) dock.on_apps = [&start] { start.Toggle(); };
+                if (start_ok) {
+                    dock.on_apps = [&start] { start.Toggle(); };
+                    start.on_open_changed = [&dock](bool open) { dock.SetStartOpen(open); };
+                }
                 else if (launcher_ok) dock.on_apps = [&launcher] { launcher.Toggle(); };
                 dock.SetEnabled(settings.dock_enabled);
                 dock.SetMonochrome(settings.dock_monochrome);
                 dock.SetPinned(settings.dock_pinned);
                 dock.SetStartIcon(settings.dock_icon);
+                dock.SetStartLeft(settings.dock_start_left);
                 dock.on_pinned = [&](bool pinned) {
                     settings.dock_pinned = pinned;
                     loom::shell::SaveSettings(settings);
@@ -313,6 +330,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             bar.on_wallpaper_seed = nullptr;
             bar.on_media = nullptr;
             bar.on_resources = nullptr;
+            start.on_open_changed = nullptr;
             loom::shell::DesktopWidgets::UnregisterDesktopMenu();
             services.thread.Stop();
         } else {

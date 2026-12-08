@@ -49,7 +49,7 @@ struct TileSpec {
 // The catalog, in the order "Add" offers them. The first six are the defaults.
 constexpr TileSpec kCatalog[] = {
     {"wifi", true}, {"bluetooth", true}, {"sound", false}, {"mic", false},
-    {"awake", false}, {"dark", false}, {"screenshot", false},
+    {"awake", false}, {"dark", false}, {"screenshot", false}, {"picker", false}, {"clipboard", false},
 };
 
 bool Known(const std::string& id) {
@@ -161,6 +161,14 @@ SidebarRight::TileView SidebarRight::ViewOf(const std::string& id) const {
         v.title = T(L"Dark mode", L"Modo oscuro");
         v.status = on_off(bar_.IsDark());
         v.on = bar_.IsDark();
+    } else if (id == "picker") {
+        v.icon = L"colorize";
+        v.title = T(L"Color picker", L"Selector de color");
+        v.status = T(L"Copies #RRGGBB", L"Copia #RRGGBB");
+    } else if (id == "clipboard") {
+        v.icon = L"content_paste";
+        v.title = T(L"Clipboard", L"Portapapeles");
+        v.status = T(L"History (Win+V)", L"Historial (Win+V)");
     } else if (id == "screenshot") {
         v.icon = L"screenshot_region";
         v.title = T(L"Screenshot", L"Captura");
@@ -263,6 +271,12 @@ void SidebarRight::ActivateTile(const std::string& id, bool right_click) {
         // The snip starts once the panel has slid away, so it isn't in the picture.
         Dismiss();
         SetTimer(Hwnd(), kShotTimer, 350, nullptr);
+    } else if (id == "picker") {
+        Dismiss();
+        SetTimer(Hwnd(), kPickTimer, 350, nullptr);
+    } else if (id == "clipboard") {
+        Dismiss();
+        SetTimer(Hwnd(), kClipTimer, 350, nullptr);
     }
     RequestFrame();
 }

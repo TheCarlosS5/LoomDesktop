@@ -4,7 +4,11 @@
 #include "loom/core/log.h"
 #include "loom/m3e/render/gpu.h"
 #include "loom/sys/secrets.h"
+#include "loom/sys/system_info.h"
+#include "tones.h"
 
+#define SECURITY_WIN32
+#include <security.h>
 #include <shellscalingapi.h>
 #include <shlobj.h>
 #include <knownfolders.h>
@@ -24,8 +28,8 @@ using loom::core::JsonQuote;
 
 namespace {
 
-constexpr float kMargin = 22.0f;  // shadow + edit chrome around the content (DIP)
-constexpr UINT_PTR kClockTimer = 1, kMusicTimer = 2, kPhotoTimer = 3;
+constexpr float kMargin = WidgetWindow::kMargin;
+constexpr UINT_PTR kClockTimer = 1, kMusicTimer = 2, kPhotoTimer = 3, kTimerTick = 4;
 const UINT kCustomizeMsg = RegisterWindowMessageW(L"LoomDesktop.Customize");
 
 bool Spanish() {
@@ -44,6 +48,9 @@ const char* TypeName(WidgetType t) {
         case WidgetType::Resources: return "resources";
         case WidgetType::Music: return "music";
         case WidgetType::Weather: return "weather";
+        case WidgetType::Calendar: return "calendar";
+        case WidgetType::Profile: return "profile";
+        case WidgetType::Timer: return "timer";
     }
     return "clock";
 }
@@ -53,8 +60,11 @@ int StyleCount(WidgetType t) {
         case WidgetType::Clock: return 4;
         case WidgetType::Photo: return 3;
         case WidgetType::Resources: return 2;
-        case WidgetType::Music: return 2;
-        case WidgetType::Weather: return 2;
+        case WidgetType::Music: return 3;
+        case WidgetType::Weather: return 3;
+        case WidgetType::Calendar: return 1;
+        case WidgetType::Profile: return 2;
+        case WidgetType::Timer: return 1;
     }
     return 1;
 }
@@ -105,6 +115,7 @@ bool WidgetWindow::Init(UINT dpi) {
     opts.no_activate = true;
     if (!Create(L"LoomDesktop Widget", 0, 0, 1, 1, dpi, opts)) return false;
     if (config.type == WidgetType::Photo) ReloadPhoto();
+    if (config.type == WidgetType::Profile) LoadProfile();
     Place();
     Show();
     owner_.PinToDesktop(Hwnd());
@@ -123,9 +134,18 @@ D2D1_SIZE_F WidgetWindow::ContentSize() const {
             return config.style == 2 ? D2D1::SizeF(360, 240) : D2D1::SizeF(240, 240);
         case WidgetType::Resources:
             return config.style == 1 ? D2D1::SizeF(320, 176) : D2D1::SizeF(360, 156);
-        case WidgetType::Weather:
-            return config.style == 1 ? D2D1::SizeF(360, 250) : D2D1::SizeF(300, 150);
+        case WidgetType::Weather: {
+            static const D2D1_SIZE_F sizes[] = {{300, 150}, {360, 276}, {360, 250}};
+            return sizes[std::clamp(config.style, 0, 2)];
+        }
+        case WidgetType::Calendar:
+            return D2D1::SizeF(330, 318);
+        case WidgetType::Profile:
+            return config.style == 1 ? D2D1::SizeF(220, 256) : D2D1::SizeF(400, 172);
+        case WidgetType::Timer:
+            return D2D1::SizeF(340, 236);
         case WidgetType::Music:
+            if (config.style == 2) return D2D1::SizeF(290, lyrics ? 452 : 410);
             return config.style == 1 ? D2D1::SizeF(300, lyrics ? 500 : 440) : D2D1::SizeF(420, lyrics ? 244 : 180);
     }
     return D2D1::SizeF(200, 200);
@@ -135,8 +155,8 @@ void WidgetWindow::Place() {
     const float s = DpiScale();
     const D2D1_SIZE_F size = ContentSize();
     const int m = static_cast<int>(std::lround(kMargin * s));
-    const int w = static_cast<int>(std::ceil(size.width * s)) + m * 2;
-    const int h = static_cast<int>(std::ceil(size.height * s)) + m * 2;
+    const int w = static_cast<int>(std::ceil(size.width * config.scale * s)) + m * 2;
+    const int h = static_cast<int>(std::ceil(size.height * config.scale * s)) + m * 2;
     const RECT work = WorkArea();
     if (config.x == INT_MIN) {
         // New: top right of the screen, clear of the desktop icons on the left.
@@ -183,6 +203,19 @@ void WidgetWindow::UpdateTimer() {
             if (owner_.Media().playing) SetTimer(Hwnd(), kMusicTimer, 250, nullptr);
             else KillTimer(Hwnd(), kMusicTimer);
             break;
+        case WidgetType::Timer:
+            if (timer_running_) SetTimer(Hwnd(), kTimerTick, 250, nullptr);
+            else KillTimer(Hwnd(), kTimerTick);
+            break;
+        case WidgetType::Calendar:
+        case WidgetType::Profile: {
+            // Calendar: today moves at midnight; profile: the "up for" time, once a minute.
+            SYSTEMTIME now{};
+            GetLocalTime(&now);
+            const UINT to_midnight = ((23 - now.wHour) * 3600 + (59 - now.wMinute) * 60 + (60 - now.wSecond)) * 1000u + 500u;
+            SetTimer(Hwnd(), kClockTimer, config.type == WidgetType::Calendar ? to_midnight : 60000u, nullptr);
+            break;
+        }
         case WidgetType::Photo:
             if (photo_ && photo_->frames.size() > 1) {
                 SetTimer(Hwnd(), kPhotoTimer, static_cast<UINT>(photo_->delays_ms[photo_frame_]), nullptr);
@@ -197,7 +230,9 @@ void WidgetWindow::UpdateTimer() {
 
 void WidgetWindow::OnTimer(UINT_PTR id) {
     if (id == kPhotoTimer && photo_ && !photo_->frames.empty()) photo_frame_ = (photo_frame_ + 1) % photo_->frames.size();
+    if (id == kClockTimer && config.type == WidgetType::Profile) LoadProfile();
     if (id == kClockTimer || id == kPhotoTimer) UpdateTimer();
+    if (id == kTimerTick && timer_running_ && TimerRemainingMs() <= 0) TimerFinished();
     RequestFrame();
 }
 
@@ -228,6 +263,22 @@ WidgetWindow::Hot WidgetWindow::HitTest(float x, float y) const {
 }
 
 void WidgetWindow::OnPointerMove(float x, float y) {
+    if (resizing_) {
+        // Diagonal drag on the corner handle: the content keeps its shape, from 60 % to 200 %.
+        POINT pt;
+        GetCursorPos(&pt);
+        const int dx = pt.x - drag_start_.x, dy = pt.y - drag_start_.y;
+        const D2D1_SIZE_F size = ContentSize();
+        const float aspect = size.width / std::max(1.0f, size.height);
+        const float grow = std::max(static_cast<float>(dx), static_cast<float>(dy) * aspect);
+        const float scale = std::clamp(resize_scale_ * (resize_width_px_ + grow) / std::max(1, resize_width_px_), 0.6f, 2.0f);
+        if (std::abs(scale - config.scale) > 0.004f) {
+            config.scale = std::round(scale * 100.0f) / 100.0f;
+            Place();
+            RequestFrame();
+        }
+        return;
+    }
     if (dragging_) {
         POINT pt;
         GetCursorPos(&pt);
@@ -252,6 +303,14 @@ void WidgetWindow::OnPointerLeave() {
 void WidgetWindow::OnPointerDown(PointerButton button, float x, float y) {
     if (button != PointerButton::Left) return;
     pressed_ = HitTest(x, y);
+    if (editing_ && pressed_ == Hot::Resize) {
+        resizing_ = true;
+        GetCursorPos(&drag_start_);
+        resize_scale_ = config.scale;
+        resize_width_px_ = static_cast<int>(std::lround(ContentSize().width * config.scale * DpiScale()));
+        SetCapture(Hwnd());
+        return;
+    }
     if (editing_ && pressed_ == Hot::Body) {
         dragging_ = true;
         GetCursorPos(&drag_start_);
@@ -264,6 +323,14 @@ void WidgetWindow::OnPointerDown(PointerButton button, float x, float y) {
 
 void WidgetWindow::OnPointerUp(PointerButton button, float x, float y) {
     if (button != PointerButton::Left) return;
+    if (resizing_) {
+        resizing_ = false;
+        pressed_ = Hot::None;
+        ReleaseCapture();
+        owner_.Save();
+        RequestFrame();
+        return;
+    }
     if (dragging_) {
         dragging_ = false;
         ReleaseCapture();
@@ -301,6 +368,17 @@ void WidgetWindow::OnPointerUp(PointerButton button, float x, float y) {
             }
             break;
         }
+        case Hot::TimerStart:
+        case Hot::TimerReset:
+        case Hot::TimerMinus:
+        case Hot::TimerPlus:
+        case Hot::TimerAuto:
+        case Hot::TimerSync:
+            TimerPress(h);
+            break;
+        case Hot::CalPrev: --cal_offset_; break;
+        case Hot::CalNext: ++cal_offset_; break;
+        case Hot::CalToday: cal_offset_ = 0; break;
         case Hot::Prev: owner_.services().media.Previous(); break;
         case Hot::Play: owner_.services().media.TogglePlayPause(); break;
         case Hot::Next: owner_.services().media.Next(); break;
@@ -326,7 +404,15 @@ ID2D1Bitmap1* WidgetWindow::Bitmap(ID2D1DeviceContext5* ctx, Microsoft::WRL::Com
 void WidgetWindow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     Painter p(ctx);
     hots_.clear();
-    const D2D1_RECT_F r = D2D1::RectF(kMargin, kMargin, w - kMargin, h - kMargin);
+    (void)w;
+    (void)h;
+    // The content is laid out at its natural size and scaled around its corner.
+    const D2D1_SIZE_F size = ContentSize();
+    const D2D1_RECT_F r = D2D1::RectF(kMargin, kMargin, kMargin + size.width, kMargin + size.height);
+    D2D1_MATRIX_3X2_F old;
+    ctx->GetTransform(&old);
+    ctx->SetTransform(D2D1::Matrix3x2F::Scale(config.scale, config.scale, D2D1::Point2F(kMargin, kMargin)) * old);
+    hot_scaled_ = true;
     if (editing_) AddHot(r, Hot::Body);
     switch (config.type) {
         case WidgetType::Clock: DrawClock(p, r); break;
@@ -334,8 +420,14 @@ void WidgetWindow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         case WidgetType::Resources: DrawResources(p, r); break;
         case WidgetType::Music: DrawMusic(p, r); break;
         case WidgetType::Weather: DrawWeather(p, r); break;
+        case WidgetType::Calendar: DrawCalendar(p, r); break;
+        case WidgetType::Profile: DrawProfile(p, r); break;
+        case WidgetType::Timer: DrawTimer(p, r); break;
     }
-    if (edit_reveal_.value > 0.01f) DrawEditChrome(p, r);
+    hot_scaled_ = false;
+    ctx->SetTransform(old);
+    const D2D1_RECT_F outer = D2D1::RectF(kMargin, kMargin, kMargin + size.width * config.scale, kMargin + size.height * config.scale);
+    if (edit_reveal_.value > 0.01f) DrawEditChrome(p, outer);
 }
 
 void WidgetWindow::DrawEditChrome(Painter& p, D2D1_RECT_F r) {
@@ -357,7 +449,144 @@ void WidgetWindow::DrawEditChrome(Painter& p, D2D1_RECT_F r) {
         p.Icon(b.icon, b.cx, r.top, 18.0f, b.fg);
         if (editing_) AddHot(br, b.id);
     }
+    // Resize handle on the bottom-right corner, as a window's.
+    {
+        const float cx = r.right, cy = r.bottom;
+        const D2D1_RECT_F br = D2D1::RectF(cx - 15.0f, cy - 15.0f, cx + 15.0f, cy + 15.0f);
+        p.Shadow(br, 15.0f, ColorRgba{0, 0, 0, 0.3f}, 4.0f, 1.0f);
+        p.FillCircle(cx, cy, 15.0f, hover_ == Hot::Resize || resizing_ ? c.primary.Mix(c.on_primary, 0.85f) : c.primary);
+        p.Icon(L"open_in_full", cx, cy, 16.0f, c.on_primary);
+        if (editing_) AddHot(br, Hot::Resize);
+        if (resizing_) {
+            const std::wstring pct = std::to_wstring(std::lround(config.scale * 100.0f)) + L"%";
+            const D2D1_RECT_F tag = D2D1::RectF(cx - 92.0f, cy - 13.0f, cx - 22.0f, cy + 13.0f);
+            p.FillRoundRect(tag, 13.0f, c.tooltip);
+            p.Text(pct, tag, c.on_tooltip, Font(13.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+    }
     p.PopLayer();
+}
+
+// ---- Pomodoro (Ambxst's): work and break phases, +/-1 min, auto-continue, pause the music on breaks
+
+WidgetWindow::TimerConfig WidgetWindow::ReadTimerConfig() const {
+    TimerConfig t;
+    int v[4] = {25, 5, 0, 0};
+    swscanf_s(config.path.c_str(), L"%d;%d;%d;%d", &v[0], &v[1], &v[2], &v[3]);
+    t.work_min = std::clamp(v[0], 1, 180);
+    t.break_min = std::clamp(v[1], 1, 60);
+    t.auto_next = v[2] != 0;
+    t.sync_media = v[3] != 0;
+    return t;
+}
+
+void WidgetWindow::WriteTimerConfig(const TimerConfig& t) {
+    config.path = std::to_wstring(t.work_min) + L";" + std::to_wstring(t.break_min) + L";" + (t.auto_next ? L"1" : L"0") + L";" +
+                  (t.sync_media ? L"1" : L"0");
+    owner_.Save();
+}
+
+int WidgetWindow::TimerRemainingMs() const {
+    if (timer_running_) {
+        const ULONGLONG now = GetTickCount64();
+        return timer_end_ > now ? static_cast<int>(timer_end_ - now) : 0;
+    }
+    if (timer_left_ms_ >= 0) return timer_left_ms_;
+    const TimerConfig t = ReadTimerConfig();
+    return (timer_work_ ? t.work_min : t.break_min) * 60000 + timer_extra_ms_;
+}
+
+void WidgetWindow::TimerPress(Hot id) {
+    TimerConfig t = ReadTimerConfig();
+    const sys::MediaState& media = owner_.Media();
+    switch (id) {
+        case Hot::TimerStart:
+            if (timer_running_) {
+                timer_left_ms_ = TimerRemainingMs();
+                timer_running_ = false;
+            } else {
+                timer_end_ = GetTickCount64() + static_cast<ULONGLONG>(TimerRemainingMs());
+                timer_running_ = true;
+                if (t.sync_media && timer_work_ && media.has_session && !media.playing) owner_.services().media.TogglePlayPause();
+            }
+            break;
+        case Hot::TimerReset:
+            timer_running_ = false;
+            timer_work_ = true;
+            timer_left_ms_ = -1;
+            timer_extra_ms_ = 0;
+            timer_rounds_ = 0;
+            break;
+        case Hot::TimerMinus:
+        case Hot::TimerPlus: {
+            const int delta = id == Hot::TimerPlus ? 60000 : -60000;
+            const int left = TimerRemainingMs();
+            const int next = std::clamp(left + delta, 1000, 180 * 60000);
+            timer_extra_ms_ += next - left;
+            if (timer_running_) timer_end_ = GetTickCount64() + static_cast<ULONGLONG>(next);
+            else timer_left_ms_ = next;
+            break;
+        }
+        case Hot::TimerAuto:
+            t.auto_next = !t.auto_next;
+            WriteTimerConfig(t);
+            break;
+        case Hot::TimerSync:
+            t.sync_media = !t.sync_media;
+            WriteTimerConfig(t);
+            break;
+        default:
+            break;
+    }
+    UpdateTimer();
+    RequestFrame();
+}
+
+void WidgetWindow::TimerFinished() {
+    const TimerConfig t = ReadTimerConfig();
+    PreviewSound(TonePath(timer_work_ ? "bell" : "arpeggio"));
+    if (timer_work_) ++timer_rounds_;
+    timer_work_ = !timer_work_;
+    timer_extra_ms_ = 0;
+    timer_left_ms_ = -1;
+    const sys::MediaState& media = owner_.Media();
+    if (t.sync_media && media.has_session && media.playing == !timer_work_) owner_.services().media.TogglePlayPause();
+    if (t.auto_next) {
+        timer_end_ = GetTickCount64() + static_cast<ULONGLONG>((timer_work_ ? t.work_min : t.break_min) * 60000);
+        timer_running_ = true;
+    } else {
+        timer_running_ = false;
+    }
+    UpdateTimer();
+}
+
+// ---- profile: the account picture, name and the wallpaper as a banner (Noctalia's card)
+
+void WidgetWindow::LoadProfile() {
+    const sys::UserPicture pic = sys::GetUserPicture();
+    if (pic.path != avatar_path_ || !avatar_) {
+        avatar_path_ = pic.path;
+        avatar_custom_ = pic.custom;
+        avatar_ = pic.path.empty() ? nullptr : sys::DecodeAnimation(pic.path, 320, 320, 1);
+        avatar_bitmap_.Reset();
+    }
+    wchar_t buf[256]{};
+    ULONG n = 256;
+    user_name_ = GetUserNameExW(NameDisplay, buf, &n) && buf[0] ? buf : L"";
+    DWORD m = 256;
+    std::wstring login = GetUserNameW(buf, &m) ? buf : L"";
+    if (user_name_.empty()) user_name_ = login;
+    DWORD c = 256;
+    wchar_t host[256]{};
+    if (GetComputerNameExW(ComputerNameDnsHostname, host, &c)) login += L"@" + std::wstring(host);
+    user_login_ = login;
+    wchar_t wall[MAX_PATH * 2]{};
+    if (!SystemParametersInfoW(SPI_GETDESKWALLPAPER, static_cast<UINT>(std::size(wall)), wall, 0)) wall[0] = 0;
+    if (wall != wallpaper_path_) {
+        wallpaper_path_ = wall;
+        wallpaper_ = wall[0] ? sys::DecodeAnimation(wall, 800, 450, 1) : nullptr;
+        wallpaper_bitmap_.Reset();
+    }
 }
 
 // ======================================================================================
@@ -407,6 +636,7 @@ void DesktopWidgets::Load() {
             c.y = static_cast<int>(item["y"].num(INT_MIN));
             c.style = std::clamp(static_cast<int>(item["style"].num(0)), 0, StyleCount(c.type) - 1);
             c.path = item["path"].wstr();
+            c.scale = std::clamp(static_cast<float>(item["scale"].num(1.0)), 0.6f, 2.0f);
             configs.push_back(std::move(c));
         }
     }
@@ -424,7 +654,8 @@ void DesktopWidgets::Save() const {
         const WidgetConfig& c = widgets_[i]->config;
         if (i) json += ",";
         json += "\n  {\"type\":\"" + std::string(TypeName(c.type)) + "\",\"x\":" + std::to_string(c.x) + ",\"y\":" + std::to_string(c.y) +
-                ",\"style\":" + std::to_string(c.style) + ",\"path\":" + JsonQuote(c.path) + "}";
+                ",\"style\":" + std::to_string(c.style) + ",\"scale\":" + std::to_string(c.scale).substr(0, 4) +
+                ",\"path\":" + JsonQuote(c.path) + "}";
     }
     json += "\n]\n";
     sys::WriteTextFile(sys::LoomDataPath(L"widgets.json"), core::FromUtf8(json));
@@ -614,7 +845,7 @@ void DesktopWidgets::RefreshWeather() {
         sys::HttpRequest req;
         req.url = L"https://api.open-meteo.com/v1/forecast?latitude=" + place.substr(0, a) + L"&longitude=" + place.substr(a + 1, b - a - 1) +
                   L"&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day"
-                  L"&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=4";
+                  L"&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=5";
         weather_calls_.push_back(sys::HttpStart(std::move(req), nullptr, [this, notify, place](sys::HttpResult r) {
             if (r.cancelled) return;
             WeatherState w = r.status == 200 ? ParseForecast(r.body) : WeatherState{};
@@ -718,7 +949,7 @@ void DesktopWidgets::UnregisterDesktopMenu() {
 // WidgetEditor
 
 namespace {
-constexpr float kEditorW = 700.0f;
+constexpr float kEditorW = 1000.0f;
 constexpr float kEditorH = 214.0f;
 constexpr float kEditorMargin = 20.0f;
 }  // namespace
@@ -867,8 +1098,8 @@ void WidgetEditor::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     p.Icon(L"widgets", card.left + 34.0f, card.top + 34.0f, 24.0f, c.primary);
     p.Text(T(L"Desktop widgets", L"Widgets del escritorio"), D2D1::RectF(card.left + 56.0f, card.top + 16.0f, card.right - 140.0f, card.top + 52.0f),
            c.on_layer0, Font(iis::font_size::kHuge, 600.0f));
-    p.Text(T(L"Drag widgets to move them · the palette changes the style · × removes",
-             L"Arrastra los widgets para moverlos · la paleta cambia el estilo · × los quita"),
+    p.Text(T(L"Drag widgets to move them · the palette changes the style · the corner resizes · × removes",
+             L"Arrastra los widgets para moverlos · la paleta cambia el estilo · la esquina cambia el tamaño · × los quita"),
            D2D1::RectF(card.left + 24.0f, card.top + 52.0f, card.right - 24.0f, card.top + 76.0f), c.subtext, Font(iis::font_size::kSmall));
 
     const D2D1_RECT_F done = D2D1::RectF(card.right - 124.0f, card.top + 18.0f, card.right - 20.0f, card.top + 52.0f);
@@ -885,7 +1116,10 @@ void WidgetEditor::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
                                       {L"image", L"Photo", L"Foto"},
                                       {L"memory", L"CPU and RAM", L"CPU y RAM"},
                                       {L"music_note", L"Music", L"Música"},
-                                      {L"partly_cloudy_day", L"Weather", L"Clima"}};
+                                      {L"partly_cloudy_day", L"Weather", L"Clima"},
+                                      {L"calendar_month", L"Calendar", L"Calendario"},
+                                      {L"account_circle", L"Profile", L"Perfil"},
+                                      {L"timer", L"Pomodoro", L"Pomodoro"}};
     if (city_mode_) {
         // The weather widget's place: a city name, looked up with Open-Meteo.
         const D2D1_RECT_F row = D2D1::RectF(card.left + 24.0f, card.top + 96.0f, card.right - 24.0f, card.top + 144.0f);

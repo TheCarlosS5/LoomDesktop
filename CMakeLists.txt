@@ -90,7 +90,7 @@ add_library(loom_sys STATIC
 target_include_directories(loom_sys PUBLIC libs/sys/include)
 target_link_libraries(loom_sys PUBLIC
     loom_core loom_mcu
-    user32 shell32 shcore windowscodecs ole32 oleaut32 dwmapi version propsys
+    user32 shell32 shcore windowscodecs ole32 oleaut32 dwmapi version propsys advapi32 winmm
     iphlpapi wlanapi pdh winhttp crypt32 dxva2 wbemuuid powrprof
     windowsapp  # C++/WinRT (media sessions)
 )
@@ -140,6 +140,9 @@ add_executable(loom-shell WIN32
     apps/shell/src/lyrics.cpp
     apps/shell/src/widgets.cpp
     apps/shell/src/widget_draw.cpp
+    apps/shell/src/stickers.cpp
+    apps/shell/src/tones.cpp
+    apps/shell/src/color_picker.cpp
     apps/shell/src/start_icons.cpp
     apps/shell/src/settings.cpp
     apps/shell/src/settings_window.cpp

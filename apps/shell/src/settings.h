@@ -29,6 +29,12 @@ struct LoomSettings {
     bool dock_enabled = true;
     bool dock_monochrome = true;
     bool dock_pinned = false;
+    bool dock_start_left = true;      // Start button first, as Windows' taskbar
+    std::string sticker;              // right sidebar sticker: gallery id, "custom" or "" (none)
+    std::string notify_sound = "windows";  // Windows' notification sound: "windows", a Loom tone id or "custom"
+    std::wstring notify_sound_custom;      // the WAV chosen for "custom"
+    std::wstring notify_sound_original;    // Windows' own sound, saved before Loom first changed it
+    bool notify_sound_saved = false;
     std::string dock_icon = "apps";   // start button look (start_icons.h)
 
     // Desktop widgets / media

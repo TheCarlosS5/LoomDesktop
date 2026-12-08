@@ -45,6 +45,12 @@ LoomSettings LoadSettings() {
     ReadBool(j, "dockEnabled", s.dock_enabled);
     ReadBool(j, "dockMonochrome", s.dock_monochrome);
     ReadBool(j, "dockPinned", s.dock_pinned);
+    ReadBool(j, "dockStartLeft", s.dock_start_left);
+    if (!j["sticker"].IsNull()) s.sticker = j["sticker"].str();
+    if (!j["notifySound"].IsNull()) s.notify_sound = j["notifySound"].str("windows");
+    s.notify_sound_custom = j["notifySoundCustom"].wstr();
+    s.notify_sound_original = j["notifySoundOriginal"].wstr();
+    ReadBool(j, "notifySoundSaved", s.notify_sound_saved);
     if (!j["dockIcon"].IsNull()) s.dock_icon = j["dockIcon"].str("apps");
     ReadBool(j, "hideTaskbar", s.hide_taskbar);
     ReadBool(j, "launcherHotkey", s.launcher_hotkey);
@@ -69,6 +75,12 @@ void SaveSettings(const LoomSettings& s) {
     out += "  \"dockEnabled\": " + Bool(s.dock_enabled) + ",\n";
     out += "  \"dockMonochrome\": " + Bool(s.dock_monochrome) + ",\n";
     out += "  \"dockPinned\": " + Bool(s.dock_pinned) + ",\n";
+    out += "  \"dockStartLeft\": " + Bool(s.dock_start_left) + ",\n";
+    out += "  \"sticker\": " + core::JsonQuote(std::string_view(s.sticker)) + ",\n";
+    out += "  \"notifySound\": " + core::JsonQuote(std::string_view(s.notify_sound)) + ",\n";
+    out += "  \"notifySoundCustom\": " + core::JsonQuote(std::wstring_view(s.notify_sound_custom)) + ",\n";
+    out += "  \"notifySoundOriginal\": " + core::JsonQuote(std::wstring_view(s.notify_sound_original)) + ",\n";
+    out += "  \"notifySoundSaved\": " + Bool(s.notify_sound_saved) + ",\n";
     out += "  \"dockIcon\": " + core::JsonQuote(std::string_view(s.dock_icon)) + ",\n";
     out += "  \"hideTaskbar\": " + Bool(s.hide_taskbar) + ",\n";
     out += "  \"launcherHotkey\": " + Bool(s.launcher_hotkey) + ",\n";

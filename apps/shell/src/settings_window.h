@@ -9,7 +9,13 @@
 #include "loom/m3e/render/painter.h"
 #include "loom/m3e/tokens/ii_theme.h"
 
+#include "loom/sys/image_decode.h"
+
+#include <wrl/client.h>
+
 #include <functional>
+#include <memory>
+#include <set>
 #include <map>
 #include <string>
 #include <vector>
@@ -36,6 +42,10 @@ public:
     std::function<void(const LoomSettings&)> on_change;
     /// Whether a shortcut (HotkeyId) is owned by another app or by Windows.
     std::function<bool(int)> shortcut_taken;
+    /// sticker.gif changed (the right sidebar reloads it).
+    std::function<void()> on_sticker_changed;
+    /// "Customize widgets": opens the desktop widgets editor.
+    std::function<void()> on_open_widgets;
 
 protected:
     bool OnTick(float dt) override;
@@ -49,7 +59,7 @@ protected:
     bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
 
 private:
-    enum class HotId { None, Close, Page, Switch, Choice, Swatch, Link, StartIcon };
+    enum class HotId { None, Close, Page, Switch, Choice, Swatch, Link, StartIcon, Sticker };
     struct Hot {
         D2D1_RECT_F rect{};
         HotId id = HotId::None;
@@ -84,6 +94,19 @@ private:
     void DrawBar(m3e::Painter& p, float& y);
     void DrawDock(m3e::Painter& p, float& y);
     void DrawSystem(m3e::Painter& p, float& y);
+    void DrawExtras(m3e::Painter& p, float& y);
+    float StickerTiles(m3e::Painter& p, float y);
+    void ChooseSticker(int index);
+    void ChooseTone(int index);
+    ID2D1Bitmap1* StickerThumb(ID2D1DeviceContext5* ctx, const std::string& id);
+    struct Thumb {
+        std::shared_ptr<sys::Animation> image;
+        Microsoft::WRL::ComPtr<ID2D1Bitmap1> bitmap;
+        uint64_t generation = 0;
+    };
+    std::map<std::string, Thumb> thumbs_;
+    std::set<std::string> fetching_;
+    bool prefetched_ = false;
     void DrawAbout(m3e::Painter& p, float& y);
     void RunLink(int key);
 
