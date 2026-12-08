@@ -552,13 +552,18 @@ void Launcher::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
     const float x0 = std::round((w - content_w) * 0.5f);
     const float y0 = kElev - 10.0f * (1.0f - v);
     content_ = D2D1::RectF(x0, y0, x0 + content_w, y0 + kBarH + list_h);
+    const float rad = macos_mode_ ? 18.0f : kRadius;
 
     p.PushOpacity(std::min(1.0f, v * 1.4f));
-    p.Shadow(content_, kRadius, ColorRgba{0, 0, 0, 0.45f});
-    p.FillRoundRect(content_, kRadius, colors_.layer2);
-    p.PushRoundMask(content_, kRadius);
+    if (macos_mode_) {
+        p.GlassPanel(content_, rad, colors_.layer0, dark_, 0.92f, true);
+    } else {
+        p.Shadow(content_, rad, ColorRgba{0, 0, 0, 0.45f});
+        p.FillRoundRect(content_, rad, colors_.layer2);
+    }
+    p.PushRoundMask(content_, rad);
 
-    // ---- Search bar: prefix-dependent symbol in a shape, then the field.
+    // ---- Search bar: macOS Spotlight clean lens, or M3E prefix-dependent shape.
     const std::wstring raw = Trim(query_);
     const wchar_t prefix = raw.empty() ? 0 : raw[0];
     const wchar_t* symbol = prefix == L'/'   ? L"settings_suggest"
@@ -568,19 +573,28 @@ void Launcher::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
                             : prefix == L'?' ? L"travel_explore"
                                              : L"search";
     const float bar_cy = y0 + kBarH * 0.5f;
-    p.FillCircle(x0 + kLeftPad + kShape * 0.5f, bar_cy, kShape * 0.5f, colors_.secondary_container);
-    p.Icon(symbol, x0 + kLeftPad + kShape * 0.5f, bar_cy, iis::font_size::kHuge, colors_.on_secondary_container);
+    if (macos_mode_) {
+        p.Icon(symbol, x0 + kLeftPad + kShape * 0.5f, bar_cy, 25.0f, colors_.on_layer0.WithAlpha(0.75f));
+    } else {
+        p.FillCircle(x0 + kLeftPad + kShape * 0.5f, bar_cy, kShape * 0.5f, colors_.secondary_container);
+        p.Icon(symbol, x0 + kLeftPad + kShape * 0.5f, bar_cy, iis::font_size::kHuge, colors_.on_secondary_container);
+    }
 
     const float fx = x0 + kLeftPad + kShape + kGap;
     field_rect_ = D2D1::RectF(fx, bar_cy - kFieldH * 0.5f, fx + field_w, bar_cy + kFieldH * 0.5f);
     const D2D1_RECT_F text_box = D2D1::RectF(fx + 4.0f, bar_cy - 11.0f, fx + field_w - 4.0f, bar_cy + 11.0f);
-    field_.Render(p, text_box, colors_.on_layer2, colors_.subtext, colors_.primary.WithAlpha(0.35f), colors_.primary,
-                  T(L"Search, calculate or run", L"Buscar, calcular o ejecutar"), true);
+    const ColorRgba mac_blue = dark_ ? ColorRgba{0.04f, 0.52f, 1.0f, 1.0f} : ColorRgba{0.0f, 0.48f, 1.0f, 1.0f};
+    field_.Render(p, text_box, colors_.on_layer0, colors_.subtext, (macos_mode_ ? mac_blue : colors_.primary).WithAlpha(0.35f),
+                  macos_mode_ ? mac_blue : colors_.primary,
+                  macos_mode_ ? T(L"Spotlight Search", L"Búsqueda en Spotlight")
+                              : T(L"Search, calculate or run", L"Buscar, calcular o ejecutar"),
+                  true);
 
     // ---- Results
     list_rect_ = D2D1::RectF(x0, y0 + kBarH + 1.0f, x0 + content_w, content_.bottom);
     if (list_h > 0.5f) {
-        p.FillRect(D2D1::RectF(x0, y0 + kBarH, x0 + content_w, y0 + kBarH + 1.0f), colors_.outline_variant);
+        const ColorRgba div = macos_mode_ ? (dark_ ? ColorRgba{1, 1, 1, 0.12f} : ColorRgba{0, 0, 0, 0.10f}) : colors_.outline_variant;
+        p.FillRect(D2D1::RectF(x0, y0 + kBarH, x0 + content_w, y0 + kBarH + 1.0f), div);
         p.PushRoundMask(list_rect_, 0.0f);
         const float row_l = x0 + kRowInset, row_r = x0 + content_w - kRowInset;
         const float base = list_rect_.top + kListMargin - scroll_.value;
@@ -590,15 +604,19 @@ void Launcher::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
         if (std::fabs(highlight_y_.target - target_y) > 0.1f) highlight_y_.SetTarget(target_y);
         if (!results_.empty()) {
             const bool pressed = pressed_row_ >= 0 && static_cast<size_t>(pressed_row_) == selected_;
-            p.FillRoundRect(D2D1::RectF(row_l, base + highlight_y_.value, row_r, base + highlight_y_.value + kRowH), iis::rounding::kNormal,
-                            pressed ? colors_.primary_container_active : colors_.primary_container);
+            const ColorRgba hl = macos_mode_
+                ? mac_blue.WithAlpha(pressed ? 0.98f : 0.88f)
+                : (pressed ? colors_.primary_container_active : colors_.primary_container);
+            p.FillRoundRect(D2D1::RectF(row_l, base + highlight_y_.value, row_r, base + highlight_y_.value + kRowH),
+                            macos_mode_ ? 11.0f : iis::rounding::kNormal, hl);
         }
         for (size_t i = 0; i < results_.size(); ++i) {
             const float ry = base + static_cast<float>(i) * (kRowH + kRowGap);
             if (ry + kRowH < list_rect_.top || ry > list_rect_.bottom) continue;
             const Result& r = results_[i];
             const bool sel = i == selected_;
-            const ColorRgba fg = sel ? colors_.on_primary_container : colors_.on_layer2;
+            const ColorRgba sel_fg = macos_mode_ ? ColorRgba{1.0f, 1.0f, 1.0f, 1.0f} : colors_.on_primary_container;
+            const ColorRgba fg = sel ? sel_fg : colors_.on_layer2;
             const D2D1_RECT_F row = D2D1::RectF(row_l, ry, row_r, ry + kRowH);
             float tx = row.left + kRowPad;
             const float icy = Center(row);
@@ -619,14 +637,14 @@ void Launcher::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
                 p.Text(r.verb, D2D1::RectF(right - vw, row.top, right, row.bottom), fg, vf);
                 right -= vw + 10.0f;
             }
-            p.Text(r.type, D2D1::RectF(tx, row.top + 6.0f, right, row.top + 22.0f), sel ? colors_.on_primary_container : colors_.subtext,
+            p.Text(r.type, D2D1::RectF(tx, row.top + 6.0f, right, row.top + 22.0f), sel ? sel_fg.WithAlpha(0.85f) : colors_.subtext,
                    Font(iis::font_size::kSmaller));
             p.Text(r.name, D2D1::RectF(tx, row.top + 21.0f, right, row.bottom - 5.0f), fg, Font(iis::font_size::kSmall));
         }
         p.PopLayer();
     }
     p.PopLayer();
-    p.StrokeRoundRect(content_, kRadius, colors_.layer0_border, 1.0f);
+    if (!macos_mode_) p.StrokeRoundRect(content_, rad, colors_.layer0_border, 1.0f);
     p.PopLayer();
 }
 

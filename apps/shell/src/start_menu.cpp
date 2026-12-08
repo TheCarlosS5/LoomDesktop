@@ -589,16 +589,27 @@ void StartMenu::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     panel_ = D2D1::RectF(kElev, h - kElev - panel_h + dy, w - kElev, h - kElev + dy);
 
     p.PushOpacity(std::min(1.0f, v * 1.4f));
-    p.Shadow(panel_, kRadius, ColorRgba{0, 0, 0, 0.45f});
-    p.FillRoundRect(panel_, kRadius, colors_.layer0);
+    const float rad = macos_mode_ ? 24.0f : kRadius;
+    if (macos_mode_) {
+        p.GlassPanel(panel_, rad, colors_.layer0, dark_, 0.91f, true);
+    } else {
+        p.Shadow(panel_, rad, ColorRgba{0, 0, 0, 0.45f});
+        p.FillRoundRect(panel_, rad, colors_.layer0);
+    }
     hots_.push_back({panel_, HotId::Panel, 0});
 
     // ---- Search pill: typing anywhere searches too.
     const D2D1_RECT_F search = D2D1::RectF(panel_.left + kPad, panel_.top + kPad, panel_.right - kPad, panel_.top + kPad + kSearchH);
     const bool search_hover = hover_.id == HotId::Search;
-    p.FillRoundRect(search, kSearchH * 0.5f, search_hover ? colors_.layer1_hover : colors_.layer1);
+    if (macos_mode_) {
+        p.FillRoundRect(search, 14.0f, ColorRgba{1.0f, 1.0f, 1.0f, search_hover ? (dark_ ? 0.14f : 0.65f) : (dark_ ? 0.08f : 0.48f)});
+        p.StrokeRoundRect(search, 14.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.16f : 0.65f}, 1.0f);
+    } else {
+        p.FillRoundRect(search, kSearchH * 0.5f, search_hover ? colors_.layer1_hover : colors_.layer1);
+    }
     p.Icon(L"search", search.left + 26.0f, CenterY(search), 24.0f, colors_.on_layer1);
-    p.Text(T(L"Type to search apps, calculate or run", L"Escribe para buscar apps, calcular o ejecutar"),
+    p.Text(macos_mode_ ? T(L"Spotlight Search · Type to find apps or run", L"Spotlight · Escribe para buscar apps o ejecutar")
+                       : T(L"Type to search apps, calculate or run", L"Escribe para buscar apps, calcular o ejecutar"),
            D2D1::RectF(search.left + 50.0f, search.top, search.right - 20.0f, search.bottom), colors_.subtext, Font(iis::font_size::kSmall));
     hots_.push_back({search, HotId::Search, 0});
 
@@ -633,7 +644,7 @@ void StartMenu::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
 
     DrawFooter(p);
     if (popup_open_) DrawPopup(p);
-    p.StrokeRoundRect(panel_, kRadius, colors_.layer0_border, 1.0f);
+    if (!macos_mode_) p.StrokeRoundRect(panel_, rad, colors_.layer0_border, 1.0f);
     p.PopLayer();
 }
 

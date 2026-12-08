@@ -1,5 +1,6 @@
 #include "ii_bar.h"
 #include "seasonal.h"
+#include "start_icons.h"
 #include "strings.h"
 
 #include "loom/core/log.h"
@@ -293,7 +294,7 @@ void IiBar::ApplySettings(const LoomSettings& s, bool animate) {
 
 void IiBar::UpdateCornersVisibility() {
     if (!corner_left_ || !corner_right_) return;
-    const bool want = show_corners_ && !hidden_for_fullscreen_ && bar_style_ == 0 && bar_transparency_ == 0;
+    const bool want = show_corners_ && (!hidden_for_fullscreen_ || start_open_) && bar_style_ == 0 && bar_transparency_ == 0 && !macos_mode_;
     if (want) {
         corner_left_->Show();
         corner_right_->Show();
@@ -387,12 +388,15 @@ int IiBar::HitModule(float x) const {
     return -1;
 }
 
-void IiBar::SetFullscreenHidden(bool hidden) {
-    if (hidden == hidden_for_fullscreen_) return;
-    hidden_for_fullscreen_ = hidden;
-    if (on_fullscreen) on_fullscreen(hidden);
-    // Step aside for full-screen apps and games, as ii-windows did, without fighting them.
-    if (hidden) {
+void IiBar::SetStartOpen(bool open) {
+    if (open == start_open_) return;
+    start_open_ = open;
+    UpdateBarVisibility();
+}
+
+void IiBar::UpdateBarVisibility() {
+    const bool hide_now = hidden_for_fullscreen_ && !start_open_;
+    if (hide_now) {
         HideTrayTip();
         if (tray_overflow_) tray_overflow_->Dismiss();
         Hide();
@@ -400,8 +404,19 @@ void IiBar::SetFullscreenHidden(bool hidden) {
         if (corner_right_) corner_right_->Hide();
     } else {
         Show();
+        if (start_open_ && Hwnd()) {
+            SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
         UpdateCornersVisibility();
+        RequestFrame();
     }
+}
+
+void IiBar::SetFullscreenHidden(bool hidden) {
+    if (hidden == hidden_for_fullscreen_) return;
+    hidden_for_fullscreen_ = hidden;
+    if (on_fullscreen) on_fullscreen(hidden);
+    UpdateBarVisibility();
 }
 
 void IiBar::ArmClockTimer() {
@@ -1082,18 +1097,26 @@ void IiBar::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
 
     const float base_alpha = std::clamp(1.0f - static_cast<float>(bar_transparency_) / 100.0f, 0.18f, 1.0f);
     const ColorRgba bar_bg = colors_.layer0.WithAlpha(base_alpha);
-    const ColorRgba rim = macos_mode_ ? ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.16f : 0.45f}
+    const ColorRgba rim = macos_mode_ ? ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.20f : 0.65f}
                                       : colors_.layer0_border.WithAlpha(std::max(0.35f, base_alpha));
-    const ColorRgba sub_bg = colors_.layer1.WithAlpha(bar_style_ == 2 ? 0.0f : (macos_mode_ ? 0.48f : std::min(1.0f, base_alpha + 0.08f)));
+    const ColorRgba sub_bg = colors_.layer1.WithAlpha(bar_style_ == 2 ? 0.0f : (macos_mode_ ? 0.34f : std::min(1.0f, base_alpha + 0.08f)));
 
     if (bar_style_ == 0) {
-        p.FillRect(D2D1::RectF(0, 0, w, h), bar_bg);
-        if (bar_transparency_ > 0 || macos_mode_) {
-            p.FillRect(D2D1::RectF(0, h - 1.0f, w, h), rim.WithAlpha(rim.a * 0.6f));
+        if (macos_mode_) {
+            p.GlassPanel(D2D1::RectF(-1.0f, -1.0f, w + 1.0f, h), 0.0f, colors_.layer0, dark_, base_alpha, false);
+        } else {
+            p.FillRect(D2D1::RectF(0, 0, w, h), bar_bg);
+            if (bar_transparency_ > 0) {
+                p.FillRect(D2D1::RectF(0, h - 1.0f, w, h), rim.WithAlpha(rim.a * 0.6f));
+            }
         }
     } else if (bar_style_ == 1) {
-        p.FillRoundRect(layout_.bar_frame, iis::rounding::kFull, bar_bg);
-        p.StrokeRoundRect(layout_.bar_frame, iis::rounding::kFull, rim, 1.0f);
+        if (macos_mode_) {
+            p.GlassPanel(layout_.bar_frame, iis::rounding::kFull, colors_.layer0, dark_, base_alpha, false);
+        } else {
+            p.FillRoundRect(layout_.bar_frame, iis::rounding::kFull, bar_bg);
+            p.StrokeRoundRect(layout_.bar_frame, iis::rounding::kFull, rim, 1.0f);
+        }
     }
 
     auto draw_mod = [&](BarMod m) {
@@ -1106,8 +1129,12 @@ void IiBar::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         if (hidden_in_edit) p.PushOpacity(0.38f);
 
         if (bar_style_ == 2) {
-            p.FillRoundRect(r, iis::rounding::kFull, bar_bg);
-            p.StrokeRoundRect(r, iis::rounding::kFull, rim, 1.0f);
+            if (macos_mode_) {
+                p.GlassPanel(r, iis::rounding::kFull, colors_.layer0, dark_, base_alpha, false);
+            } else {
+                p.FillRoundRect(r, iis::rounding::kFull, bar_bg);
+                p.StrokeRoundRect(r, iis::rounding::kFull, rim, 1.0f);
+            }
         }
 
         switch (m) {
@@ -1180,10 +1207,16 @@ void IiBar::DrawProgressIcon(Painter& p, float cx, float cy, float fraction, con
 }
 
 void IiBar::DrawLeftSide(Painter& p, const Layout& l) {
-    const ColorRgba hover_bg = colors_.layer1_hover.WithAlpha(colors_.layer1_hover.a * left_hover_.value);
-    p.FillRoundRect(l.left_button, iis::rounding::kFull, hover_bg);
+    const ColorRgba hover_bg = macos_mode_
+        ? ColorRgba{1.0f, 1.0f, 1.0f, (dark_ ? 0.14f : 0.35f) * left_hover_.value}
+        : colors_.layer1_hover.WithAlpha(colors_.layer1_hover.a * left_hover_.value);
+    p.FillRoundRect(l.left_button, macos_mode_ ? 7.0f : iis::rounding::kFull, hover_bg);
     const float bcx = (l.left_button.left + l.left_button.right) * 0.5f;
-    p.Icon(L"auto_awesome", bcx, l.height * 0.5f, iis::font_size::kLarger, colors_.on_layer0, 1.0f);
+    if (macos_mode_) {
+        DrawStartIcon(p, "apple", bcx, l.height * 0.5f, 18.0f, colors_.on_layer0);
+    } else {
+        p.Icon(L"auto_awesome", bcx, l.height * 0.5f, iis::font_size::kLarger, colors_.on_layer0, 1.0f);
+    }
     if (christmas_) DrawSantaHat(p, bcx - 2.0f, l.height * 0.5f - 4.0f, 13.0f, -14.0f);
 
     const auto& s = Strings::Get();
@@ -1191,7 +1224,7 @@ void IiBar::DrawLeftSide(Painter& p, const Layout& l) {
     if (active_.is_desktop) {
         wchar_t ws[64]{};
         swprintf_s(ws, s.workspace_fmt, desktops_.current + 1);
-        top = s.desktop;
+        top = macos_mode_ ? L"Finder" : s.desktop;
         bottom = ws;
     } else {
         top = active_.app_name;
@@ -1199,8 +1232,19 @@ void IiBar::DrawLeftSide(Painter& p, const Layout& l) {
     }
     const D2D1_RECT_F aw = l.active_window;
     const float cy = l.height * 0.5f;
-    p.Text(top, D2D1::RectF(aw.left, cy - 15.0f, aw.right, cy - 1.0f), colors_.subtext, Font(iis::font_size::kSmaller));
-    p.Text(bottom, D2D1::RectF(aw.left, cy - 3.0f, aw.right, cy + 15.0f), colors_.on_layer0, Font(iis::font_size::kSmall));
+    if (macos_mode_) {
+        // Authentic macOS Menu Bar: bold active app name on a single clean baseline + subtle window title.
+        const FontSpec app_f = Font(13.5f, 700.0f);
+        const float app_w = std::min(aw.right - aw.left, Painter::TextWidth(top, app_f) + 6.0f);
+        p.Text(top, D2D1::RectF(aw.left, 0.0f, aw.left + app_w, l.height), colors_.on_layer0, app_f);
+        if (!bottom.empty() && aw.left + app_w + 26.0f < aw.right) {
+            p.Text(bottom, D2D1::RectF(aw.left + app_w + 8.0f, 0.0f, aw.right, l.height),
+                   colors_.on_layer0.WithAlpha(0.62f), Font(12.5f, 400.0f));
+        }
+    } else {
+        p.Text(top, D2D1::RectF(aw.left, cy - 15.0f, aw.right, cy - 1.0f), colors_.subtext, Font(iis::font_size::kSmaller));
+        p.Text(bottom, D2D1::RectF(aw.left, cy - 3.0f, aw.right, cy + 15.0f), colors_.on_layer0, Font(iis::font_size::kSmall));
+    }
 }
 
 void IiBar::DrawResourcesAndMedia(Painter& p, const Layout& l) {

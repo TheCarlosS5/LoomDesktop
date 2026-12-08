@@ -292,9 +292,48 @@ void SidebarRight::ActivateTile(const std::string& id, bool right_click) {
 void SidebarRight::DrawTile(Painter& p, D2D1_RECT_F tr, const QsTile& tile, int index, bool editing) {
     const TileView v = ViewOf(tile.id);
     p.PushOpacity(v.enabled || editing ? 1.0f : 0.45f);
+    const bool hover = !editing && IsHover(HotId::Tile, index);
+    if (macos_mode_) {
+        // Apple Control Center tile: frosted squircle card + vibrant iOS blue active medallion.
+        const ColorRgba ios_blue = dark_ ? ColorRgba{0.04f, 0.52f, 1.0f, 1.0f} : ColorRgba{0.0f, 0.48f, 1.0f, 1.0f};
+        const ColorRgba card_bg = (v.on && !tile.wide)
+            ? (hover ? ios_blue.Mix(ColorRgba{1, 1, 1, 1}, 0.88f) : ios_blue)
+            : ColorRgba{1.0f, 1.0f, 1.0f, hover ? (dark_ ? 0.14f : 0.72f) : (dark_ ? 0.08f : 0.55f)};
+        p.FillRoundRect(tr, 15.0f, card_bg);
+        p.StrokeRoundRect(tr, 15.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.12f : 0.65f}, 0.9f);
+        if (tile.wide) {
+            const bool chevron = v.detail && !editing;
+            p.FillCircle(tr.left + 26.0f, Center(tr), 16.0f, v.on ? ios_blue : ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.14f : 0.20f});
+            const ColorRgba ic_fg = v.on ? ColorRgba{1.0f, 1.0f, 1.0f, 1.0f} : colors_.on_layer0;
+            p.Icon(v.icon, tr.left + 26.0f, Center(tr), 19.0f, ic_fg, v.on ? 1.0f : 0.0f);
+            const float text_right = tr.right - (chevron ? 34.0f : 10.0f);
+            p.Text(v.title, D2D1::RectF(tr.left + 48.0f, tr.top + 9.0f, text_right, Center(tr) + 1.0f), colors_.on_layer0,
+                   Font(iis::font_size::kSmallie, 600.0f));
+            p.Text(v.status, D2D1::RectF(tr.left + 48.0f, Center(tr) - 1.0f, text_right, tr.bottom - 8.0f), colors_.subtext,
+                   Font(iis::font_size::kSmaller));
+            if (index >= 0 && (v.enabled || editing)) AddHot(tr, HotId::Tile, index);
+            if (chevron && index >= 0 && v.enabled) {
+                const D2D1_RECT_F more = D2D1::RectF(tr.right - 36.0f, tr.top + 8.0f, tr.right - 6.0f, tr.bottom - 8.0f);
+                if (IsHover(HotId::TileMore, index)) p.FillRoundRect(more, iis::rounding::kFull, colors_.on_layer0.WithAlpha(0.10f));
+                p.Icon(L"chevron_right", MidX(more), Center(more), 18.0f, colors_.subtext);
+                AddHot(more, HotId::TileMore, index);
+            }
+        } else {
+            const ColorRgba fg = v.on ? ColorRgba{1.0f, 1.0f, 1.0f, 1.0f} : colors_.on_layer0;
+            p.Icon(v.icon, MidX(tr), Center(tr), 21.0f, fg, v.on ? 1.0f : 0.0f);
+            if (index >= 0 && (v.enabled || editing)) AddHot(tr, HotId::Tile, index);
+        }
+        p.PopLayer();
+        if (editing && index >= 0) {
+            const D2D1_RECT_F badge = D2D1::RectF(tr.right - 22.0f, tr.top - 4.0f, tr.right + 2.0f, tr.top + 20.0f);
+            p.FillCircle(MidX(badge), Center(badge), 11.0f, IsHover(HotId::TileRemove, index) ? colors_.error.Mix(colors_.on_error, 0.85f) : colors_.error);
+            p.Icon(L"remove", MidX(badge), Center(badge), 16.0f, colors_.on_error);
+            AddHot(badge, HotId::TileRemove, index);
+        }
+        return;
+    }
     const ColorRgba bg = v.on ? colors_.primary : colors_.layer2;
     const ColorRgba fg = v.on ? colors_.on_primary : colors_.on_layer2;
-    const bool hover = !editing && IsHover(HotId::Tile, index);
     p.FillRoundRect(tr, v.on ? iis::rounding::kNormal : iis::rounding::kFull, hover ? bg.Mix(fg, 0.9f) : bg);
     if (tile.wide) {
         const bool chevron = v.detail && !editing;
@@ -325,7 +364,12 @@ void SidebarRight::DrawTile(Painter& p, D2D1_RECT_F tr, const QsTile& tile, int 
 }
 
 void SidebarRight::DrawToggles(Painter& p, D2D1_RECT_F r) {
-    p.FillRoundRect(r, iis::rounding::kNormal, colors_.layer1);
+    if (macos_mode_) {
+        p.FillRoundRect(r, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.05f : 0.36f});
+        p.StrokeRoundRect(r, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.10f : 0.55f}, 1.0f);
+    } else {
+        p.FillRoundRect(r, iis::rounding::kNormal, colors_.layer1);
+    }
     const float left = r.left + kTileGap, width = r.right - r.left - kTileGap * 2;
     float y = r.top + kTileGap;
     if (edit_mode_) {
@@ -570,6 +614,16 @@ void SidebarRight::ClickDetail(HotId id, int a, bool right_click) {
 }
 
 void SidebarRight::DrawSwitch(Painter& p, D2D1_RECT_F r, bool on, bool hover) {
+    if (macos_mode_) {
+        const ColorRgba ios_green{0.204f, 0.780f, 0.349f, 1.0f};
+        const ColorRgba off_bg = dark_ ? ColorRgba{1.0f, 1.0f, 1.0f, 0.22f} : ColorRgba{0.0f, 0.0f, 0.0f, 0.16f};
+        p.FillRoundRect(r, iis::rounding::kFull, on ? (hover ? ios_green.Mix(ColorRgba{1, 1, 1, 1}, 0.9f) : ios_green) : off_bg);
+        const float rad = (r.bottom - r.top) * 0.5f - 2.5f;
+        const float cx = on ? (r.right - rad - 2.5f) : (r.left + rad + 2.5f);
+        p.FillCircle(cx, Center(r) + 0.8f, rad, ColorRgba{0.0f, 0.0f, 0.0f, 0.18f});
+        p.FillCircle(cx, Center(r), rad, ColorRgba{1.0f, 1.0f, 1.0f, 1.0f});
+        return;
+    }
     // M3 switch: 52x32 track; the thumb grows when on.
     if (on) {
         p.FillRoundRect(r, iis::rounding::kFull, hover ? colors_.primary.Mix(colors_.on_primary, 0.9f) : colors_.primary);

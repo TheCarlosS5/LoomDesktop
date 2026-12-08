@@ -92,6 +92,8 @@ public:
     void ApplySettings(const LoomSettings& s, bool animate);
     /// Interactive bar edit mode: drag modules horizontally to reorder, right-click to hide/show.
     void SetEditMode(bool on);
+    /// Loom's Start is open: reveal the top bar even over fullscreen / borderless apps.
+    void SetStartOpen(bool open);
     [[nodiscard]] bool IsEditMode() const noexcept { return edit_mode_; }
     /// Fired when the user reorders/hides modules in edit mode (order csv, hidden csv).
     std::function<void(const std::string& order, const std::string& hidden)> on_bar_layout_changed;
@@ -155,6 +157,7 @@ private:
     void ArmClockTimer();
     void UpdateMediaTimer();
     void SetFullscreenHidden(bool hidden);
+    void UpdateBarVisibility();
 
     void DrawLeftSide(m3e::Painter& p, const Layout& l);
     void DrawResourcesAndMedia(m3e::Painter& p, const Layout& l);
@@ -188,6 +191,7 @@ private:
     std::unique_ptr<ScreenCornerWindow> corner_right_;
     RECT monitor_{};
     bool hidden_for_fullscreen_ = false;
+    bool start_open_ = false;
 
     // Theme
     uint32_t seed_ = 0xFF6750A4;

@@ -329,8 +329,12 @@ void DockPreview::OnRender(ID2D1DeviceContext5* ctx, float, float) {
     Painter p(ctx);
     const D2D1_RECT_F bg = D2D1::RectF(kElev, kElev, kElev + content_w_, kElev + content_h_);
     p.PushOpacity(alpha_.value);
-    p.Shadow(bg, iis::rounding::kNormal, ColorRgba{0, 0, 0, 0.45f});
-    p.FillRoundRect(bg, iis::rounding::kNormal, colors_.layer2);
+    if (macos_mode_) {
+        p.GlassPanel(bg, 16.0f, colors_.layer0, dark_, 0.78f, true);
+    } else {
+        p.Shadow(bg, iis::rounding::kNormal, ColorRgba{0, 0, 0, 0.45f});
+        p.FillRoundRect(bg, iis::rounding::kNormal, colors_.layer2);
+    }
 
     for (size_t i = 0; i < thumbs_.size(); ++i) {
         const Thumb& t = thumbs_[i];
@@ -441,7 +445,8 @@ void Dock::SetFullscreenHidden(bool hidden) {
 }
 
 void Dock::ApplySuppression() {
-    if (fullscreen_hidden_ || !enabled_) {
+    const bool hide_now = !enabled_ || (fullscreen_hidden_ && !start_open_);
+    if (hide_now) {
         if (preview_) preview_->Dismiss();
         reveal_.Snap(0.0f);
         Hide();
@@ -453,8 +458,8 @@ void Dock::ApplySuppression() {
             if (on_layout_changed) on_layout_changed();
         }
     } else {
-        if (edge_ && !pinned_) edge_->Show();
-        if (pinned_) {
+        if (edge_ && !pinned_ && !fullscreen_hidden_) edge_->Show();
+        if (pinned_ && !fullscreen_hidden_) {
             appbar_.Register(Hwnd());
             Reposition();
         }
@@ -475,8 +480,16 @@ void Dock::SetStartLeft(bool left) {
 }
 
 void Dock::SetStartOpen(bool open) {
+    if (start_open_ == open) return;
     start_open_ = open;
-    UpdateReveal();
+    if (fullscreen_hidden_) {
+        ApplySuppression();
+    } else {
+        UpdateReveal();
+    }
+    if (open && enabled_ && Hwnd()) {
+        SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
 }
 
 void Dock::SetSize(int percent) {
@@ -508,9 +521,11 @@ void Dock::SetChristmas(bool on) {
     RequestFrame();
 }
 
-void Dock::SetMacOsMode(bool on) {
-    if (macos_mode_ == on) return;
+void Dock::SetMacOsMode(bool on, bool dark) {
+    if (macos_mode_ == on && dark_ == dark) return;
     macos_mode_ = on;
+    dark_ = dark;
+    if (preview_) preview_->SetMacOsMode(on, dark);
     const SpringSpec spec = on ? SpringSpec{460.0f, 0.72f} : iis::motion::kElementMoveFast;
     apps_mag_.spec = spec;
     for (auto& it : items_) it.mag.spec = spec;
@@ -732,11 +747,14 @@ RECT Dock::PillScreenRect() const {
 // ------------------------------------------------------------------------------ reveal
 
 void Dock::UpdateReveal() {
-    if (fullscreen_hidden_ || shell_overlay_ || !enabled_) return;
+    if ((fullscreen_hidden_ && !start_open_) || shell_overlay_ || !enabled_) return;
     if (WantShown()) {
         KillTimer(Hwnd(), kHideTimer);
         reveal_.SetTarget(1.0f);
         if (!IsVisible()) Show();
+        if (start_open_ && Hwnd()) {
+            SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
         RequestFrame();
     } else {
         ScheduleHide();
@@ -1101,10 +1119,14 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w_dip, float h_dip) {
     const float cy = (bg.top + bg.bottom) * 0.5f;
     const float line = cy + kButton * 0.5f;  // buttons stand on this line and grow upwards
 
-    const float dock_rad = macos_mode_ ? 26.0f : iis::rounding::kLarge;
-    p.Shadow(bg, dock_rad, ColorRgba{0, 0, 0, macos_mode_ ? 0.46f : 0.40f});
-    p.FillRoundRect(bg, dock_rad, macos_mode_ ? colors_.layer0.WithAlpha(0.70f) : colors_.layer0);
-    p.StrokeRoundRect(bg, dock_rad, macos_mode_ ? ColorRgba{1.0f, 1.0f, 1.0f, 0.24f} : colors_.layer0_border, 1.0f);
+    const float dock_rad = macos_mode_ ? 22.0f : iis::rounding::kLarge;
+    if (macos_mode_) {
+        p.GlassPanel(bg, dock_rad, colors_.layer0, dark_, 0.64f, true);
+    } else {
+        p.Shadow(bg, dock_rad, ColorRgba{0, 0, 0, 0.40f});
+        p.FillRoundRect(bg, dock_rad, colors_.layer0);
+        p.StrokeRoundRect(bg, dock_rad, colors_.layer0_border, 1.0f);
+    }
 
     float x = bg.left + kPad;
     float bx = base_left + kPad;  // the same walk without zoom: where the zoom is measured from
@@ -1196,17 +1218,24 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w_dip, float h_dip) {
                 p.Icon(L"apps", icx, (icon_rect.top + icon_rect.bottom) * 0.5f, 22.0f * m, colors_.on_secondary_container);
             }
 
-            // Window count dots: up to three; dashes when <= 3 windows, dots beyond.
+            // Window count dots: classic macOS single glowing circular dot in macOS mode; M3E dashes otherwise.
             const size_t n = it.app.windows.size();
             if (n > 0) {
-                const size_t shown = std::min<size_t>(n, 3);
-                const float dw = n <= 3 ? kDotW : kDotH;
-                const float total = shown * dw + (shown - 1) * 3.0f;
-                float dx = icx - total * 0.5f;
-                const ColorRgba dc = IsActiveApp(it.app) ? colors_.primary : colors_.on_layer0.Transparentize(0.4f);
-                for (size_t d = 0; d < shown; ++d) {
-                    p.FillRoundRect(D2D1::RectF(dx, dots_y, dx + dw, dots_y + kDotH), iis::rounding::kFull, dc);
-                    dx += dw + 3.0f;
+                if (macos_mode_) {
+                    const ColorRgba dc = IsActiveApp(it.app)
+                        ? (dark_ ? ColorRgba{0.96f, 0.98f, 1.0f, 0.95f} : ColorRgba{0.08f, 0.08f, 0.12f, 0.85f})
+                        : (dark_ ? ColorRgba{1.0f, 1.0f, 1.0f, 0.46f} : ColorRgba{0.08f, 0.08f, 0.12f, 0.42f});
+                    p.FillCircle(icx, dots_y + kDotH * 0.5f, 2.2f, dc);
+                } else {
+                    const size_t shown = std::min<size_t>(n, 3);
+                    const float dw = n <= 3 ? kDotW : kDotH;
+                    const float total = shown * dw + (shown - 1) * 3.0f;
+                    float dx = icx - total * 0.5f;
+                    const ColorRgba dc = IsActiveApp(it.app) ? colors_.primary : colors_.on_layer0.Transparentize(0.4f);
+                    for (size_t d = 0; d < shown; ++d) {
+                        p.FillRoundRect(D2D1::RectF(dx, dots_y, dx + dw, dots_y + kDotH), iis::rounding::kFull, dc);
+                        dx += dw + 3.0f;
+                    }
                 }
             }
             p.PopLayer();

@@ -1263,9 +1263,13 @@ void TopHub::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     ctx->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F(MidX(card), card.top)));
     p.PushOpacity(std::min(1.0f, v * 1.35f));
 
-    p.Shadow(card, kRadius, ColorRgba{0, 0, 0, 0.48f}, 12.0f, 4.0f);
-    p.FillRoundRect(card, kRadius, macos_mode_ ? colors_.layer0.WithAlpha(0.80f) : colors_.layer0);
-    p.StrokeRoundRect(card, kRadius, macos_mode_ ? ColorRgba{1.0f, 1.0f, 1.0f, 0.20f} : colors_.layer0_border, 1.0f);
+    if (macos_mode_) {
+        p.GlassPanel(card, 22.0f, colors_.layer0, dark_, 0.90f, true);
+    } else {
+        p.Shadow(card, kRadius, ColorRgba{0, 0, 0, 0.48f}, 12.0f, 4.0f);
+        p.FillRoundRect(card, kRadius, colors_.layer0);
+        p.StrokeRoundRect(card, kRadius, colors_.layer0_border, 1.0f);
+    }
 
     const D2D1_RECT_F head = D2D1::RectF(card.left + kPad, card.top + 6.0f, card.right - kPad, card.top + 6.0f + kHeaderH);
     DrawHeader(p, head);

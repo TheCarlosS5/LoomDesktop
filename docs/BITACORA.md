@@ -8,6 +8,17 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-08 · LoomDesktop v1.2.0: modo macOS / iOS Liquid Glass integral y barra + dock sobre pantalla completa
+
+**Pedido:** llevar el modo macOS / iOS a todas las superficies pendientes y asegurar que al pulsar `Win` durante juegos/apps en pantalla completa o ventana completa sin bordes aparezca también la barra superior junto al dock y el menú Inicio.
+
+- **Primitivos de vidrio líquido (`loom_m3e/painter`):** añadidos `Painter::GlassPanel` (tinte ahumado, degradado especular vertical y doble borde luminoso) y `Painter::TrafficLights` (semáforos macOS con glifos en hover).
+- **Cobertura macOS en todas las superficies:** Barra superior (logo Apple + `Finder` en línea única), Dock + DockPreview (vidrio líquido + punto circular luminoso en lugar de guiones M3E), Spotlight (`Launcher` con selección azul `#0A84FF`), Centro de Control (`SidebarRight` con sliders blancos en píldora, medallones azules e interruptores verdes `#34C759`), Ajustes del Sistema (`SettingsWindow` con semáforos funcionales en top-left), Menú Inicio, `SidebarLeft`, `TopHub`, `PowerOverlay`, `WallpaperCarousel` y Widgets de escritorio (`widget_draw.cpp`).
+- **Pantalla completa + `Win` (`ii_bar`, `dock`, `main.cpp`):** `IiBar::SetStartOpen(bool)` y `Dock::SetStartOpen(bool)` levantan ambas barras a `HWND_TOPMOST` sobre apps/juegos en pantalla completa cuando `StartMenu` está abierto, y las ocultan de nuevo al cerrarlo.
+- **Verificación:** compilación `clang-release` sin errores, `ctest` 3/3 en verde, verificación visual en vivo de todas las superficies macOS y calibración de opacidad (`0.89–0.92`) para legibilidad sobre fondos con texto.
+
+---
+
 ## 2026-12-08 · LoomDesktop v1.1.0: barra editable, PowerOverlay, letras fluidas, preset macOS/iOS, Modo Juego e identidad visual
 
 **Pedido:** barra superior editable con reordenamiento, separación en píldoras y transparencia; pantalla de energía centrada tipo GNOME para `Alt+F4` y Menú Inicio; letras sincronizadas fluidas en `TopHub`; Modo Juego para reducir animaciones; preset visual `macOS / iOS Glass`; detección de StartAllBack; logo minimalista embebido en procesos e instalador; y correcciones de pruebas de estrés.
