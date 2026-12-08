@@ -43,6 +43,14 @@ public:
     void SetNetwork(const sys::NetworkState& network);
     /// ii: scrolling over the bar's left side changes brightness.
     void StepBrightness(float delta) { brightness_.Step(delta); }
+    /// Brightness for the edge sliders (one BrightnessService for the whole shell).
+    [[nodiscard]] bool BrightnessAvailable() const { return bright_.available; }
+    [[nodiscard]] float BrightnessValue() const { return bright_.value; }
+    void SetBrightness(float value) {
+        brightness_.Set(value);
+        bright_.value = value;
+    }
+    void RefreshBrightness() { brightness_.Refresh(); }
     /// The gear button (ii opens its own settings app): Loom's settings panel.
     std::function<void()> on_loom_settings;
     /// Each brightness reading (for the OSD).

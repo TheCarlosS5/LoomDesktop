@@ -1,4 +1,5 @@
 #include "dock.h"
+#include "edge_sliders.h"
 #include "ii_bar.h"
 #include "sidebar_left.h"
 #include "sidebar_right.h"
@@ -108,10 +109,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 bar.on_volume_wheel = [&osd, osd_ok] {
                     if (osd_ok) osd.ExpectVolume();
                 };
-                right.on_brightness = [&osd, osd_ok](float v) {
+            }
+            // Caelestia's edge sliders: volume, mic and brightness from the middle of the side edges.
+            loom::shell::EdgeSliders edge(services, right);
+            const bool edge_ok = right_ok && edge.Init(bar.CurrentColors(), bar.Audio());
+            if (right_ok) {
+                right.on_brightness = [&osd, &edge, osd_ok, edge_ok](float v) {
                     if (osd_ok) osd.OnBrightness(v);
+                    if (edge_ok) edge.OnBrightness(v);
+                };
+                bar.on_audio = [&right, &osd, &edge, osd_ok, edge_ok](const loom::sys::AudioState& a) {
+                    right.SetAudio(a);
+                    if (osd_ok) osd.OnVolume(a.volume, a.muted);
+                    if (edge_ok) edge.SetAudio(a);
                 };
             }
+            if (edge_ok) edge.SetEnabled(settings.edge_sliders);
             // Alt+Space search (ii's overview search).
             loom::shell::Launcher launcher(bar);
             const bool launcher_ok = launcher.Init(bar.CurrentColors());
@@ -170,6 +183,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     hotkeys.SetEnabled(loom::shell::kHotkeyLauncher, settings.launcher_hotkey);
                     apply_start(settings.replace_start);
                     apply_tray(settings.tray_enabled);
+                    if (edge_ok) edge.SetEnabled(settings.edge_sliders);
                 };
             }
             bar.on_dark_changed = [&](bool dark) {
@@ -180,7 +194,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             bar.on_wallpaper_seed = [&](uint32_t seed) {
                 if (settings_ok) settings_window.SetWallpaperSeed(seed);
             };
-            bar.on_theme = [&dock, &left, &right, &launcher, &settings_window, &osd, &start, dock_ok](const loom::m3e::ii::Colors& c) {
+            bar.on_theme = [&dock, &left, &right, &launcher, &settings_window, &osd, &start, &edge, dock_ok](const loom::m3e::ii::Colors& c) {
+                edge.SetColors(c);
                 if (dock_ok) dock.SetColors(c);
                 left.SetColors(c);
                 right.SetColors(c);
@@ -244,8 +259,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     loom::sys::StartBlocker::Trigger();
                 }
             };
-            bar.on_fullscreen = [&dock, &hotkeys, dock_ok](bool hidden) {
+            bar.on_fullscreen = [&dock, &hotkeys, &edge, dock_ok, edge_ok](bool hidden) {
                 if (dock_ok) dock.SetFullscreenHidden(hidden);
+                if (edge_ok) edge.SetSuspended(hidden);
                 hotkeys.SetSuspended(hidden);
             };
             code = loom::m3e::DCompWindow::RunMessageLoop();

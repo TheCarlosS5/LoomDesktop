@@ -33,7 +33,7 @@ constexpr float kSwatch = 40.0f;
 
 // Control keys
 constexpr int kChoiceMode = 1, kChoiceSource = 2, kChoiceVariant = 3, kChoiceContrast = 4;
-constexpr int kSwClock = 10, kSwCorners = 11, kSwUtil = 12, kSwTray = 13, kSwTrayMono = 14;
+constexpr int kSwClock = 10, kSwCorners = 11, kSwUtil = 12, kSwTray = 13, kSwTrayMono = 14, kSwEdge = 15, kSwLyrics = 16;
 constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22;
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32;
 constexpr int kLinkSystem = 40, kLinkAbout = 50;
@@ -246,6 +246,8 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kSwUtil: s.utility_buttons = !s.utility_buttons; break;
                     case kSwTray: s.tray_enabled = !s.tray_enabled; break;
                     case kSwTrayMono: s.tray_monochrome = !s.tray_monochrome; break;
+                    case kSwEdge: s.edge_sliders = !s.edge_sliders; break;
+                    case kSwLyrics: s.lyrics = !s.lyrics; break;
                     case kSwDock: s.dock_enabled = !s.dock_enabled; break;
                     case kSwDockMono: s.dock_monochrome = !s.dock_monochrome; break;
                     case kSwDockPin: s.dock_pinned = !s.dock_pinned; break;
@@ -580,6 +582,16 @@ void SettingsWindow::DrawBar(Painter& p, float& y) {
     y = SwitchRow(p, y, kSwTrayMono, T(L"Monochrome icons", L"Iconos monocromos"),
                   T(L"As in ii; turn off for full-color icons", L"Como en ii; desactívalo para ver los iconos a color"), settings_.tray_monochrome,
                   settings_.tray_enabled);
+    y = Section(p, y + 12.0f, L"vertical_align_center", T(L"Screen edges", L"Bordes de la pantalla"));
+    y = SwitchRow(p, y, kSwEdge, T(L"Sliders on the side edges", L"Deslizadores en los bordes"),
+                  T(L"Touch the middle of the left or right edge: volume, microphone and brightness (as in Caelestia)",
+                    L"Toca la mitad del borde izquierdo o derecho: volumen, micrófono y brillo (como en Caelestia)"),
+                  settings_.edge_sliders);
+    y = Section(p, y + 12.0f, L"lyrics", T(L"Music", L"Música"));
+    y = SwitchRow(p, y, kSwLyrics, T(L"Synced lyrics", L"Letras sincronizadas"),
+                  T(L"The music widget shows the song's lyrics. Sends the title and artist to lrclib.net",
+                    L"El widget de música muestra la letra. Envía el título y el artista a lrclib.net"),
+                  settings_.lyrics);
 }
 
 void SettingsWindow::DrawDock(Painter& p, float& y) {

@@ -23,12 +23,16 @@ struct LoomSettings {
     bool utility_buttons = true;
     bool tray_enabled = true;         // Loom's own notification area in the bar
     bool tray_monochrome = true;      // ii: tray.monochromeIcons
+    bool edge_sliders = true;         // Caelestia: volume/mic/brightness from the middle of the side edges
 
     // Dock
     bool dock_enabled = true;
     bool dock_monochrome = true;
     bool dock_pinned = false;
     std::string dock_icon = "apps";   // start button look (start_icons.h)
+
+    // Desktop widgets / media
+    bool lyrics = false;              // synced lyrics from lrclib.net (sends the song's title and artist)
 
     // System
     bool hide_taskbar = true;         // applies at the next start

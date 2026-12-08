@@ -205,6 +205,12 @@ sonido de Windows, que con la barra de tareas oculta se quedaban abiertos sin po
 - **Abajo:** calendario (flechas para cambiar de mes, clic en el título para volver a hoy) y lista
   de tareas (escribe y `Enter`; casilla para completar; papelera para borrar).
 
+**Deslizadores en los bordes** (como en Caelestia): lleva el ratón a la mitad del borde derecho o
+izquierdo de la pantalla y aparece una columna con volumen, micrófono y brillo. Arrastra hacia arriba o
+abajo, o usa la rueda; clic en el icono de volumen o micrófono los silencia. Se va sola al apartar el
+ratón. Se desactiva en Configuración de Loom → Barra → Bordes de la pantalla, y se aparta con las apps
+a pantalla completa.
+
 Si la pantalla es baja, el calendario se pliega a una fila («fecha • N tareas»); si lo despliegas
 igualmente, la columna se desplaza con la rueda. Nada se superpone.
 
@@ -217,7 +223,7 @@ La ventana se mueve arrastrando su cabecera.
 | Página | Opciones |
 | --- | --- |
 | Estilo | Modo oscuro/claro; color del fondo de pantalla o uno de 12 colores fijos; esquema de colores de Material (Expresivo, Tonal, Vibrante, Neutro, Contenido, Fidelidad, Macedonia, Monocromo, Arcoíris); contraste (estándar, medio, alto); vista previa de la paleta |
-| Barra | Reloj de 24 h o de 12 h; esquinas de pantalla redondeadas; botones de utilidad junto al reloj; bandeja del sistema de Loom y sus iconos en gris o a color |
+| Barra | Reloj de 24 h o de 12 h; esquinas de pantalla redondeadas; botones de utilidad junto al reloj; bandeja del sistema de Loom y sus iconos en gris o a color; deslizadores en los bordes; letras sincronizadas en el widget de música |
 | Dock | Mostrar el dock; iconos monocromos (como ii) o a color; dock fijado; icono del botón de inicio |
 | Sistema | Ocultar la barra de tareas de Windows (se aplica al volver a iniciar Loom); usar el Inicio de Loom en lugar del de Windows; abrir el buscador con Alt+Espacio; lista de atajos de teclado y si alguno lo usa otra app; accesos a la Configuración de Windows, al fondo, a los colores y a la carpeta de datos |
 | Acerca de | Versión, créditos y enlaces a esta guía y a la bitácora |

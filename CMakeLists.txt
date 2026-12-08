@@ -127,6 +127,7 @@ add_executable(loom-shell WIN32
     apps/shell/src/main.cpp
     apps/shell/src/ii_bar.cpp
     apps/shell/src/dock.cpp
+    apps/shell/src/edge_sliders.cpp
     apps/shell/src/gemini.cpp
     apps/shell/src/booru.cpp
     apps/shell/src/sidebar_left.cpp

@@ -8,6 +8,25 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-07 · Deslizadores en los bordes, como en Caelestia
+
+**Pedido:** que al tocar la mitad de los bordes laterales aparezcan los controles de volumen (como en
+Caelestia), porque las barras del panel ocupan mucho.
+
+`edge_sliders.*`: dos franjas invisibles de 1 px en los bordes izquierdo y derecho del monitor (el
+tercio central, donde se detiene el ratón). Al tocarlas entra deslizándose una columna con deslizadores
+altos rellenos desde abajo (volumen, micrófono y brillo; solo los que existen), al estilo del
+`FilledSlider` de Caelestia. El brillo se comparte con el panel derecho (un solo servicio). Se cierra
+cuando el ratón lleva ~1/3 s fuera; no se cierra mientras se arrastra. Se oculta con las apps a
+pantalla completa y tiene su interruptor en Configuración → Barra.
+
+Ajustes nuevos en `settings.json`: `edgeSliders` (activado) y `lyrics` (desactivado; para el widget de
+música, más abajo).
+
+Comprobado: aparece en el borde derecho y en el izquierdo y desaparece al apartar el ratón.
+
+---
+
 ## 2026-12-07 · Panel derecho pulido: listas de Wi-Fi y Bluetooth, volumen estilo Pixel, lápiz, sticker
 
 **Pedido:** que el clic derecho en Wi-Fi y Bluetooth muestre las redes y dispositivos sin mandar a
