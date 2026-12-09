@@ -396,6 +396,33 @@ void SidebarRight::RunPowerAction(int index) {
 // ======================================================================================
 // input
 
+void SidebarRight::PushHotClip(D2D1_RECT_F r) {
+    if (!hot_clips_.empty()) {
+        const D2D1_RECT_F& c = hot_clips_.back();
+        r.left = std::max(r.left, c.left);
+        r.top = std::max(r.top, c.top);
+        r.right = std::min(r.right, c.right);
+        r.bottom = std::min(r.bottom, c.bottom);
+    }
+    hot_clips_.push_back(r);
+}
+
+void SidebarRight::PopHotClip() {
+    if (!hot_clips_.empty()) hot_clips_.pop_back();
+}
+
+void SidebarRight::AddHot(D2D1_RECT_F r, HotId id, int a) {
+    if (!hot_clips_.empty()) {
+        const D2D1_RECT_F& c = hot_clips_.back();
+        r.left = std::max(r.left, c.left);
+        r.top = std::max(r.top, c.top);
+        r.right = std::min(r.right, c.right);
+        r.bottom = std::min(r.bottom, c.bottom);
+        if (r.right <= r.left || r.bottom <= r.top) return;
+    }
+    hots_.push_back({r, id, a});
+}
+
 const SidebarRight::Hot* SidebarRight::HitTest(float x, float y) const {
     if (!Contains(panel_inner_, x, y)) return nullptr;
     for (auto it = hots_.rbegin(); it != hots_.rend(); ++it) {
@@ -688,6 +715,7 @@ float SidebarRight::SlidersHeight() const {
 void SidebarRight::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     Painter p(ctx);
     hots_.clear();
+    hot_clips_.clear();
     pw_rect_ = {};
     list_rect_ = {};
     detail_body_ = {};
@@ -743,12 +771,16 @@ void SidebarRight::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
 
     // ---- Draw pass
     p.PushRoundMask(Inset(panel, 1.0f, 1.0f), kPanelRadius - 1.0f);
+    PushHotClip(panel_inner_);
     float y = inner.top - column_scroll_.value;
     DrawSystemRow(p, D2D1::RectF(inner.left, y, inner.right, y + kSystemRowH));
     y += kSystemRowH + kSpacing;
     if (power_h > 0.5f) {
-        p.PushRoundMask(D2D1::RectF(inner.left, y, inner.right, y + power_h), iis::rounding::kNormal);
+        const D2D1_RECT_F power_clip = D2D1::RectF(inner.left, y, inner.right, y + power_h);
+        p.PushRoundMask(power_clip, iis::rounding::kNormal);
+        PushHotClip(power_clip);
         DrawPowerRow(p, D2D1::RectF(inner.left, y, inner.right, y + kPowerRowH));
+        PopHotClip();
         p.PopLayer();
         y += power_h + kSpacing * power_open_.value;
     }
@@ -765,6 +797,7 @@ void SidebarRight::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         y += center_h + kSpacing;
         DrawBottom(p, D2D1::RectF(inner.left, y, inner.right, y + bottom_h), collapsed);
     }
+    PopHotClip();
     p.PopLayer();
     // The dragged tile floats above everything, under the pointer.
     if (tile_dragging_ && static_cast<size_t>(tile_drag_) < tiles_.size() && static_cast<size_t>(tile_drag_) < tile_rects_.size()) {
@@ -924,6 +957,7 @@ void SidebarRight::DrawSliders(Painter& p, D2D1_RECT_F r) {
             const D2D1_RECT_F body = D2D1::RectF(r.left + 8.0f, y, r.right - 8.0f, y + mh - 6.0f);
             list_rect_ = body;
             p.PushRoundMask(D2D1::RectF(body.left, body.top, body.right, body.bottom + 2.0f), iis::rounding::kSmall);
+            PushHotClip(body);
             p.FillRoundRect(D2D1::RectF(body.left, body.top, body.right, body.top + (mixer_.apps.empty() ? kMixerEmptyH : 4.5f * kMixerRowH)),
                             iis::rounding::kSmall, colors_.layer2.WithAlpha(0.5f));
             const float content = mixer_.apps.size() * kMixerRowH;
@@ -961,6 +995,7 @@ void SidebarRight::DrawSliders(Painter& p, D2D1_RECT_F r) {
                        D2D1::RectF(body.left, body.top, body.right, body.top + kMixerEmptyH), colors_.subtext, Font(iis::font_size::kSmaller),
                        DWRITE_TEXT_ALIGNMENT_CENTER);
             }
+            PopHotClip();
             p.PopLayer();
             y += mh;
         }
@@ -1065,8 +1100,10 @@ void SidebarRight::DrawBottom(Painter& p, D2D1_RECT_F r, bool collapsed) {
 
     const D2D1_RECT_F content = D2D1::RectF(r.left + rail_w, r.top + 8.0f, r.right - 10.0f, r.bottom - 8.0f);
     p.PushRoundMask(content, iis::rounding::kSmall);
+    PushHotClip(content);
     if (bottom_tab_ == 0) DrawCalendar(p, content);
     else DrawTodo(p, content);
+    PopHotClip();
     p.PopLayer();
 }
 
@@ -1153,6 +1190,7 @@ void SidebarRight::DrawTodo(Painter& p, D2D1_RECT_F r) {
     todo_overflow_ = std::max(0.0f, content - (list.bottom - list.top));
     if (todo_scroll_.target > todo_overflow_) todo_scroll_.SetTarget(todo_overflow_);
     p.PushRoundMask(list, iis::rounding::kSmall);
+    PushHotClip(list);
     float y = list.top - todo_scroll_.value;
     for (size_t k = 0; k < order.size(); ++k, y += kTodoRowH) {
         if (y + kTodoRowH < list.top || y > list.bottom) continue;
@@ -1179,6 +1217,7 @@ void SidebarRight::DrawTodo(Painter& p, D2D1_RECT_F r) {
         p.Text(T(L"Nothing here. Add a task below.", L"Nada pendiente. Añade una tarea abajo."), list, colors_.subtext,
                Font(iis::font_size::kSmall), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
+    PopHotClip();
     p.PopLayer();
 }
 

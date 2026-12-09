@@ -47,10 +47,10 @@ constexpr float kMagHead = (kMagMax - 1.0f) * kButton + 6.0f;  // room above the
 constexpr float kMagExtraW = 150.0f;                           // and beside it
 constexpr float kPi = 3.14159265f;
 
-// Preview popup (DockApps.qml)
-constexpr float kPreviewMaxW = 300.0f;
-constexpr float kPreviewMaxH = 200.0f;
-constexpr float kPreviewControls = 30.0f;
+// Preview popup (compact, sharp DWM thumbnails preserving exact aspect ratio)
+constexpr float kPreviewMaxW = 212.0f;
+constexpr float kPreviewMaxH = 132.0f;
+constexpr float kPreviewControls = 26.0f;
 constexpr float kPreviewPad = 5.0f;
 constexpr size_t kPreviewMaxWindows = 8;
 
@@ -188,11 +188,11 @@ void DockPreview::LayoutThumbs() {
     const float top = kElev + kPreviewPad;
     float max_image_h = 0.0f;
     for (auto& t : thumbs_) {
-        // Source size is in physical pixels of that window: fit it into ii's 300x200 box.
+        // Source size is in physical pixels of that window: fit cleanly into the compact preview box.
         const float sw = std::max(1.0f, static_cast<float>(t.source.cx));
         const float sh = std::max(1.0f, static_cast<float>(t.source.cy));
         const float s = std::min(kPreviewMaxW / sw, kPreviewMaxH / sh);
-        const float tw = std::max(140.0f, std::round(sw * s));
+        const float tw = std::max(118.0f, std::round(sw * s));
         const float th = std::round(sh * s);
         t.item = D2D1::RectF(x, top, x + tw, top + kPreviewControls + kPreviewPad + th);
         t.close = D2D1::RectF(t.item.right - kPreviewControls, top, t.item.right, top + kPreviewControls);
@@ -350,12 +350,12 @@ void DockPreview::OnRender(ID2D1DeviceContext5* ctx, float, float) {
             p.FillRoundRect(Inset(t.item, -3, -3), iis::rounding::kSmall, pressed ? colors_.layer2_active : colors_.layer2_hover);
         }
         p.Text(t.title, D2D1::RectF(t.item.left + 5, t.item.top, t.close.left - 2, t.close.bottom), colors_.on_layer2,
-               FontSpec{fonts::kMain, iis::font_size::kSmall, 400.0f, -1.0f});
+               FontSpec{fonts::kMain, 11.5f, 500.0f, -1.0f});
         if (hovered && hover_close_) {
             p.FillRoundRect(t.close, iis::rounding::kFull, pressed_ == static_cast<int>(i) && pressed_close_ ? colors_.layer2_active : colors_.layer2_hover.Mix(colors_.on_layer2, 0.9f));
         }
         p.Icon(L"close", (t.close.left + t.close.right) * 0.5f, (t.close.top + t.close.bottom) * 0.5f,
-               iis::font_size::kNormal, colors_.on_layer2);
+               15.0f, colors_.on_layer2);
         // Under the live thumbnail; shows for windows DWM cannot preview (minimized ones).
         p.FillRoundRect(t.image, iis::rounding::kSmall, colors_.layer1);
     }
