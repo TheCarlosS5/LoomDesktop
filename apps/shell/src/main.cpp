@@ -17,6 +17,7 @@
 #include "settings_window.h"
 #include "top_hub.h"
 #include "wallpaper_carousel.h"
+#include "window_fx.h"
 
 #include "loom/core/crash.h"
 #include "loom/core/json.h"
@@ -251,7 +252,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 // Never block Windows' Start without a working replacement: the hook runs only
                 // while Win+0x97 is registered to Loom (or while Loom's Alt+Tab switcher is enabled).
                 const bool start_ready = replace_start && start_ok && hotkeys.Registered(kHotkeyStartWin);
-                const bool alt_tab_ready = replace_alt_tab && alt_tab_ok && hotkeys.Registered(kHotkeyAltTabAlt);
+                const bool alt_tab_ready = replace_alt_tab && alt_tab_ok;
                 start_blocker.SetReplaceStart(start_ready);
                 start_blocker.SetAltTabTarget(alt_tab_ready ? alt_tab.Hwnd() : nullptr);
                 if (start_ready || alt_tab_ready) start_blocker.Start();
@@ -330,6 +331,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             if (snow_ok && dock_ok) {
                 snow.dock_ledge = [&dock] { return dock.PillScreenRect(); };
             }
+            // Native GPU window animations (open, minimize into Dock icon, unminimize, maximize, restore).
+            loom::shell::WindowFX window_fx;
+            const bool fx_ok = window_fx.Init(bar.CurrentColors());
+            if (fx_ok && dock_ok) {
+                window_fx.dock_icon_rect = [&dock](HWND hwnd) { return dock.IconScreenRectFor(hwnd); };
+            }
             // Sizes, presets, reduced-motion game mode and seasonal looks shared across windows.
             auto apply_look = [&] {
                 const bool xmas = settings.Christmas();
@@ -370,6 +377,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     widgets.SetMacOsMode(macos);
                 }
                 if (snow_ok) snow.SetEnabled(settings.snow && !settings.game_mode);
+                if (fx_ok) {
+                    window_fx.SetMacOsMode(macos, dark);
+                    window_fx.SetStyle(settings.window_fx);
+                    window_fx.SetSuspended(settings.game_mode);
+                }
             };
             apply_look();
             // Loom's own settings panel (personalization): every change applies live and is saved.
@@ -477,8 +489,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 if (settings_ok) settings_window.SetWallpaperSeed(seed);
             };
             bar.on_theme = [&dock, &left, &right, &picker, &launcher, &settings_window, &osd, &start, &power_overlay, &alt_tab, &corner_pill,
-                            &edge, &widgets, &top_hub, &carousel, &bar, widgets_ok, dock_ok, hub_ok, carousel_ok, power_ok, alt_tab_ok,
-                            corner_ok](const loom::m3e::ii::Colors& c) {
+                            &window_fx, &edge, &widgets, &top_hub, &carousel, &bar, widgets_ok, dock_ok, hub_ok, carousel_ok, power_ok,
+                            alt_tab_ok, corner_ok, fx_ok](const loom::m3e::ii::Colors& c) {
                 edge.SetColors(c);
                 if (widgets_ok) widgets.SetColors(c, bar.IsDark());
                 if (hub_ok) top_hub.SetColors(c, bar.IsDark());
@@ -487,6 +499,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 if (power_ok) power_overlay.SetColors(c);
                 if (alt_tab_ok) alt_tab.SetColors(c);
                 if (corner_ok) corner_pill.SetColors(c);
+                if (fx_ok) window_fx.SetColors(c);
                 left.SetColors(c);
                 right.SetColors(c);
                 picker.SetColors(c);
@@ -559,15 +572,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                                 [&launcher] { launcher.Toggle(); }, false, true);
                 }
                 if (alt_tab_ok) {
-                    // Alt+Tab / Alt+Shift+Tab trigger (0x9A) grants WM_HOTKEY foreground rights to AltTabSwitcher.
+                    // Alt+Tab / Alt+Shift+Tab trigger (0x9A) ONLY grants WM_HOTKEY kernel foreground rights
+                    // without double-stepping; Open/Step/Commit flow in strict FIFO order over PostMessageW.
                     hotkeys.Add(kHotkeyAltTab, 0, loom::sys::StartBlocker::kAltTabTriggerVk, L"Alt+Tab", L"window switcher",
-                                [&alt_tab] { alt_tab.Step(false); }, false, true);
+                                [&alt_tab] { alt_tab.GrantForeground(); }, false, true);
                     hotkeys.Add(kHotkeyAltTabAlt, MOD_ALT, loom::sys::StartBlocker::kAltTabTriggerVk, L"Alt+Tab", L"window switcher",
-                                [&alt_tab] { alt_tab.Step(false); }, false, true);
+                                [&alt_tab] { alt_tab.GrantForeground(); }, false, true);
                     hotkeys.Add(kHotkeyAltTabShift, MOD_SHIFT, loom::sys::StartBlocker::kAltTabTriggerVk, L"Alt+Shift+Tab", L"window switcher",
-                                [&alt_tab] { alt_tab.Step(true); }, false, true);
+                                [&alt_tab] { alt_tab.GrantForeground(); }, false, true);
                     hotkeys.Add(kHotkeyAltTabAltShift, MOD_ALT | MOD_SHIFT, loom::sys::StartBlocker::kAltTabTriggerVk, L"Alt+Shift+Tab",
-                                L"window switcher", [&alt_tab] { alt_tab.Step(true); }, false, true);
+                                L"window switcher", [&alt_tab] { alt_tab.GrantForeground(); }, false, true);
                 }
                 if (power_ok) {
                     // Desktop Alt+F4 trigger (0x98, with or without Alt still held at injection time).
@@ -581,11 +595,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             // If Windows' Start opens anyway (keys typed into an admin window never reach the hook),
             // replace it: Loom's Start takes the foreground and Windows' closes on its own.
             ULONGLONG last_replace = 0;
-            bar.on_foreground = [&dock, &start, &start_blocker, &last_replace, &widgets, &corner_pill, dock_ok, start_ok,
-                                 widgets_ok, corner_ok](const loom::sys::ActiveWindowInfo& info) {
+            bar.on_foreground = [&dock, &start, &start_blocker, &last_replace, &widgets, &corner_pill, &alt_tab, &window_fx, dock_ok,
+                                 start_ok, widgets_ok, corner_ok, alt_tab_ok, fx_ok](const loom::sys::ActiveWindowInfo& info) {
                 if (dock_ok) dock.SetForeground(info);
                 if (widgets_ok) widgets.OnForeground(info);
                 if (corner_ok) corner_pill.SetForegroundHwnd(info.hwnd);
+                if (alt_tab_ok) alt_tab.NoteForeground(info.hwnd);
+                if (fx_ok) window_fx.NoteForeground(info.hwnd);
                 if (start_ok && info.start_overlay && start_blocker.running() && !start_blocker.RecentWinCombo() && !start.IsOpen()) {
                     const ULONGLONG now = GetTickCount64();
                     if (start.RecentlyDismissed(800) && now - last_replace > 200) {
@@ -599,10 +615,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     }
                 }
             };
-            bar.on_fullscreen = [&dock, &hotkeys, &edge, &snow, &corner_pill, dock_ok, edge_ok, snow_ok, corner_ok](bool hidden) {
+            bar.on_fullscreen = [&dock, &hotkeys, &edge, &snow, &corner_pill, &window_fx, &settings, dock_ok, edge_ok, snow_ok,
+                                 corner_ok, fx_ok](bool hidden) {
                 if (snow_ok) snow.SetSuspended(hidden);
                 if (dock_ok) dock.SetFullscreenHidden(hidden);
                 if (corner_ok) corner_pill.SetFullscreenHidden(hidden);
+                if (fx_ok) window_fx.SetSuspended(hidden || settings.game_mode);
                 if (edge_ok) edge.SetSuspended(hidden);
                 hotkeys.SetSuspended(hidden);
             };
@@ -637,6 +655,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             start.on_open_changed = nullptr;
             start.on_power_overlay = nullptr;
             snow.dock_ledge = nullptr;
+            window_fx.dock_icon_rect = nullptr;
             loom::shell::DesktopWidgets::UnregisterDesktopMenu();
             services.thread.Stop();
         } else {

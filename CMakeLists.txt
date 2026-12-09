@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(LoomDesktop VERSION 1.3.0 LANGUAGES CXX)
+project(LoomDesktop VERSION 1.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -172,6 +172,7 @@ add_executable(loom-shell WIN32
     apps/shell/src/power_overlay.cpp
     apps/shell/src/top_hub.cpp
     apps/shell/src/wallpaper_carousel.cpp
+    apps/shell/src/window_fx.cpp
 )
 loom_embed_rc(loom-shell apps/resources/loom_shell.rc)
 target_link_libraries(loom-shell PRIVATE loom_m3e loom_sys loom_core ole32 shcore secur32)

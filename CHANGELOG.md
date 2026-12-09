@@ -2,6 +2,25 @@
 
 Todos los cambios relevantes de **LoomDesktop** se documentan en este archivo.
 
+## [1.4.0] — 2026-12-09
+
+Motor nativo de **efectos animados de ventanas (`WindowFX`)** acelerados por GPU para abrir, minimizar, restaurar y ampliar/maximizar ventanas, más reescritura robusta del selector **`Alt + Tab`** para doble pulsación rápida sin fugas del selector de Windows.
+
+### Novedades principales
+- **Efectos de ventanas nativos acelerados por GPU (`WindowFX`)**:
+  - Superficie DirectComposition click-through que solo existe durante la transición (**0% CPU y 0 MB VRAM en reposo**, cero inyección de DLLs en otras apps).
+  - Cubre **Abrir**, **Minimizar hacia el icono exacto de esa app en el Dock**, **Restaurar desde el Dock**, **Maximizar / Ampliar** y **Des-maximizar**.
+  - **4 estilos seleccionables** en `Configuración → Extras` (`Efectos de ventanas`):
+    - **Lámpara Mágica (macOS Genie):** deformación curva de 44 tiras horizontales siguiendo una sigmoide cúbica directamente hacia/desde el icono del Dock + pulso luminoso.
+    - **M3E Elástico:** muelles con overshoot suave y halo tonal del color dinámico.
+    - **Hyprland:** pop-in ágil con deslizamiento vertical y borde acentuado.
+    - **Suave (Fade):** escala y opacidad minimalistas ultra rápidas.
+  - Desactiva temporalmente la animación tiesa `iMinAnimate` de Windows mientras `WindowFX` está activo y la restaura automáticamente al salir, en Modo Juego o en pantalla completa.
+- **Reescritura determinista de `Alt + Tab` (`StartBlocker` + `AltTabSwitcher`)**:
+  - Seguimiento explícito del estado de `Alt` en el gancho (`alt_held` + `LLKHF_ALTDOWN`) y sesiones numeradas (`alt_tab_seq`) en un único canal ordenado (`Open / Step / Commit / Cancel`).
+  - `WM_HOTKEY (0x9A)` solo otorga derechos de foco (`GrantForeground`) sin provocar dobles pasos ni carreras.
+  - Historial **MRU real** (`NoteForeground`) que garantiza que un doble `Alt + Tab` rápido alterne `A → B → A` con precisión de milisegundos sin filtrar el `Alt + Tab` de Windows.
+
 ## [1.3.0] — 2026-12-09
 
 Ajustes rápidos completos de Windows 11, píldora de idioma y Mostrar escritorio en la esquina inferior derecha, selector nativo `Alt + Tab` con miniaturas GPU en vivo, cobertura de `Win + Q` / `Win + S` y paneles responsivos en anchos estrechos.

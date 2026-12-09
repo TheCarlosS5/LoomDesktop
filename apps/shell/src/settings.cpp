@@ -61,6 +61,7 @@ LoomSettings LoadSettings() {
     if (!j["season"].IsNull()) s.season = j["season"].str("none");
     ReadBool(j, "snow", s.snow);
     ReadBool(j, "gameMode", s.game_mode);
+    if (!j["windowFx"].IsNull()) s.window_fx = j["windowFx"].str("genie");
     ReadInt(j, "barStyle", s.bar_style, 0, 2);
     ReadInt(j, "barTransparency", s.bar_transparency, 0, 80);
     ReadInt(j, "barCenterMode", s.bar_center_mode, 0, 1);
@@ -109,6 +110,7 @@ void SaveSettings(const LoomSettings& s) {
     out += "  \"season\": " + core::JsonQuote(std::string_view(s.season)) + ",\n";
     out += "  \"snow\": " + Bool(s.snow) + ",\n";
     out += "  \"gameMode\": " + Bool(s.game_mode) + ",\n";
+    out += "  \"windowFx\": " + core::JsonQuote(std::string_view(s.window_fx)) + ",\n";
     out += "  \"barStyle\": " + std::to_string(s.bar_style) + ",\n";
     out += "  \"barTransparency\": " + std::to_string(s.bar_transparency) + ",\n";
     out += "  \"barCenterMode\": " + std::to_string(s.bar_center_mode) + ",\n";

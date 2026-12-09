@@ -39,7 +39,7 @@ constexpr float kSwatch = 30.0f;
 // Control keys
 constexpr int kChoiceMode = 1, kChoiceSource = 2, kChoiceVariant = 3, kChoiceContrast = 4, kChoiceTone = 5;
 constexpr int kChoiceUiScale = 6, kChoiceLeftW = 7, kChoiceRightW = 8, kChoiceDockSize = 9, kChoiceSeason = 70;
-constexpr int kChoicePreset = 71, kChoiceBarStyle = 72, kChoiceBarTransp = 73, kChoiceBarCenter = 74;
+constexpr int kChoicePreset = 71, kChoiceBarStyle = 72, kChoiceBarTransp = 73, kChoiceBarCenter = 74, kChoiceWindowFx = 75;
 constexpr int kSwClock = 10, kSwCorners = 11, kSwUtil = 12, kSwTray = 13, kSwTrayMono = 14, kSwEdge = 15, kSwLyrics = 16, kSwSnow = 17;
 constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22, kSwDockStartLeft = 23, kSwDockMagnify = 24, kSwCornerPill = 25;
 
@@ -49,6 +49,7 @@ constexpr int kPanelWidths[] = {80, 90, 100, 115, 130};
 constexpr int kDockSizes[] = {70, 85, 100, 115, 130, 150};
 constexpr int kBarTransps[] = {0, 15, 30, 50, 70};
 constexpr const char* kSeasons[] = {"auto", "christmas", "none"};
+constexpr const char* kWindowFxIds[] = {"genie", "m3e", "hypr", "fade", "none"};
 
 template <size_t N>
 int IndexOf(const int (&steps)[N], int value) {
@@ -367,17 +368,20 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                             s.dock_magnify = true;
                             s.dock_monochrome = false;
                             s.dock_icon = "apple";
+                            s.window_fx = "genie";
                         } else {
                             s.ui_preset = "m3e";
                             s.bar_style = 0;
                             s.bar_transparency = 0;
                             s.dock_magnify = false;
                             s.dock_icon = "apps";
+                            if (s.window_fx == "genie") s.window_fx = "m3e";
                         }
                         break;
                     case kChoiceBarStyle: s.bar_style = std::clamp(index, 0, 2); break;
                     case kChoiceBarTransp: s.bar_transparency = kBarTransps[std::clamp(index, 0, 4)]; break;
                     case kChoiceBarCenter: s.bar_center_mode = std::clamp(index, 0, 1); break;
+                    case kChoiceWindowFx: s.window_fx = kWindowFxIds[std::clamp(index, 0, 4)]; break;
                     default: break;
                 }
             });
@@ -987,6 +991,28 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
                     L"Agrega tu propio GIF animado o imagen transparente (GIF, PNG, WebP) para el panel derecho y el hub superior."),
                   colors_.subtext, iis::font_size::kSmaller);
 
+    y = Section(p, y + 10.0f, L"animation", T(L"Window effects (open, minimize, maximize)", L"Efectos de ventanas (abrir, minimizar, ampliar)"));
+    {
+        int sel = 0;
+        for (int i = 0; i < 5; ++i) {
+            if (settings_.window_fx == kWindowFxIds[i]) {
+                sel = i;
+                break;
+            }
+        }
+        y = Choices(p, y, kChoiceWindowFx,
+                    {{L"auto_fix_high", T(L"Magic Lamp", L"Lámpara Mágica")},
+                     {L"motion_photos_on", T(L"M3E Elastic", L"M3E Elástico")},
+                     {L"bolt", L"Hyprland"},
+                     {L"blur_on", T(L"Smooth", L"Suave")},
+                     {L"block", T(L"Off", L"Ninguno")}},
+                    sel);
+    }
+    y = Paragraph(p, y,
+                  T(L"GPU-accelerated animations when opening, minimizing into the Dock icon, restoring and maximizing windows. Automatically paused in Game Mode and fullscreen.",
+                    L"Animaciones aceleradas por GPU al abrir, minimizar hacia su icono del Dock, restaurar y ampliar ventanas. Se pausan automáticamente en Modo Juego y pantalla completa."),
+                  colors_.subtext, iis::font_size::kSmaller);
+
     y = Section(p, y + 10.0f, L"notifications_active", T(L"Notification sound", L"Sonido de notificaciones"));
     std::vector<Option> tones = {{L"window", T(L"Windows", L"Windows")}};
     int selected = 0;
@@ -1104,7 +1130,7 @@ void SettingsWindow::DrawAbout(Painter& p, float& y) {
     p.Icon(L"auto_awesome", body_.left + 28.0f, y + 28.0f, 30.0f, colors_.on_primary_container, 1.0f);
     p.Text(L"LoomDesktop", D2D1::RectF(body_.left + 70.0f, y + 4.0f, body_.right, y + 32.0f), colors_.on_layer1,
            Font(iis::font_size::kHuge, 700.0f));
-    p.Text(T(L"Version 1.3.0", L"Versión 1.3.0"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
+    p.Text(T(L"Version 1.4.0", L"Versión 1.4.0"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
            Font(iis::font_size::kSmall));
     y += 72.0f;
     y = Paragraph(p, y,

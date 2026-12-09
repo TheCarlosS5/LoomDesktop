@@ -33,7 +33,11 @@ struct HookState {
     DWORD search_swallowed_vk = 0;       // Q or S swallowed on down: swallow its key-up too
     bool esc_swallowed = false;          // Ctrl+Esc was taken: swallow its key-up too
     bool f4_swallowed = false;           // Desktop Alt+F4 was taken: swallow its key-up too
+    bool alt_held = false;               // explicit Alt state tracked in hook (never lags behind GetAsyncKeyState)
+    ULONGLONG alt_held_at = 0;
+    bool tab_swallowed = false;          // Tab down was swallowed for Alt+Tab: swallow its key-up too
     bool alt_tab_active = false;         // Loom Alt+Tab switcher is held open
+    uint32_t alt_tab_seq = 0;            // monotonic Alt+Tab session id (prevents stale Commit/Step races)
     std::atomic<bool> replace_start{true};
     std::atomic<HWND> alt_tab_hwnd{nullptr};
     std::atomic<ULONGLONG> last_combo{0};
@@ -181,6 +185,9 @@ void StartBlocker::Run(HANDLE ready) {
     thread_id_ = GetCurrentThreadId();
     g_state.win_down = g_state.win_forwarded = g_state.combo_queuing = g_state.win_consumed_by_loom = false;
     g_state.esc_swallowed = g_state.f4_swallowed = g_state.alt_tab_active = false;
+    g_state.alt_held = g_state.tab_swallowed = false;
+    g_state.alt_held_at = 0;
+    g_state.alt_tab_seq = 0;
     g_state.search_swallowed_vk = 0;
     g_state.win_down_at = 0;
     g_state.win_vk = 0;
@@ -231,35 +238,55 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
         return 1;
     }
 
-    // 2. Native Loom Alt+Tab switcher: first press triggers WM_HOTKEY (0x9A) for kernel foreground rights;
-    //    subsequent Tab/Arrow/Commit/Cancel use instant non-blocking PostMessageW. Alt-up is never swallowed.
+    // Track Alt explicitly so double Alt+Tab never misses Alt-held due to GetAsyncKeyState lag.
+    if (vk == VK_LMENU || vk == VK_RMENU || vk == VK_MENU) {
+        if (Down(wp)) {
+            s.alt_held = true;
+            s.alt_held_at = GetTickCount64();
+        } else if (Up(wp)) {
+            s.alt_held = false;
+            if (s.alt_tab_active) {
+                s.alt_tab_active = false;
+                if (HWND at_hwnd = s.alt_tab_hwnd.load()) {
+                    PostMessageW(at_hwnd, kWmAltTabCommit, static_cast<WPARAM>(s.alt_tab_seq), 0);
+                }
+            }
+        }
+    } else if (s.alt_held && GetTickCount64() - s.alt_held_at > 10000 && !Held(VK_MENU)) {
+        s.alt_held = false;
+    }
+
+    // 2. Native Loom Alt+Tab switcher: single ordered message channel (Open/Step/Commit/Cancel tagged with session seq).
+    //    AltTabTrigger (0x9A) ONLY grants WM_HOTKEY kernel foreground rights and never double-steps.
     if (HWND at_hwnd = s.alt_tab_hwnd.load()) {
-        const bool alt_down = ((k->flags & LLKHF_ALTDOWN) != 0) || Held(VK_MENU);
+        const bool alt_down = ((k->flags & LLKHF_ALTDOWN) != 0) || s.alt_held || Held(VK_MENU);
         if (vk == VK_TAB) {
             if (Down(wp) && !s.win_down && alt_down && !Held(VK_CONTROL)) {
+                s.tab_swallowed = true;
+                const LPARAM rev = Held(VK_SHIFT) ? 1 : 0;
                 if (!s.alt_tab_active) {
                     s.alt_tab_active = true;
+                    ++s.alt_tab_seq;
+                    PostMessageW(at_hwnd, kWmAltTabOpen, static_cast<WPARAM>(s.alt_tab_seq), rev);
                     QueueEmit(EmitTask{EmitKind::AltTabTrigger});
                 } else {
-                    PostMessageW(at_hwnd, kWmAltTabStep, Held(VK_SHIFT) ? 1 : 0, 0);
+                    PostMessageW(at_hwnd, kWmAltTabStep, static_cast<WPARAM>(s.alt_tab_seq), rev);
                 }
                 return 1;
             }
-            if (Up(wp) && s.alt_tab_active) return 1;
+            if (Up(wp) && (s.alt_tab_active || s.tab_swallowed)) {
+                s.tab_swallowed = false;
+                return 1;
+            }
         }
         if (s.alt_tab_active) {
-            if ((vk == VK_LMENU || vk == VK_RMENU || vk == VK_MENU) && Up(wp)) {
-                s.alt_tab_active = false;
-                PostMessageW(at_hwnd, kWmAltTabCommit, 0, 0);
-                return CallNextHookEx(nullptr, code, wp, lp);
-            }
             if (vk == VK_ESCAPE && Down(wp)) {
                 s.alt_tab_active = false;
-                PostMessageW(at_hwnd, kWmAltTabCancel, 0, 0);
+                PostMessageW(at_hwnd, kWmAltTabCancel, static_cast<WPARAM>(s.alt_tab_seq), 0);
                 return 1;
             }
             if ((vk == VK_LEFT || vk == VK_RIGHT) && Down(wp)) {
-                PostMessageW(at_hwnd, kWmAltTabStep, vk == VK_LEFT ? 1 : 0, 0);
+                PostMessageW(at_hwnd, kWmAltTabStep, static_cast<WPARAM>(s.alt_tab_seq), vk == VK_LEFT ? 1 : 0);
                 return 1;
             }
         }
