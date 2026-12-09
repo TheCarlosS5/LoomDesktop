@@ -12,6 +12,7 @@
 #include "loom/sys/brightness.h"
 #include "loom/sys/image_decode.h"
 #include "loom/sys/network.h"
+#include "loom/sys/notifications.h"
 #include "loom/sys/radios.h"
 #include "loom/sys/wifi.h"
 
@@ -48,6 +49,7 @@ public:
     void OnDockLayoutChanged();
     void SetAudio(const sys::AudioState& audio);
     void SetNetwork(const sys::NetworkState& network);
+    void SetNotifications(const std::vector<sys::NotificationItem>& history);
     /// ii: scrolling over the bar's left side changes brightness.
     void StepBrightness(float delta) { brightness_.Step(delta); }
     /// Brightness for the edge sliders (one BrightnessService for the whole shell).
@@ -89,7 +91,7 @@ private:
         None, Settings, Lock, Power, PowerAction, Slider, Tile, CenterTab, MixerMute, MixerSlider,
         BottomTab, Collapse, CalPrev, CalNext, CalToday, TodoCheck, TodoDelete, TodoAdd, TodoField, Column,
         Edit, TileMore, TileRemove, TileAdd, MixerExpand,
-        StickerPick, StickerClear,
+        StickerPick, StickerClear, NotifClear,
         DetailBack, DetailSwitch, DetailRescan, DetailRow, DetailAction, DetailAction2, DetailFooter, PwField, PwConnect,
     };
     enum class Detail { None, Wifi, Bluetooth };
@@ -253,6 +255,8 @@ private:
     D2D1_RECT_F drag_track_{};
 
     std::vector<Todo> todos_;
+    std::vector<sys::NotificationItem> notifications_;
+    int64_t cleared_notif_id_ = 0;
     m3e::TextField todo_field_;
     D2D1_RECT_F todo_field_rect_{};
     bool todo_focused_ = false;

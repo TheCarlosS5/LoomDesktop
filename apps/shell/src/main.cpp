@@ -11,6 +11,7 @@
 #include "hotkeys.h"
 #include "launcher.h"
 #include "start_menu.h"
+#include "notification_toasts.h"
 #include "osd.h"
 #include "power_overlay.h"
 #include "settings.h"
@@ -236,6 +237,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             // Floating bottom-right CornerPill (keyboard layout + Show Desktop corner trigger).
             loom::shell::CornerPill corner_pill;
             const bool corner_ok = corner_pill.Init(bar.CurrentColors());
+            // Pixel / M3E & macOS Glass floating notification toasts (live Windows notification stream).
+            loom::shell::NotificationToasts toasts;
+            const bool toasts_ok = toasts.Init(bar.CurrentColors(), bar.IsDark());
+            bar.on_notifications = [&toasts, &right, toasts_ok, right_ok](const loom::sys::NotificationUpdate& u) {
+                if (toasts_ok) {
+                    for (const auto& item : u.incoming) toasts.Push(item);
+                }
+                if (right_ok) right.SetNotifications(u.history);
+            };
+            if (toasts_ok && right_ok) {
+                toasts.on_activate = [&right](const std::wstring&) { right.Open(); };
+            }
             loom::sys::StartBlocker start_blocker;
             // Global shortcuts: work over any app, released while a full-screen app is in front.
             loom::shell::Hotkeys hotkeys;
@@ -363,6 +376,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     corner_pill.SetMacOsMode(macos, dark);
                     corner_pill.SetEnabled(settings.corner_pill);
                 }
+                if (toasts_ok) {
+                    toasts.SetMacOsMode(macos, dark);
+                    toasts.SetEnabled(settings.notifications_enabled);
+                    toasts.SetPosition(settings.notifications_pos);
+                }
                 if (launcher_ok) launcher.SetMacOsMode(macos, dark);
                 if (start_ok) {
                     start.SetChristmas(xmas);
@@ -414,6 +432,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     settings_window.Close();
                     bar.SetEditMode(true);
                 };
+                if (toasts_ok) {
+                    settings_window.on_test_notification = [&toasts] { toasts.PushDemo(); };
+                }
                 if (carousel_ok) {
                     settings_window.on_open_wallpapers = [&carousel] { carousel.Open(); };
                     carousel.on_dir_changed = [&](const std::wstring& dir) {
@@ -436,6 +457,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                         if (right_ok) right.RequestFrame();
                         if (hub_ok) top_hub.RequestFrame();
                         if (carousel_ok) carousel.RequestFrame();
+                        if (toasts_ok && toasts.IsVisible()) toasts.RequestFrame();
                         if (widgets_ok) widgets.RedrawAll();
                     }
                     if (carousel_ok) carousel.SetDirectory(settings.wallpaper_dir);
@@ -513,8 +535,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 if (settings_ok) settings_window.SetWallpaperSeed(seed);
             };
             bar.on_theme = [&dock, &left, &right, &picker, &launcher, &settings_window, &osd, &start, &power_overlay, &alt_tab, &corner_pill,
-                            &window_fx, &edge, &widgets, &top_hub, &carousel, &bar, widgets_ok, dock_ok, hub_ok, carousel_ok, power_ok,
-                            alt_tab_ok, corner_ok, fx_ok](const loom::m3e::ii::Colors& c) {
+                            &toasts, &window_fx, &edge, &widgets, &top_hub, &carousel, &bar, widgets_ok, dock_ok, hub_ok, carousel_ok, power_ok,
+                            alt_tab_ok, corner_ok, toasts_ok, fx_ok](const loom::m3e::ii::Colors& c) {
                 edge.SetColors(c);
                 if (widgets_ok) widgets.SetColors(c, bar.IsDark());
                 if (hub_ok) top_hub.SetColors(c, bar.IsDark());
@@ -523,6 +545,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 if (power_ok) power_overlay.SetColors(c);
                 if (alt_tab_ok) alt_tab.SetColors(c);
                 if (corner_ok) corner_pill.SetColors(c);
+                if (toasts_ok) toasts.SetColors(c, bar.IsDark());
                 if (fx_ok) window_fx.SetColors(c);
                 left.SetColors(c);
                 right.SetColors(c);
@@ -647,11 +670,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     }
                 }
             };
-            bar.on_fullscreen = [&dock, &hotkeys, &edge, &snow, &corner_pill, &window_fx, &settings, dock_ok, edge_ok, snow_ok,
-                                 corner_ok, fx_ok](bool hidden) {
+            bar.on_fullscreen = [&dock, &hotkeys, &edge, &snow, &corner_pill, &toasts, &window_fx, &settings, dock_ok, edge_ok, snow_ok,
+                                 corner_ok, toasts_ok, fx_ok](bool hidden) {
                 if (snow_ok) snow.SetSuspended(hidden);
                 if (dock_ok) dock.SetFullscreenHidden(hidden);
                 if (corner_ok) corner_pill.SetFullscreenHidden(hidden);
+                if (toasts_ok) toasts.SetFullscreenHidden(hidden);
                 if (fx_ok) window_fx.SetSuspended(hidden || settings.game_mode);
                 if (edge_ok) edge.SetSuspended(hidden);
                 hotkeys.SetSuspended(hidden);
@@ -683,6 +707,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             bar.on_wallpaper_seed = nullptr;
             bar.on_media = nullptr;
             bar.on_resources = nullptr;
+            bar.on_notifications = nullptr;
+            toasts.on_activate = nullptr;
             right.on_game_mode = nullptr;
             start.on_open_changed = nullptr;
             start.on_power_overlay = nullptr;

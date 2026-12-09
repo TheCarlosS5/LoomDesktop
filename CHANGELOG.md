@@ -2,6 +2,24 @@
 
 Todos los cambios relevantes de **LoomDesktop** se documentan en este archivo.
 
+## [1.6.0] — 2026-12-09
+
+Notificaciones flotantes nativas de **Loom estilo Pixel** conectadas al flujo real de Windows 11 y a toda la personalización del entorno, centro de notificaciones en vivo en el panel derecho, y corrección definitiva de los 3 fallos de interacción del Dock (clic izquierdo, arrastrar para reordenar y cierre del menú contextual).
+
+### Novedades principales
+- **Notificaciones flotantes de Loom estilo Pixel (`NotificationToasts` + `NotificationService`)**:
+  - **Captura nativa de notificaciones de Windows 11** leyendo `%LOCALAPPDATA%\Microsoft\Windows\Notifications\wpndatabase.db` en modo solo lectura mediante `winsqlite3.dll` (sistema) + `FindFirstChangeNotificationW` en el hilo de servicios (0% CPU en reposo, sin MSIX ni privilegios elevados).
+  - **Tarjetas GPU fluidas a 60/120 fps**: entrada/salida por resorte expresivo, reacomodo suave de pila vertical, **gesto de deslizar horizontal 1:1 para descartar**, **pausa automática al pasar el ratón** con botón `×` y barra de cuenta regresiva suave, clic para enfocar/abrir el panel de notificaciones y liberación automática de superficie GPU al vaciarse.
+  - **3 posiciones configurables** en `Configuración → Extras`: **Arriba derecha**, **Arriba centro (Pixel)** y **Abajo derecha**, además de botón **`Probar notificación`** para previsualizar el estilo al instante.
+  - **Conectado a toda la personalización**: paleta dinámica HCT, oscuro/claro, preset **M3E** (tarjeta píldora de 26 DIP con insignia circular tonal) y **macOS Liquid Glass**, transparencia global (con suelo de legibilidad sobre widgets), fuente seleccionada, escala de interfaz, Modo Juego (movimiento reducido) y pausa en pantalla completa.
+- **Centro de notificaciones en vivo (`SidebarRight`)**:
+  - La tarjeta `Notificaciones` del panel derecho (`Win + Alt + N`) ahora muestra el historial real de notificaciones recientes de Windows con nombre de app, título, resumen y botón **`Limpiar`** (conservando el sticker personalizado cuando está vacío).
+
+### Correcciones del Dock (`Dock` + `WindowTracker`)
+- **Clic izquierdo en apps del Dock corregido (`dock.cpp`)**: `DCompWindow::PointerEvent` liberaba la captura de ratón antes de disparar `OnPointerUp()`, provocando que `WM_CAPTURECHANGED` limpiara `pressed_hit_` y descartara `ClickApp()`. Ahora hacer clic izquierdo sobre cualquier app fijada o abierta **abre, restaura, enfoca o minimiza** la app de inmediato sin depender de la vista previa.
+- **Arrastrar iconos para reordenar corregido y persistente (`dock.cpp`, `window_tracker.*`)**: corregida la misma carrera de `WM_CAPTURECHANGED` y añadido intercambio inmediato de `rect` durante el arrastre + `WindowTracker::SetOrder()` para que tanto los iconos fijados como las apps abiertas conserven su nuevo orden tras arrastrarlos.
+- **Cierre inmediato del menú contextual del Dock al hacer clic izquierdo (`dock.cpp`)**: al ser el Dock una ventana `WS_EX_NOACTIVATE`, hacer clic izquierdo sobre el Dock no enviaba `WM_ACTIVATE(WA_INACTIVE)` a `DockContextMenu`. Ahora `Dock::OnPointerDown` cierra automáticamente `DockContextMenu` de inmediato y consume limpiamente ese primer clic.
+
 ## [1.5.0] — 2026-12-09
 
 Nuevos efectos de ventanas **Android** (recogida y lanzamiento en squircle desde el icono del Dock) y **macOS** (Genie de 72 tiras con brillo de cristal), **rebote físico de los iconos del Dock** al llegar o abrir una app, animación al **cerrar apps** y solución definitiva de raíz al fallo de `Alt + Tab` en Windows 11.

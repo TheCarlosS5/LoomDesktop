@@ -92,6 +92,8 @@ LoomSettings LoadSettings() {
     ReadBool(j, "replaceStart", s.replace_start);
     ReadBool(j, "replaceAltTab", s.replace_alt_tab);
     ReadBool(j, "cornerPill", s.corner_pill);
+    ReadBool(j, "notificationsEnabled", s.notifications_enabled);
+    ReadInt(j, "notificationsPos", s.notifications_pos, 0, 2);
     return s;
 }
 
@@ -143,7 +145,9 @@ void SaveSettings(const LoomSettings& s) {
     out += "  \"launcherHotkey\": " + Bool(s.launcher_hotkey) + ",\n";
     out += "  \"replaceStart\": " + Bool(s.replace_start) + ",\n";
     out += "  \"replaceAltTab\": " + Bool(s.replace_alt_tab) + ",\n";
-    out += "  \"cornerPill\": " + Bool(s.corner_pill) + "\n";
+    out += "  \"cornerPill\": " + Bool(s.corner_pill) + ",\n";
+    out += "  \"notificationsEnabled\": " + Bool(s.notifications_enabled) + ",\n";
+    out += "  \"notificationsPos\": " + std::to_string(s.notifications_pos) + "\n";
     out += "}\n";
     sys::WriteTextFile(sys::LoomDataPath(kFile), core::FromUtf8(out));
 }

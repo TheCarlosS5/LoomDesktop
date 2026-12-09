@@ -64,6 +64,7 @@ public:
     void Start(ServiceThread& thread, HWND notify, std::vector<PinnedApp> pins, int icon_px);
     void RequestRefresh();
     void SetPins(std::vector<PinnedApp> pins);
+    void SetOrder(std::vector<PinnedApp> pins, std::vector<std::wstring> running_order);
 
     /// The registered "SHELLHOOK" message id for RegisterShellHookWindow clients.
     static UINT ShellHookMessage();

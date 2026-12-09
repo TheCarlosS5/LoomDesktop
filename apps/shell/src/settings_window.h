@@ -50,6 +50,8 @@ public:
     std::function<void()> on_open_wallpapers;
     /// "Edit top bar": closes settings and activates interactive top bar edit mode.
     std::function<void()> on_edit_bar;
+    /// "Test notification": triggers a live Pixel-style preview toast.
+    std::function<void()> on_test_notification;
     /// Loom's size changed: restart the shell so every window takes the new scale.
     std::function<void()> on_restart;
 

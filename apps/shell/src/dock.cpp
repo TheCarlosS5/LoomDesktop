@@ -903,8 +903,13 @@ void Dock::TogglePinById(const std::wstring& id) {
 
 void Dock::RebuildPinsFromItems() {
     std::vector<sys::PinnedApp> next;
+    std::vector<std::wstring> running_order;
     for (const Item& it : items_) {
-        if (it.gone || !it.app.pinned) continue;
+        if (it.gone) continue;
+        if (!it.app.pinned) {
+            running_order.push_back(it.app.id);
+            continue;
+        }
         auto existing = std::find_if(pins_.begin(), pins_.end(), [&](const sys::PinnedApp& p) { return p.id == it.app.id; });
         if (existing != pins_.end()) {
             next.push_back(*existing);
@@ -914,7 +919,7 @@ void Dock::RebuildPinsFromItems() {
     }
     pins_ = std::move(next);
     SavePins();
-    tracker_.SetPins(pins_);
+    tracker_.SetOrder(pins_, std::move(running_order));
 }
 
 void Dock::OpenContextMenu(size_t index) {
@@ -1260,7 +1265,12 @@ void Dock::ClickApp(size_t index) {
     if (index >= items_.size()) return;
     const sys::AppEntry& app = items_[index].app;
     if (app.windows.empty()) {
-        sys::LaunchShell(app.launch.c_str());
+        const std::wstring& target = !app.launch.empty() ? app.launch : app.exe_path;
+        if (!target.empty()) {
+            items_[index].bounce.target = 0.0f;
+            items_[index].bounce.velocity = -210.0f;
+            sys::LaunchShell(target.c_str());
+        }
         return;
     }
     const size_t n = app.windows.size();
@@ -1304,7 +1314,7 @@ void Dock::OnPointerMove(float x, float y) {
     hovered_ = true;
     pointer_x_ = x;
     if (drag_index_ != static_cast<size_t>(-1) && drag_index_ < items_.size()) {
-        if (!drag_active_ && std::fabs(x - drag_start_x_) > 7.0f) {
+        if (!drag_active_ && std::fabs(x - drag_start_x_) > 5.0f) {
             drag_active_ = true;
             if (preview_) preview_->Dismiss();
             if (menu_) menu_->Dismiss();
@@ -1337,6 +1347,8 @@ void Dock::OnPointerMove(float x, float y) {
             }
             if (swap_to != drag_index_) {
                 std::swap(items_[drag_index_], items_[swap_to]);
+                // Swap slot rects immediately so continuous dragging across multiple icons never oscillates.
+                std::swap(items_[drag_index_].rect, items_[swap_to].rect);
                 drag_index_ = swap_to;
                 pressed_index_ = swap_to;
                 hover_index_ = swap_to;
@@ -1377,6 +1389,17 @@ void Dock::OnPointerLeave() {
 }
 
 void Dock::OnPointerDown(PointerButton button, float x, float y) {
+    // Clicking the WS_EX_NOACTIVATE dock doesn't deactivate DockContextMenu; dismiss it explicitly!
+    if (menu_ && menu_->IsOpen()) {
+        menu_->Dismiss();
+        if (button == PointerButton::Left) {
+            pressed_hit_ = Hit::None;
+            drag_index_ = static_cast<size_t>(-1);
+            drag_active_ = false;
+            RequestFrame();
+            return;
+        }
+    }
     const float ux = x / eff_scale_;
     const float uy = y / eff_scale_;
     pressed_hit_ = HitTest(ux, uy, &pressed_index_);
@@ -1386,7 +1409,6 @@ void Dock::OnPointerDown(PointerButton button, float x, float y) {
         drag_x_ = ux;
         drag_active_ = false;
         drag_reordered_ = false;
-        SetCapture(Hwnd());
     }
     RequestFrame();
 }
@@ -1398,7 +1420,6 @@ void Dock::OnPointerUp(PointerButton button, float x, float y) {
         drag_index_ = static_cast<size_t>(-1);
         drag_active_ = false;
         drag_reordered_ = false;
-        if (GetCapture() == Hwnd()) ReleaseCapture();
     }
     if (was_dragging) {
         pressed_hit_ = Hit::None;
@@ -1466,7 +1487,9 @@ bool Dock::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
             result = 0;
             return true;
         case WM_CAPTURECHANGED:
-            if (drag_index_ != static_cast<size_t>(-1)) {
+            // DCompWindow::PointerEvent calls ReleaseCapture() right before OnPointerUp();
+            // ONLY abort a drag here if the left mouse button is still physically held (external capture loss).
+            if (drag_index_ != static_cast<size_t>(-1) && (GetKeyState(VK_LBUTTON) & 0x8000) != 0) {
                 const bool reordered = drag_reordered_;
                 drag_index_ = static_cast<size_t>(-1);
                 drag_active_ = false;

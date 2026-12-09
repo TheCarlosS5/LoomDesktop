@@ -14,7 +14,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 [![C++20](https://img.shields.io/badge/C%2B%2B20-Native%20DComp-5B7CFA?style=for-the-badge&logo=cplusplus&logoColor=white)](#arquitectura-y-rendimiento)
 [![License: MIT](https://img.shields.io/badge/License-MIT-B4C5FF?style=for-the-badge)](LICENSE)
 
-[Descargar Instalador (v1.5.0)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades v1.5.0](CHANGELOG.md) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
+[Descargar Instalador (v1.6.0)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades v1.6.0](CHANGELOG.md) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
 
 </div>
 
@@ -56,7 +56,12 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 - **Modo Juego (reducir animaciones)**:
   - Activable en `Configuración → Sistema` o como botón rápido en el panel derecho: desactiva la física de muelles, la nieve y las ondas para minimizar el uso de CPU/GPU al jugar.
 - **Avisos de estado tipo OEM con retracción estilo iOS (`Osd`)**: píldoras dinámicas que emergen desde el borde de la barra superior y se recogen suavemente hacia arriba para **energía conectada / batería**, **ahorro de batería**, **Wi-Fi (con SSID)**, **Ethernet**, **Bluetooth**, **Bloq Mayús / Bloq Num / Bloq Despl** (vía Raw Input, 0% CPU en reposo), **silencio de audio / micrófono**, **modo juego** y **modo oscuro / claro**.
-- **Dock inteligente con física de muelles, arrastre y menú contextual nativo**: fijado (reservando espacio limpio con AppBar desde `Configuración → Dock`) o flotante, **reordenamiento arrastrando iconos directamente**, **menú contextual nativo M3E / macOS Glass** al hacer clic derecho en cada app (*Abrir / Nueva ventana · Fijar / Desfijar del dock · Minimizar / Traer al frente · Abrir ubicación · Cerrar ventanas*), rebote físico de iconos al recogerse o abrirse apps, miniaturas DWM en vivo, auto-ajuste con muchas apps, zoom estilo macOS opcional e interacción con la nieve.
+- **Notificaciones flotantes estilo Pixel + centro de notificaciones en vivo (`NotificationToasts` + `NotificationService`)**:
+  - Lee en tiempo real el flujo nativo de notificaciones de Windows 11 (`wpndatabase.db` vía `winsqlite3.dll` + `FindFirstChangeNotificationW`, sin permisos de administrador, sin empaquetado MSIX y con **0% CPU/VRAM en reposo**).
+  - Tarjetas flotantes aceleradas por GPU con **animaciones fluidas por muelles a 60/120 fps**, **deslizar 1:1 para descartar**, **pausa automática al pasar el ratón** con barra de cuenta regresiva suave, icono real de la app y **3 posiciones** (**Arriba derecha**, **Arriba centro estilo Pixel** y **Abajo derecha**) + botón **Probar notificación** en `Configuración → Extras`.
+  - **100% conectadas a toda la personalización**: paleta dinámica HCT, modo oscuro/claro, preset **M3E** o **macOS Liquid Glass**, transparencia global (con suelo mínimo de legibilidad), fuente del entorno, escala UI, Modo Juego y ocultado automático en pantalla completa.
+  - **Historial real de notificaciones** integrado en el panel derecho (`Win + Alt + N`) con botón `Limpiar`.
+- **Dock inteligente con física de muelles, arrastre real y menú contextual nativo**: fijado (reservando espacio limpio con AppBar desde `Configuración → Dock`) o flotante, **clic izquierdo directo** para abrir/enfocar/minimizar apps, **reordenamiento persistente arrastrando iconos directamente** (fijados y abiertos), **menú contextual nativo M3E / macOS Glass** al hacer clic derecho con cierre inmediato al hacer clic izquierdo en el Dock, rebote físico de iconos al recogerse o abrirse apps, miniaturas DWM en vivo, auto-ajuste con muchas apps, zoom estilo macOS opcional e interacción con la nieve.
 - **Personalización profunda estilo crDroid**:
   - **Colores dinámicos HCT** extraídos automáticamente del fondo de pantalla (`material-color-utilities`), 9 esquemas M3 y 3 niveles de contraste.
   - **21 fuentes abiertas integradas** (paquete crDroid & LMOSystemUIClock: Google Sans Flex, Poppins, Nunito, Rubik, Comfortaa, Exo 2, Quicksand, Plus Jakarta Sans, Space Grotesk, JetBrains Mono, Doto, Albert Sans, Audiowide, Cabin Sketch, Playfair Display, Special Elite, Syne…) seleccionables en vivo sin reiniciar.

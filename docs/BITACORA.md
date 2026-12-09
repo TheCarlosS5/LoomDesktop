@@ -8,6 +8,25 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-09 · LoomDesktop v1.6.0: notificaciones nativas estilo Pixel y corrección completa de interacción del Dock
+
+**Pedido:** integrar notificaciones propias de Loom estilo Pixel con animaciones fluidas, y corregir tres fallos del Dock detectados en `v1.5.0`: clic izquierdo no abría las apps (solo funcionaba desde la vista previa), arrastrar iconos no los reordenaba, y tras abrir el menú de clic derecho, hacer clic izquierdo en el Dock no cerraba dicho menú.
+
+- **Diagnóstico y fix definitivo del Dock (`dock.cpp`, `window_tracker.*`):**
+  - **Causa raíz de clic izquierdo y arrastre:** `DCompWindow::PointerEvent` (`dcomp_window.cpp`) llamaba a `ReleaseCapture()` *antes* de invocar `OnPointerUp()`. `ReleaseCapture()` disparaba sincrónicamente `WM_CAPTURECHANGED`, donde `dock.cpp` reiniciaba `pressed_hit_ = Hit::None` y `drag_index_ = -1` un instante antes de `OnPointerUp()`. Solución: quitar `SetCapture`/`ReleaseCapture` redundantes en `Dock`, cancelar arrastre en `WM_CAPTURECHANGED` solo si `VK_LBUTTON` sigue pulsado (robo externo real), intercambiar `rect` inmediatamente durante el arrastre y añadir `WindowTracker::SetOrder(pins, running_order)` para persistir el orden tanto de apps fijadas como abiertas.
+  - **Causa raíz del menú contextual:** el Dock usa `WS_EX_NOACTIVATE`, por lo que clic izquierdo sobre el Dock no desactivaba `DockContextMenu`. Solución: `Dock::OnPointerDown` detecta si `menu_->IsOpen()` y lo cierra de inmediato consumiendo ese clic.
+- **Motor de notificaciones nativas estilo Pixel (`libs/sys/.../notifications.*`, `apps/shell/src/notification_toasts.*`, `sidebar_right.*`, `settings_window.cpp`):**
+  - `NotificationService` carga dinámicamente `winsqlite3.dll` (presente en Windows 11), vigila `%LOCALAPPDATA%\Microsoft\Windows\Notifications` vía `FindFirstChangeNotificationW` + temporizador de 90 ms en `ServiceThread` (0% CPU en reposo), parsea el XML del toast (`<text>` y entidades), resuelve nombre e icono de la app (`HandlerAssets` + `ShellItemIcon`), siembra `last_id_` al arrancar para no inundar con avisos antiguos y publica `NotificationUpdate{incoming, history}` en `StateMailbox`.
+  - `NotificationToasts` renderiza en GPU (`DCompWindow`, `WS_EX_NOACTIVATE`, `SetWindowRgn` por tarjeta, `ReleaseGpuSurface()` al vaciarse) con muelles de entrada/reacomodo/deslizar 1:1 para descartar, pausa al pasar el ratón, barra de progreso y 3 posiciones (`Arriba derecha`, `Arriba centro (Pixel)`, `Abajo derecha`). Conectado al 100% con HCT, oscuro/claro, M3E/macOS Glass, transparencia global (con suelo mínimo de legibilidad de 0.82 sobre widgets), fuente, escala UI, Modo Juego y pantalla completa.
+  - `SidebarRight` ahora muestra el historial vivo de Windows en su tarjeta `Notificaciones` con botón `Limpiar`.
+- **Verificación en vivo:** `clang-release` 0 warnings, `ctest` 3/3 en verde; verificado en escritorio real sobre `v1.6.0` instalado:
+  1. Clic derecho en Brave → `LoomDesktop Dock Menu` abre → clic izquierdo en el Dock → menú se cierra inmediatamente sin lanzar el icono pulsado.
+  2. Clic izquierdo en Brave (minimizado) → restaura/enfoca → segundo clic → minimiza; clic izquierdo en Explorador (cerrado) → abre `Explorador de archivos`.
+  3. Arrastrar Docker cruzando VS Code y Antigravity → intercambia posición y persiste; arrastrar de vuelta → restaura orden original.
+  4. `Win + Alt + N` (`SidebarRight`) muestra notificaciones reales de Windows (`SecurityCenter`, `PowerToysWin32`) sin solapamientos; `Probar notificación` en `Configuración → Extras` muestra la tarjeta flotante estilo Pixel nítida sobre widgets traslúcidos (pulida en una segunda iteración para dar más aire al título y mayor contraste sobre widgets).
+
+---
+
 ## 2026-12-09 · LoomDesktop v1.5.0: efectos Android + macOS Genie, rebote de iconos en el Dock y fix definitivo de Alt+Tab
 
 **Pedido:** añadir un efecto de ventanas estilo **macOS** bien pulido y uno estilo **Android** donde al salir/minimizar una app se recoge en su icono del Dock y el icono salta físicamente; además resolver de raíz la fuga residual del `Alt + Tab` de Windows.
