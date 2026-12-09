@@ -8,6 +8,18 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-09 · LoomDesktop v1.3.0: ajustes rápidos Win11, CornerPill, Alt+Tab nativo, Win+Q/S y paneles estrechos
+
+**Pedido:** traer los controles del menú de Wi-Fi/sonido/batería de Windows 11 al panel lateral; corregir textos solapados al bajar el ancho de los paneles; agregar píldora flotante en la esquina inferior derecha con idioma/teclado y Mostrar escritorio; mover «Fijar el dock» solo a Configuración; quitar los GIFs predefinidos y dejar solo el selector propio; cubrir `Win + Q` / `Win + S`; reemplazar el módulo central de escritorios virtuales por algo útil y cubrir `Alt + Tab`.
+
+- **Panel derecho y responsividad (`sidebar_right.*`, `sidebar_right_quick.cpp`, `sidebar_left.cpp`):** añadidos mosaicos Win11 (`night_light` con rampa gamma cálida reversible y restaurada en destructor, `battery_saver`, `airplane`, `project`, `cast`, `hotspot`, `nearby`, `accessibility`), indicador de batería en cabecera y layout responsivo para anchos `80%–90%` (cabecera acotada contra el grupo de botones, fila de energía apilada verticalmente, tarjetas anchas compactas, rejilla de 3 columnas en modo edición, rail de calendario de 42 DIP y pestañas escalables en `SidebarLeft`).
+- **Píldora de esquina (`corner_pill.*`) y Dock (`dock.cpp`):** nueva ventana `CornerPill` al ras de la esquina inferior derecha con selector de distribución de teclado (`GetKeyboardLayout` + `WM_INPUTLANGCHANGEREQUEST`) y disparador Mostrar escritorio (`IShellDispatch4::ToggleDesktop`). Retirado el botón `pin` del propio Dock.
+- **Selector `Alt + Tab` (`alt_tab.*`) y `Win + Q` / `Win + S` (`start_blocker.*`, `hotkeys.h`):** `Win + Q` y `Win + S` se interceptan sin reenviar `Win` a Windows y abren `Launcher` (`kSearchTriggerVk = 0x99`). `Alt + Tab` usa disparador `WM_HOTKEY` (`0x9A`) en la primera pulsación para obtener permisos de primer plano del núcleo, ordena ventanas normales antes que `WS_EX_TOPMOST` y presenta miniaturas DWM en vivo (`DwmRegisterThumbnail`) en M3E o macOS Glass.
+- **Barra superior (`ii_bar.*`) y Configuración (`settings_window.*`):** módulo central configurable (`bar_center_mode`: **Accesos rápidos** por defecto o **Escritorios virtuales**); eliminada la galería GIPHY/Tenor de `Extras` dejando solo «Elegir GIF / imagen…» y «Quitar»; añadidos interruptores para `corner_pill` y `replace_alt_tab`.
+- **Verificación:** `clang-release` sin avisos, `ctest` 3/3 en verde, verificación en vivo en escritorio real: `Win + Q` abre `Launcher`, `SidebarRight` al 80% sin solapamientos en modo normal/edición/energía, `CornerPill` minimiza ventanas limpiamente, `Alt + Tab` alterna ventanas al instante y `Extras` muestra botones sin recortes.
+
+---
+
 ## 2026-12-08 · LoomDesktop v1.2.0: modo macOS / iOS Liquid Glass integral y barra + dock sobre pantalla completa
 
 **Pedido:** llevar el modo macOS / iOS a todas las superficies pendientes y asegurar que al pulsar `Win` durante juegos/apps en pantalla completa o ventana completa sin bordes aparezca también la barra superior junto al dock y el menú Inicio.

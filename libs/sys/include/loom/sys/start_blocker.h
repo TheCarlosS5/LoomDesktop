@@ -24,6 +24,15 @@ public:
     static constexpr UINT kTriggerVk = 0x97;
     /// 0x98: unassigned by Windows — fired when Alt+F4 is pressed while the Windows Desktop is focused.
     static constexpr UINT kPowerTriggerVk = 0x98;
+    /// 0x99: unassigned by Windows — fired when Win+Q or Win+S is pressed (opens Loom Search instead of Windows Search).
+    static constexpr UINT kSearchTriggerVk = 0x99;
+    /// 0x9A: unassigned by Windows — fired on first Alt+Tab press to grant WM_HOTKEY foreground rights to AltTabSwitcher.
+    static constexpr UINT kAltTabTriggerVk = 0x9A;
+
+    /// Direct non-blocking messages posted to the Alt+Tab switcher window (zero modifier race).
+    static constexpr UINT kWmAltTabStep = WM_APP + 61;    // wParam: 1 = reverse (Shift/Left), 0 = forward
+    static constexpr UINT kWmAltTabCommit = WM_APP + 62;  // Alt released: activate selected window
+    static constexpr UINT kWmAltTabCancel = WM_APP + 63;  // Esc pressed: dismiss without switching
 
     StartBlocker() = default;
     ~StartBlocker();
@@ -32,6 +41,8 @@ public:
 
     bool Start();
     void Stop();
+    void SetReplaceStart(bool on) noexcept;
+    void SetAltTabTarget(HWND hwnd) noexcept;
     [[nodiscard]] bool running() const noexcept { return thread_id_ != 0; }
 
     /// The hook let a Win+key combination through in the last 2 s (Win+S opens search on purpose).

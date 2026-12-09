@@ -29,6 +29,7 @@ struct LoomSettings {
     // Bar
     int bar_style = 0;                // 0 continuous (hug), 1 floating pill, 2 split islands (pills)
     int bar_transparency = 0;         // 0..80 (%)
+    int bar_center_mode = 0;          // 0 quick actions (search/wallpapers/settings/desktop), 1 virtual desktops
     std::string bar_order = "left,media,workspaces,clock,right";
     std::string bar_hidden;           // comma-separated hidden module ids
     bool clock_24h = true;
@@ -58,7 +59,9 @@ struct LoomSettings {
     // System
     bool hide_taskbar = true;         // applies at the next start
     bool launcher_hotkey = true;      // Alt+Space
-    bool replace_start = true;        // Win / Ctrl+Esc open Loom's Start instead of Windows'
+    bool replace_start = true;        // Win / Ctrl+Esc / Win+Q / Win+S open Loom instead of Windows
+    bool replace_alt_tab = true;      // Alt+Tab opens Loom's live DWM window switcher
+    bool corner_pill = true;          // Bottom-right floating Show Desktop + Keyboard Language pill
 
     /// The Christmas look is on (hats on the logos, lights).
     [[nodiscard]] bool Christmas() const;

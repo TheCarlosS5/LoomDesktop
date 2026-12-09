@@ -63,6 +63,7 @@ LoomSettings LoadSettings() {
     ReadBool(j, "gameMode", s.game_mode);
     ReadInt(j, "barStyle", s.bar_style, 0, 2);
     ReadInt(j, "barTransparency", s.bar_transparency, 0, 80);
+    ReadInt(j, "barCenterMode", s.bar_center_mode, 0, 1);
     if (!j["barOrder"].IsNull()) s.bar_order = j["barOrder"].str(s.bar_order);
     if (!j["barHidden"].IsNull()) s.bar_hidden = j["barHidden"].str();
     ReadBool(j, "clock24h", s.clock_24h);
@@ -85,6 +86,8 @@ LoomSettings LoadSettings() {
     ReadBool(j, "hideTaskbar", s.hide_taskbar);
     ReadBool(j, "launcherHotkey", s.launcher_hotkey);
     ReadBool(j, "replaceStart", s.replace_start);
+    ReadBool(j, "replaceAltTab", s.replace_alt_tab);
+    ReadBool(j, "cornerPill", s.corner_pill);
     return s;
 }
 
@@ -108,6 +111,7 @@ void SaveSettings(const LoomSettings& s) {
     out += "  \"gameMode\": " + Bool(s.game_mode) + ",\n";
     out += "  \"barStyle\": " + std::to_string(s.bar_style) + ",\n";
     out += "  \"barTransparency\": " + std::to_string(s.bar_transparency) + ",\n";
+    out += "  \"barCenterMode\": " + std::to_string(s.bar_center_mode) + ",\n";
     out += "  \"barOrder\": " + core::JsonQuote(std::string_view(s.bar_order)) + ",\n";
     out += "  \"barHidden\": " + core::JsonQuote(std::string_view(s.bar_hidden)) + ",\n";
     out += "  \"clock24h\": " + Bool(s.clock_24h) + ",\n";
@@ -129,7 +133,9 @@ void SaveSettings(const LoomSettings& s) {
     out += "  \"dockIcon\": " + core::JsonQuote(std::string_view(s.dock_icon)) + ",\n";
     out += "  \"hideTaskbar\": " + Bool(s.hide_taskbar) + ",\n";
     out += "  \"launcherHotkey\": " + Bool(s.launcher_hotkey) + ",\n";
-    out += "  \"replaceStart\": " + Bool(s.replace_start) + "\n";
+    out += "  \"replaceStart\": " + Bool(s.replace_start) + ",\n";
+    out += "  \"replaceAltTab\": " + Bool(s.replace_alt_tab) + ",\n";
+    out += "  \"cornerPill\": " + Bool(s.corner_pill) + "\n";
     out += "}\n";
     sys::WriteTextFile(sys::LoomDataPath(kFile), core::FromUtf8(out));
 }
