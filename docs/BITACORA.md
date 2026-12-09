@@ -8,6 +8,17 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-09 · LoomDesktop v1.6.1: recorte de hitboxes en scroll (ambos paneles) y vistas previas compactas del Dock
+
+**Pedido:** corregir el fallo en el que al buscar imágenes (con o sin scroll) o al hacer scroll en el panel izquierdo/derecho, pulsar los botones superiores o `Página siguiente` abría una imagen o activaba elementos ocultos detrás; y reducir el tamaño de las vistas previas del Dock sin romperlas.
+
+- **Causa raíz (`sidebar_left.*`, `sidebar_right.*`, `sidebar_right_quick.cpp`):** las vistas scrolleables recortaban el pintado con `PushRoundMask`, pero `AddHot()` registraba los rectángulos completos sin recortar contra el viewport visible y después de los controles fijos superiores/inferiores. Como `HitTest()` recorre `hots_` en orden inverso, cualquier imagen o fila parcialmente oculta fuera del viewport robaba el clic.
+- **Solución:** pila `PushHotClip()` / `PopHotClip()` en `SidebarLeft` y `SidebarRight` que intersecta cada `AddHot()` contra el rectángulo del viewport activo y descarta hitboxes completamente fuera de vista. Cubre todas las páginas scrolleables de ambos paneles (`Imágenes`, `IA`, `Notas`, `Calc`, `Clips`, `Wi-Fi`, `Bluetooth`, `Mezclador`, `Tareas` y columna principal).
+- **Vista previa del Dock compacta (`dock.cpp`):** `kPreviewMaxW = 212`, `kPreviewMaxH = 132`, `kPreviewControls = 26`, ancho mínimo `118`, título `11.5`, botón cerrar `15`.
+- **Verificación en vivo:** `clang-release` 0 warnings, `ctest` 3/3 en verde; verificado visualmente en `v1.6.1` instalado: búsqueda en `Imágenes` → `Página siguiente` carga página 2 sin abrir navegador; clic en `Notas` con imagen recortada detrás de la barra superior cambia de pestaña sin abrir imagen; lista `Wi-Fi` scrolleada en el panel derecho → clic en `←` regresa limpiamente; vista previa del Dock medida en `459×170 px` para 2 ventanas nítidas lado a lado.
+
+---
+
 ## 2026-12-09 · LoomDesktop v1.6.0: notificaciones nativas estilo Pixel y corrección completa de interacción del Dock
 
 **Pedido:** integrar notificaciones propias de Loom estilo Pixel con animaciones fluidas, y corregir tres fallos del Dock detectados en `v1.5.0`: clic izquierdo no abría las apps (solo funcionaba desde la vista previa), arrastrar iconos no los reordenaba, y tras abrir el menú de clic derecho, hacer clic izquierdo en el Dock no cerraba dicho menú.

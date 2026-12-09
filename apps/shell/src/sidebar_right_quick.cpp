@@ -796,12 +796,14 @@ void SidebarRight::DrawDetail(Painter& p, D2D1_RECT_F r) {
     detail_body_ = body;
     if (body.bottom - body.top < 20.0f) return;
     p.PushRoundMask(body, iis::rounding::kSmall);
+    PushHotClip(body);
     const float top = body.top - detail_scroll_.value;
     float y = top;
     if (wifi) DrawWifiList(p, body, y);
     else DrawBluetoothList(p, body, y);
     detail_overflow_ = std::max(0.0f, (y - top) - (body.bottom - body.top));
     if (detail_scroll_.target > detail_overflow_) detail_scroll_.SetTarget(detail_overflow_);
+    PopHotClip();
     p.PopLayer();
 }
 

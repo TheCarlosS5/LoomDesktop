@@ -14,7 +14,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 [![C++20](https://img.shields.io/badge/C%2B%2B20-Native%20DComp-5B7CFA?style=for-the-badge&logo=cplusplus&logoColor=white)](#arquitectura-y-rendimiento)
 [![License: MIT](https://img.shields.io/badge/License-MIT-B4C5FF?style=for-the-badge)](LICENSE)
 
-[Descargar Instalador (v1.6.0)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades v1.6.0](CHANGELOG.md) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
+[Descargar Instalador (v1.6.1)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades v1.6.1](CHANGELOG.md) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
 
 </div>
 

@@ -1179,7 +1179,7 @@ void SettingsWindow::DrawAbout(Painter& p, float& y) {
     p.Icon(L"auto_awesome", body_.left + 28.0f, y + 28.0f, 30.0f, colors_.on_primary_container, 1.0f);
     p.Text(L"LoomDesktop", D2D1::RectF(body_.left + 70.0f, y + 4.0f, body_.right, y + 32.0f), colors_.on_layer1,
            Font(iis::font_size::kHuge, 700.0f));
-    p.Text(T(L"Version 1.6.0", L"Versión 1.6.0"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
+    p.Text(T(L"Version 1.6.1", L"Versión 1.6.1"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
            Font(iis::font_size::kSmall));
     y += 72.0f;
     y = Paragraph(p, y,
