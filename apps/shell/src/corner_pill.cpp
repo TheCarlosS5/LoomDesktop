@@ -272,6 +272,7 @@ void CornerPill::OnPointerUp(PointerButton button, float x, float y) {
         CycleLanguage();
     } else if (h == Hit::ShowDesktop) {
         ToggleShowDesktop();
+        if (on_toggle_desktop) on_toggle_desktop();
     }
 }
 

@@ -25,6 +25,8 @@ public:
     void CycleLanguage();
     /// Fired when the user cycles keyboard layout via Win+Space or CornerPill (code = "ESP", name = "Español (Colombia)").
     std::function<void(const std::wstring& code, const std::wstring& full_name)> on_language_changed;
+    /// Fired right after clicking "Show Desktop" so desktop widgets stay pinned above Progman/WorkerW.
+    std::function<void()> on_toggle_desktop;
 
     /// Triggers Windows' ToggleDesktop (minimize / restore all windows).
     static void ToggleShowDesktop();
