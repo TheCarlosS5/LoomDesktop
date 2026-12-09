@@ -29,10 +29,11 @@ public:
     /// 0x9A: unassigned by Windows — fired on first Alt+Tab press to grant WM_HOTKEY foreground rights to AltTabSwitcher.
     static constexpr UINT kAltTabTriggerVk = 0x9A;
 
-    /// Direct non-blocking messages posted to the Alt+Tab switcher window (zero modifier race).
-    static constexpr UINT kWmAltTabStep = WM_APP + 61;    // wParam: 1 = reverse (Shift/Left), 0 = forward
-    static constexpr UINT kWmAltTabCommit = WM_APP + 62;  // Alt released: activate selected window
-    static constexpr UINT kWmAltTabCancel = WM_APP + 63;  // Esc pressed: dismiss without switching
+    /// Direct non-blocking messages posted to the Alt+Tab switcher window (ordered in one Win32 queue, tagged by session seq).
+    static constexpr UINT kWmAltTabOpen = WM_APP + 60;    // wParam: session seq, lParam: 1 = reverse, 0 = forward
+    static constexpr UINT kWmAltTabStep = WM_APP + 61;    // wParam: session seq, lParam: 1 = reverse, 0 = forward
+    static constexpr UINT kWmAltTabCommit = WM_APP + 62;  // wParam: session seq — Alt released: activate selected window
+    static constexpr UINT kWmAltTabCancel = WM_APP + 63;  // wParam: session seq — Esc pressed: dismiss without switching
 
     StartBlocker() = default;
     ~StartBlocker();

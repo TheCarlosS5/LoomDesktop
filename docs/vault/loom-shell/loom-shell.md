@@ -28,6 +28,7 @@ El proceso visible de Loom, en `apps/shell/src/`. [[shell-main]] lo arma y conec
 - **Escritorio:**
   - [[widgets]]: widgets del escritorio (+ [[lyrics]]).
   - [[wallpaper_carousel]]: carrusel horizontal de fondos de pantalla (`Ctrl+Win+Shift+W`).
+  - [[window_fx]]: efectos animados GPU de ventanas al abrir, minimizar, restaurar y ampliar (Lámpara Mágica, M3E, Hyprland, Suave).
   - [[snow]]: nieve; decoraciones de [[seasonal]].
 - **Herramientas:**
   - [[settings_window]]: ajustes de Loom.

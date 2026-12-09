@@ -744,6 +744,38 @@ RECT Dock::PillScreenRect() const {
     return RECT{l, t, r, b};
 }
 
+RECT Dock::IconScreenRectFor(HWND hwnd) const {
+    if (Hwnd() && enabled_) {
+        RECT wr{};
+        const float scale = U();
+        if (scale > 0.01f && GetWindowRect(Hwnd(), &wr)) {
+            for (const Item& item : items_) {
+                if (item.gone) continue;
+                const bool match = std::any_of(item.app.windows.begin(), item.app.windows.end(),
+                                               [hwnd](const sys::TrackedWindow& w) { return w.hwnd == hwnd; });
+                if (match && item.rect.right > item.rect.left) {
+                    const LONG l = wr.left + static_cast<LONG>(std::lround(item.rect.left * scale));
+                    const LONG r = wr.left + static_cast<LONG>(std::lround(item.rect.right * scale));
+                    const LONG t = wr.top + static_cast<LONG>(std::lround(item.rect.top * scale));
+                    const LONG b = wr.top + static_cast<LONG>(std::lround(item.rect.bottom * scale));
+                    // If auto-hidden offscreen, clamp vertically to the bottom edge so Genie still sucks into the dock column.
+                    if (t >= work_.bottom - 8) {
+                        const LONG h = std::max<LONG>(32, b - t);
+                        return RECT{l, work_.bottom - h - 6, r, work_.bottom - 6};
+                    }
+                    return RECT{l, t, r, b};
+                }
+            }
+        }
+    }
+    HMONITOR mon = hwnd ? MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
+                        : MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(mon, &mi);
+    const LONG cx = (mi.rcMonitor.left + mi.rcMonitor.right) / 2;
+    return RECT{cx - 24, mi.rcMonitor.bottom - 52, cx + 24, mi.rcMonitor.bottom - 6};
+}
+
 // ------------------------------------------------------------------------------ reveal
 
 void Dock::UpdateReveal() {

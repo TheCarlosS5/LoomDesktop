@@ -14,7 +14,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 [![C++20](https://img.shields.io/badge/C%2B%2B20-Native%20DComp-5B7CFA?style=for-the-badge&logo=cplusplus&logoColor=white)](#arquitectura-y-rendimiento)
 [![License: MIT](https://img.shields.io/badge/License-MIT-B4C5FF?style=for-the-badge)](LICENSE)
 
-[Descargar Instalador (v1.3.0)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades v1.3.0](CHANGELOG.md) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
+[Descargar Instalador (v1.4.0)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades v1.4.0](CHANGELOG.md) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
 
 </div>
 
@@ -34,8 +34,11 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
   - **Modo edición interactivo** (desde `Configuración → Barra` o clic derecho en la barra): arrastra módulos horizontalmente para reordenarlos en vivo, haz clic derecho para ocultar o mostrar cualquier módulo y pulsa `Restablecer` o `Listo`.
   - **3 estilos visuales** (**Continua**, **Flotante** y **Píldoras / islas separadas**) + **transparencia ajustable (`0%–70%`)**.
   - **Módulo central configurable** (**Accesos rápidos** por defecto: Buscar, Fondos, Ajustes y Mostrar escritorio; o **Escritorios virtuales** animados), bandeja de sistema propia (con copia intacta en Explorer), ventana activa, métricas en vivo, multimedia, reloj y batería.
+- **Efectos animados de ventanas acelerados por GPU (`WindowFX`)**:
+  - Animaciones nativas al **abrir**, **minimizar hacia su icono exacto en el Dock**, **restaurar** y **ampliar/maximizar** ventanas (sin inyección de DLLs y con 0% CPU/VRAM en reposo).
+  - **4 estilos elegibles en `Configuración → Extras`**: **Lámpara Mágica (macOS Genie)** en 44 tiras curvas, **M3E Elástico**, **Hyprland Popin** y **Suave** (pausados automáticamente en Modo Juego y pantalla completa).
 - **Selector nativo `Alt + Tab` (`AltTabSwitcher`) + bloqueo limpio de `Win + Q` / `Win + S`**:
-  - **`Alt + Tab`** muestra miniaturas GPU en vivo (`DwmRegisterThumbnail`) con diseño M3E o macOS Liquid Glass, navegación con teclado/ratón y cambio de foco sin parpadeos.
+  - **`Alt + Tab`** muestra miniaturas GPU en vivo (`DwmRegisterThumbnail`) con diseño M3E o macOS Liquid Glass, historial MRU exacto (doble `Alt + Tab` alterna `A ↔ B` al instante sin dejar pasar el selector de Windows) y sesiones secuenciadas libres de carreras.
   - **`Win + Q` y `Win + S`** abren directamente el Buscador/Spotlight de Loom en lugar de la búsqueda nativa de Windows.
 - **Píldora flotante de esquina (`CornerPill`)**:
   - Ubicada al ras de la esquina inferior derecha (exactamente donde los usuarios de Windows hacen clic para volver al escritorio): selector rápido de **idioma/teclado** (`ESP`/`ENG`) + botón **Mostrar escritorio** (`IShellDispatch4::ToggleDesktop`). Configurable en `Configuración → Dock`.
@@ -114,7 +117,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 ## 🚀 Instalación rápida (Windows 11 x64)
 
 ### Opción 1 — Instalador recomendado (sin permisos de administrador)
-1. Ve a [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) y descarga **`LoomDesktop-Setup-1.3.0.exe`**.
+1. Ve a [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) y descarga **`LoomDesktop-Setup-1.4.0.exe`**.
 2. Ejecútalo y sigue el asistente (en español o inglés):
    - Instala en `%LOCALAPPDATA%\LoomDesktop\app` sin pedir UAC.
    - Detecta automáticamente si **StartAllBack** está instalado y avisa para evitar conflictos.
@@ -123,7 +126,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
    - Crea accesos directos en el Menú Inicio, incluyendo **Restaurar barra de tareas de Windows** y desinstalador limpio.
 
 ### Opción 2 — Versión portátil
-1. Descarga **`LoomDesktop-Portable-1.3.0.zip`** desde [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest).
+1. Descarga **`LoomDesktop-Portable-1.4.0.zip`** desde [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest).
 2. Descomprime en cualquier carpeta y ejecuta **`loom-host.exe`** (recomendado) o `loom-shell.exe`.
 
 > [!TIP]
@@ -196,7 +199,7 @@ LoomDesktop/
    ```
 4. **Generar instalador y paquete portátil** (requiere Inno Setup 6: `winget install JRSoftware.InnoSetup`):
    ```powershell
-   powershell -ExecutionPolicy Bypass -File tools\installer\build-release.ps1 -Version 1.3.0
+   powershell -ExecutionPolicy Bypass -File tools\installer\build-release.ps1 -Version 1.4.0
    ```
 
 ---

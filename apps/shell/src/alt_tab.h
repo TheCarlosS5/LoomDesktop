@@ -7,13 +7,15 @@
 
 #include <dwmapi.h>
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
 namespace loom::shell {
 
-/// Native Loom Alt+Tab window switcher with live DWM thumbnails.
-/// Driven directly by StartBlocker's non-blocking messages (kWmAltTabStep / Commit / Cancel).
+/// Native Loom Alt+Tab window switcher with live DWM thumbnails and deterministic MRU ordering.
+/// Driven by ordered, session-tagged messages from StartBlocker (Open / Step / Commit / Cancel),
+/// while WM_HOTKEY (0x9A) grants foreground activation rights without double-stepping.
 class AltTabSwitcher final : public m3e::DCompWindow {
 public:
     ~AltTabSwitcher() override;
@@ -22,9 +24,15 @@ public:
     void SetColors(const m3e::ii::Colors& colors);
     void SetMacOsMode(bool on, bool dark);
 
-    void Step(bool reverse);
-    void Commit();
-    void Cancel();
+    /// Called by foreground watcher so MRU order stays exact even during rapid double Alt+Tab.
+    void NoteForeground(HWND hwnd);
+    /// Called from WM_HOTKEY (0x9A) to apply kernel foreground rights cleanly.
+    void GrantForeground();
+
+    void OpenSession(uint32_t seq, bool reverse);
+    void StepSession(uint32_t seq, bool reverse);
+    void CommitSession(uint32_t seq);
+    void CancelSession(uint32_t seq);
     [[nodiscard]] bool IsOpen() const noexcept { return open_; }
 
 protected:
@@ -49,18 +57,22 @@ private:
     void LayoutAndPosition();
     void PushThumbnails();
     void ReleaseThumbnails();
+    void ActivateTarget(HWND target);
     int HitCard(float x, float y) const;
 
     m3e::ii::Colors colors_{};
     bool macos_mode_ = false;
     bool dark_ = true;
     bool open_ = false;
+    uint32_t active_seq_ = 0;
     int selected_ = 0;
     int hover_ = -1;
     ULONGLONG opened_at_ = 0;
-    ULONGLONG commit_pending_ = 0;
+    HWND pending_activate_ = nullptr;
+    ULONGLONG pending_activate_at_ = 0;
     D2D1_RECT_F panel_{};
     std::vector<Entry> entries_;
+    std::vector<HWND> mru_;
     m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
 };
 
