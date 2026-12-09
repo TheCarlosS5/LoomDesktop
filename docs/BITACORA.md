@@ -8,6 +8,15 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-09 · LoomDesktop v1.4.2: WindowFX sin aparición prematura (Cloak + handoff en 2 frames)
+
+**Pedido:** pulir las animaciones de `WindowFX` porque la ventana real aparecía antes de que terminara la animación.
+
+- **Cloak + handoff sin parpadeo (`window_fx.*`):** ocultación visual inmediata (`WS_EX_LAYERED` + `LWA_ALPHA = 0`, preservando `GWL_EXSTYLE` y saltando ventanas con transparencia previa o elevadas) antes de capturar `PrintWindow(PW_RENDERFULLCONTENT)`, render GPU al 100% de opacidad (**64 tiras** en Lámpara Mágica, sombras proyectadas y curvas `EaseOutQuint` / `EaseOutExpo` / `EaseOutBack`) y revelación de la ventana real detrás del último frame opaco manteniendo el overlay 2 ticks para un intercambio DWM imperceptible. Incluye temporizador de seguridad de 650 ms y `UncloakAll()` en destructor/pausa.
+- **Verificación:** ciclo completo en vivo `Open → Maximize → Restore → Minimize → Unminimize` sobre Bloc de notas sin aparición prematura, sin artefactos y con 0 avisos en `loom-shell.log`.
+
+---
+
 ## 2026-12-09 · LoomDesktop v1.4.1: corrección de Alt+Tab con múltiples Tab y WindowFX sin ABN_FULLSCREENAPP
 
 **Pedido:** corregir el bloqueo en que mantener `Alt` y pulsar `Tab` varias veces hacía aparecer el `Alt + Tab` de Windows congelado.

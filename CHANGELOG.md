@@ -2,6 +2,16 @@
 
 Todos los cambios relevantes de **LoomDesktop** se documentan en este archivo.
 
+## [1.4.2] — 2026-12-09
+
+Pulido de compositor para **`WindowFX`**: la ventana real ya no aparece antes de que termine la animación.
+
+### Mejoras
+- **Ocultación instantánea (`LWA_ALPHA = 0`) + handoff en 2 frames (`WindowFX`)**:
+  - En **Abrir**, **Restaurar desde el Dock**, **Maximizar / Ampliar** y **Des-maximizar**, `WindowFX` oculta visualmente la ventana real en `<0.05 ms` antes de animar su textura en GPU a 100% opacidad, restaura exactamente su estilo `GWL_EXSTYLE` original detrás del último frame y retira el overlay 2 frames después (cero aparición prematura, cero parpadeo, cero doble ventana).
+  - Temporizador de seguridad (`650 ms`) y `UncloakAll()` al salir, pausar o cambiar de estilo; respeta apps con transparencia personalizada o privilegios elevados.
+  - **Lámpara Mágica (Genie)** mejorada a **64 tiras horizontales** con captura de hasta `1080 px`, sombras proyectadas suaves y curvas exponenciales/quínticas más fluidas en todos los presets.
+
 ## [1.4.1] — 2026-12-09
 
 Correcciones de estabilidad para pulsaciones múltiples de `Tab` manteniendo `Alt` y falso positivo de pantalla completa en `WindowFX`.
