@@ -221,6 +221,11 @@ public:
     void Remove(WidgetWindow* widget);
     void Save() const;
     void PinToDesktop(HWND hwnd) const;
+    /// Re-pins every widget immediately above Progman/WorkerW (plus a short follow-up) so
+    /// Show Desktop (Win+D / ToggleDesktop) can never bury widgets behind the wallpaper.
+    void EnsureAboveDesktop();
+    void ReassertDesktopZOrder() const;
+    [[nodiscard]] bool IsOwnWidget(HWND hwnd) const;
     bool PickPhoto(HWND owner, std::wstring& path);
     [[nodiscard]] const m3e::ii::Colors& Colors() const { return colors_; }
     [[nodiscard]] bool Dark() const { return dark_; }
@@ -261,6 +266,7 @@ private:
     std::vector<std::unique_ptr<WidgetWindow>> graveyard_;  // removed from inside their own handlers
     std::unique_ptr<class WidgetGridOverlay> grid_;
     std::unique_ptr<class WidgetEditor> editor_;
+    HWINEVENTHOOK reorder_hook_ = nullptr;
 };
 
 /// Click-through translucent alignment grid displayed across the desktop while editing widgets.

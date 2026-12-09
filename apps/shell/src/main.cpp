@@ -303,10 +303,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             // Top bar center quick actions (when bar_center_mode == 0).
             if (launcher_ok) bar.on_open_search = [&launcher] { launcher.Toggle(); };
             if (carousel_ok) bar.on_open_wallpapers = [&carousel] { carousel.Toggle(); };
-            bar.on_show_desktop = [] { loom::shell::CornerPill::ToggleShowDesktop(); };
             // Desktop widgets (clock, photo, CPU/RAM, music) and their editor.
             loom::shell::DesktopWidgets widgets(services);
             const bool widgets_ok = widgets.Init(bar.CurrentColors(), bar.IsDark());
+            bar.on_show_desktop = [&widgets, widgets_ok] {
+                loom::shell::CornerPill::ToggleShowDesktop();
+                if (widgets_ok) widgets.EnsureAboveDesktop();
+            };
+            if (corner_ok) {
+                corner_pill.on_toggle_desktop = [&widgets, widgets_ok] {
+                    if (widgets_ok) widgets.EnsureAboveDesktop();
+                };
+            }
             if (widgets_ok) {
                 widgets.SetClock24h(settings.clock_24h);
                 widgets.SetLyricsEnabled(settings.lyrics);

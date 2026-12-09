@@ -185,9 +185,9 @@ void WidgetWindow::Place() {
 void WidgetWindow::SetEditing(bool editing) {
     editing_ = editing;
     edit_reveal_.SetTarget(editing ? 1.0f : 0.0f);
-    // While arranging they float over the apps; afterwards they go back to the desktop.
+    // While arranging they float over the apps; afterwards they go back above the desktop.
     SetWindowPos(Hwnd(), editing ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    if (!editing) owner_.PinToDesktop(Hwnd());
+    if (!editing) owner_.EnsureAboveDesktop();
     RequestFrame();
 }
 
@@ -254,15 +254,26 @@ bool WidgetWindow::OnTick(float dt) {
     return edit_reveal_.Step(dt);
 }
 
-bool WidgetWindow::OnMessage(UINT msg, WPARAM, LPARAM lp, LRESULT&) {
+bool WidgetWindow::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
+    if (msg == WM_SYSCOMMAND && (wp & 0xFFF0) == SC_MINIMIZE) {
+        result = 0;
+        return true;
+    }
     if (msg == WM_WINDOWPOSCHANGING && !editing_) {
         // Stay on the desktop: whatever raises the window, it goes back just above the icons.
+        // Skip overriding Z-order while DesktopWidgets::ReassertDesktopZOrder() is positioning the stack.
         auto* pos = reinterpret_cast<WINDOWPOS*>(lp);
-        if (!(pos->flags & SWP_NOZORDER)) {
+        if (!(pos->flags & SWP_NOZORDER) && !owner_.IsOwnWidget(pos->hwndInsertAfter)) {
             const HWND host = DesktopHost();
-            const HWND above = host ? GetWindow(host, GW_HWNDPREV) : nullptr;
-            if (above == Hwnd() || !host) pos->flags |= SWP_NOZORDER;
-            else pos->hwndInsertAfter = above ? above : HWND_TOP;
+            HWND above = host ? GetWindow(host, GW_HWNDPREV) : nullptr;
+            while (above && owner_.IsOwnWidget(above)) above = GetWindow(above, GW_HWNDPREV);
+            if (!host) {
+                pos->flags |= SWP_NOZORDER;
+            } else if (!above || (GetWindowLongPtrW(above, GWL_EXSTYLE) & WS_EX_TOPMOST)) {
+                pos->hwndInsertAfter = HWND_TOP;
+            } else {
+                pos->hwndInsertAfter = above;
+            }
         }
     }
     if (msg == WM_DISPLAYCHANGE || msg == WM_DPICHANGED) Place();
@@ -620,9 +631,24 @@ void WidgetWindow::LoadProfile() {
 // ======================================================================================
 // DesktopWidgets
 
+namespace {
+DesktopWidgets* g_desktop_widgets = nullptr;
+bool g_reasserting_widgets = false;
+
+void CALLBACK OnDesktopMinimizeEvent(HWINEVENTHOOK, DWORD, HWND, LONG id_object, LONG, DWORD, DWORD) {
+    if (id_object != OBJID_WINDOW || g_reasserting_widgets || !g_desktop_widgets) return;
+    g_desktop_widgets->EnsureAboveDesktop();
+}
+} // namespace
+
 DesktopWidgets::DesktopWidgets(Services& services) : services_(services) {}
 
 DesktopWidgets::~DesktopWidgets() {
+    if (reorder_hook_) {
+        UnhookWinEvent(reorder_hook_);
+        reorder_hook_ = nullptr;
+    }
+    if (g_desktop_widgets == this) g_desktop_widgets = nullptr;
     widgets_.clear();
     graveyard_.clear();
 }
@@ -635,6 +661,10 @@ bool DesktopWidgets::Init(const iis::Colors& colors, bool dark) {
     grid_->Init(dpi_);
     editor_ = std::make_unique<WidgetEditor>(*this);
     if (!editor_->Init(dpi_)) return false;
+    g_desktop_widgets = this;
+    // Fires only on window minimize/restore (including Win+D, Win+M, and ToggleDesktop) — 0% idle CPU.
+    reorder_hook_ = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, nullptr,
+                                    OnDesktopMinimizeEvent, 0, 0, WINEVENT_OUTOFCONTEXT);
     Load();
     return true;
 }
@@ -777,18 +807,56 @@ void DesktopWidgets::RequestLyrics() {
                             });
 }
 
+bool DesktopWidgets::IsOwnWidget(HWND hwnd) const {
+    if (!hwnd) return false;
+    for (const auto& w : widgets_) {
+        if (w->Hwnd() == hwnd) return true;
+    }
+    return false;
+}
+
 void DesktopWidgets::PinToDesktop(HWND hwnd) const {
+    if (!hwnd || !IsWindow(hwnd)) return;
+    if (IsIconic(hwnd)) ShowWindow(hwnd, SW_SHOWNOACTIVATE);
     const HWND host = DesktopHost();
     if (!host) return;
-    const HWND above = GetWindow(host, GW_HWNDPREV);
-    if (above == hwnd) return;
-    SetWindowPos(hwnd, above ? above : HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    HWND above = GetWindow(host, GW_HWNDPREV);
+    while (above && IsOwnWidget(above)) above = GetWindow(above, GW_HWNDPREV);
+    const HWND insert_after = (!above || (GetWindowLongPtrW(above, GWL_EXSTYLE) & WS_EX_TOPMOST)) ? HWND_TOP : above;
+    SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+}
+
+void DesktopWidgets::ReassertDesktopZOrder() const {
+    if (editing_ || g_reasserting_widgets || widgets_.empty()) return;
+    const HWND host = DesktopHost();
+    if (!host) return;
+    g_reasserting_widgets = true;
+    HWND above = GetWindow(host, GW_HWNDPREV);
+    while (above && IsOwnWidget(above)) above = GetWindow(above, GW_HWNDPREV);
+    HWND insert_after = (!above || (GetWindowLongPtrW(above, GWL_EXSTYLE) & WS_EX_TOPMOST)) ? HWND_TOP : above;
+    for (const auto& w : widgets_) {
+        HWND wh = w->Hwnd();
+        if (!wh || !IsWindow(wh)) continue;
+        if (IsIconic(wh)) ShowWindow(wh, SW_SHOWNOACTIVATE);
+        SetWindowPos(wh, insert_after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        insert_after = wh;
+    }
+    g_reasserting_widgets = false;
+}
+
+void DesktopWidgets::EnsureAboveDesktop() {
+    if (editing_) return;
+    ReassertDesktopZOrder();
+    if (editor_ && editor_->Hwnd()) {
+        SetTimer(editor_->Hwnd(), 2, 90, nullptr);
+        SetTimer(editor_->Hwnd(), 3, 240, nullptr);
+    }
 }
 
 void DesktopWidgets::OnForeground(const sys::ActiveWindowInfo& info) {
     // "Show desktop" (Win+D) puts the desktop in front: go back above it.
     if (!info.is_desktop || editing_) return;
-    for (auto& w : widgets_) PinToDesktop(w->Hwnd());
+    EnsureAboveDesktop();
 }
 
 void DesktopWidgets::OpenEditor() {
@@ -1165,6 +1233,10 @@ void WidgetEditor::SubmitCity() {
 
 void WidgetEditor::OnTimer(UINT_PTR id) {
     if (id == 1) owner_.RefreshWeather();  // every 30 minutes
+    else if (id == 2 || id == 3) {
+        KillTimer(Hwnd(), id);
+        owner_.ReassertDesktopZOrder();
+    }
 }
 
 void WidgetEditor::OnPointerMove(float x, float y) {
