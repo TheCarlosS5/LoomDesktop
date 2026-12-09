@@ -14,8 +14,14 @@
 3. **`loom-settings.exe` (0 MB when closed)**
    - Separate on-demand process for settings UI so configuration never bloats the resident shell.
 
-## 2. Lazy GPU Surfaces & 0% Idle CPU
+## 2. Lazy GPU Surfaces, Universal Personalization & 0% Idle CPU
 
+- **Mandatory Universal Personalization Rule:** Every surface, panel, popup, context menu, widget, pill, or overlay added to `loom-shell` MUST hook into the full personalization pipeline:
+  1. Dynamic HCT palette (`iis::Colors`) and dark/light updates (`bar.on_theme`).
+  2. Visual preset (`M3E` vs `macOS Liquid Glass` via `SetMacOsMode` / `Painter::GlassPanel`).
+  3. Global surface transparency (`m3e::SetSurfaceTransparency` / `SurfaceFill` / `SurfaceOpacity()`), keeping foreground text/icons crisp at 100% opacity.
+  4. Dynamic font family (`fonts::kMain` / `ui_font`) and UI scale (`LoomDpiForMonitor` / `LoomDpi`).
+  5. Reduced-motion Game Mode (`m3e::SetReducedMotion`), seasonal accents where applicable, and fullscreen suppression (both exclusive and borderless fullscreen; full-monitor click-through overlays must use `monitor_h - 1` to avoid false `ABN_FULLSCREENAPP`).
 - Only always-visible surfaces (top bar, optional dock) keep a `IDXGISwapChain1` alive.
 - Transient overlays (Quick Settings, Launcher, Overview, OSD) create their DirectComposition swapchains on demand and call `ReleaseGpuSurface()` shortly after hiding.
 - `DCompWindow::RunMessageLoop()` sleeps via `GetMessageW` when `OnTick(dt)` reports no active springs, waking only on input, system state dirty messages, or timers.

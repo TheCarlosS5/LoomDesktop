@@ -5,6 +5,7 @@
 #include "loom/m3e/render/painter.h"
 #include "loom/m3e/tokens/ii_theme.h"
 
+#include <functional>
 #include <string>
 
 namespace loom::shell {
@@ -20,6 +21,10 @@ public:
     void SetEnabled(bool enabled);
     void SetFullscreenHidden(bool hidden);
     void SetForegroundHwnd(HWND hwnd);
+    /// Cycles to the next installed Windows keyboard layout and notifies `on_language_changed`.
+    void CycleLanguage();
+    /// Fired when the user cycles keyboard layout via Win+Space or CornerPill (code = "ESP", name = "Español (Colombia)").
+    std::function<void(const std::wstring& code, const std::wstring& full_name)> on_language_changed;
 
     /// Triggers Windows' ToggleDesktop (minimize / restore all windows).
     static void ToggleShowDesktop();
@@ -39,7 +44,6 @@ private:
 
     void Reposition();
     void RefreshLanguage();
-    void CycleLanguage();
     void ApplyVisibility();
     [[nodiscard]] Hit HitTest(float x, float y) const;
 
@@ -48,6 +52,7 @@ private:
     bool dark_ = true;
     bool enabled_ = true;
     bool fullscreen_hidden_ = false;
+    bool borderless_hidden_ = false;
     HWND last_fg_ = nullptr;
     std::wstring lang_code_ = L"ESP";
 

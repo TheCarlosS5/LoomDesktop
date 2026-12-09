@@ -86,14 +86,24 @@ const std::string& CookiePath() {
     return path;
 }
 
+void DrawWidgetShadow(Painter& p, D2D1_RECT_F r, float radius, const DesktopWidgets& owner) {
+    const int sh = std::clamp(owner.WidgetShadow(), 0, 3);
+    if (sh == 0) return;
+    const float sh_alpha = sh == 1 ? 0.22f : sh == 2 ? 0.40f : 0.62f;
+    const float sh_spread = sh == 1 ? 7.0f : sh == 2 ? 12.0f : 18.0f;
+    const float sh_off = sh == 1 ? 2.0f : sh == 2 ? 4.0f : 6.5f;
+    p.Shadow(r, radius, ColorRgba{0, 0, 0, owner.MacOs() && !owner.Dark() ? sh_alpha * 0.7f : sh_alpha}, sh_spread, sh_off);
+}
+
 void Card(Painter& p, D2D1_RECT_F r, const DesktopWidgets& owner) {
     const iis::Colors& c = owner.Colors();
     if (owner.MacOs()) {
-        p.GlassPanel(r, 24.0f, c.layer0, owner.Dark(), 0.68f, true);
+        DrawWidgetShadow(p, r, 24.0f, owner);
+        p.GlassPanel(r, 24.0f, c.layer0, owner.Dark(), 0.72f, false);
         return;
     }
-    p.Shadow(r, kCardRadius, ColorRgba{0, 0, 0, 0.35f});
-    p.FillRoundRect(r, kCardRadius, c.layer0.WithAlpha(0.94f));
+    DrawWidgetShadow(p, r, kCardRadius, owner);
+    p.FillRoundRect(r, kCardRadius, SurfaceFill(c.layer0.WithAlpha(0.94f)));
     p.StrokeRoundRect(r, kCardRadius, c.layer0_border, 1.0f);
 }
 
@@ -207,7 +217,7 @@ void WidgetWindow::DrawClock(Painter& p, D2D1_RECT_F r) {
             const D2D1_RECT_F face = D2D1::RectF(MidX(r) - size * 0.5f, r.top + 4.0f, MidX(r) + size * 0.5f, r.top + 4.0f + size);
             const float cx = MidX(face), cy = Center(face), rad = size * 0.5f;
             const bool cookie = config.style == 2;
-            p.Shadow(Inset(face, 10.0f, 10.0f), rad, ColorRgba{0, 0, 0, 0.35f}, 12.0f, 3.0f);
+            DrawWidgetShadow(p, Inset(face, 10.0f, 10.0f), rad, owner_);
             if (cookie) {
                 p.SvgPath(CookiePath(), face, c.primary_container);
                 for (int i = 0; i < 12; ++i) {
@@ -353,7 +363,7 @@ void WidgetWindow::DrawClock(Painter& p, D2D1_RECT_F r) {
 void WidgetWindow::DrawPhoto(Painter& p, D2D1_RECT_F r) {
     const iis::Colors& c = owner_.Colors();
     const float radius = config.style == 1 ? (r.right - r.left) * 0.5f : kCardRadius;
-    p.Shadow(r, radius, ColorRgba{0, 0, 0, 0.35f});
+    DrawWidgetShadow(p, r, radius, owner_);
     if (!photo_ || photo_->frames.empty()) {
         p.FillRoundRect(r, radius, c.layer0.WithAlpha(0.94f));
         p.Icon(L"add_photo_alternate", MidX(r), Center(r) - 14.0f, 40.0f, c.subtext);

@@ -197,9 +197,13 @@ public:
         clock_24h_ = on;
         RedrawAll();
     }
-    void RedrawAll() {
-        for (auto& w : widgets_) w->Redraw();
-    }
+    void SetWidgetShadow(int level);
+    [[nodiscard]] int WidgetShadow() const noexcept { return widget_shadow_; }
+    void SetWidgetGrid(bool on);
+    [[nodiscard]] bool WidgetGrid() const noexcept { return widget_grid_; }
+    /// Fired when the user toggles the grid or shadow right inside the Widget Editor toolbar.
+    std::function<void(int shadow, bool grid)> on_prefs_changed;
+    void RedrawAll();
     [[nodiscard]] bool Clock24h() const { return clock_24h_; }
     void OnForeground(const sys::ActiveWindowInfo& info);
     void OpenEditor();
@@ -247,13 +251,31 @@ private:
     bool christmas_ = false;
     bool macos_mode_ = false;
     bool clock_24h_ = true;
+    int widget_shadow_ = 2;
+    bool widget_grid_ = true;
     std::map<std::wstring, WeatherState> weather_;
     std::vector<std::shared_ptr<sys::HttpCall>> weather_calls_;
     bool editing_ = false;
     UINT dpi_ = 96;
     std::vector<std::unique_ptr<WidgetWindow>> widgets_;
     std::vector<std::unique_ptr<WidgetWindow>> graveyard_;  // removed from inside their own handlers
+    std::unique_ptr<class WidgetGridOverlay> grid_;
     std::unique_ptr<class WidgetEditor> editor_;
+};
+
+/// Click-through translucent alignment grid displayed across the desktop while editing widgets.
+class WidgetGridOverlay final : public m3e::DCompWindow {
+public:
+    explicit WidgetGridOverlay(DesktopWidgets& owner) : owner_(owner) {}
+    bool Init(UINT dpi);
+    void ShowGrid();
+    void HideGrid();
+
+protected:
+    void OnRender(ID2D1DeviceContext5* ctx, float width_dip, float height_dip) override;
+
+private:
+    DesktopWidgets& owner_;
 };
 
 /// The widget picker: a card at the bottom of the screen with "add" buttons and Done.

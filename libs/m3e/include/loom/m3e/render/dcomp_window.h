@@ -20,6 +20,12 @@ void SetUiScale(float scale) noexcept;
 /// A DPI Windows reported (WM_DPICHANGED) times Loom's size.
 [[nodiscard]] UINT LoomDpi(UINT windows_dpi) noexcept;
 
+/// Global surface transparency in percent (0 = opaque, 15..75 = translucent).
+/// Applies to every Loom surface (bar, hub, sidebars, dock, widgets, menus, pills) while keeping text opaque.
+void SetSurfaceTransparency(int percent) noexcept;
+[[nodiscard]] int SurfaceTransparency() noexcept;
+[[nodiscard]] float SurfaceOpacity() noexcept;
+
 struct WindowOptions {
     bool topmost = true;
     /// Clicking never activates the window, so the app the user was in keeps focus

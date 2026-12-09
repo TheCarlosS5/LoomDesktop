@@ -594,7 +594,7 @@ void StartMenu::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         p.GlassPanel(panel_, rad, colors_.layer0, dark_, 0.91f, true);
     } else {
         p.Shadow(panel_, rad, ColorRgba{0, 0, 0, 0.45f});
-        p.FillRoundRect(panel_, rad, colors_.layer0);
+        p.FillRoundRect(panel_, rad, SurfaceFill(colors_.layer0));
     }
     hots_.push_back({panel_, HotId::Panel, 0});
 

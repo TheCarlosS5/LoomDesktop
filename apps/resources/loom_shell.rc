@@ -1,8 +1,8 @@
 101 ICON "loom.ico"
 
 1 VERSIONINFO
- FILEVERSION 1,4,2,0
- PRODUCTVERSION 1,4,2,0
+ FILEVERSION 1,5,0,0
+ PRODUCTVERSION 1,5,0,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -15,12 +15,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "TheCarlosS5"
             VALUE "FileDescription", "LoomDesktop - Material 3 Expressive Shell"
-            VALUE "FileVersion", "1.4.2.0"
+            VALUE "FileVersion", "1.5.0.0"
             VALUE "InternalName", "loom-shell"
             VALUE "LegalCopyright", "MIT License - TheCarlosS5"
             VALUE "OriginalFilename", "loom-shell.exe"
             VALUE "ProductName", "LoomDesktop"
-            VALUE "ProductVersion", "1.4.2"
+            VALUE "ProductVersion", "1.5.0"
         END
     END
     BLOCK "VarFileInfo"

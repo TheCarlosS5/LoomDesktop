@@ -39,9 +39,9 @@ constexpr float kSwatch = 30.0f;
 // Control keys
 constexpr int kChoiceMode = 1, kChoiceSource = 2, kChoiceVariant = 3, kChoiceContrast = 4, kChoiceTone = 5;
 constexpr int kChoiceUiScale = 6, kChoiceLeftW = 7, kChoiceRightW = 8, kChoiceDockSize = 9, kChoiceSeason = 70;
-constexpr int kChoicePreset = 71, kChoiceBarStyle = 72, kChoiceBarTransp = 73, kChoiceBarCenter = 74, kChoiceWindowFx = 75;
+constexpr int kChoicePreset = 71, kChoiceBarStyle = 72, kChoiceBarTransp = 73, kChoiceBarCenter = 74, kChoiceWindowFx = 75, kChoiceWidgetShadow = 76;
 constexpr int kSwClock = 10, kSwCorners = 11, kSwUtil = 12, kSwTray = 13, kSwTrayMono = 14, kSwEdge = 15, kSwLyrics = 16, kSwSnow = 17;
-constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22, kSwDockStartLeft = 23, kSwDockMagnify = 24, kSwCornerPill = 25;
+constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22, kSwDockStartLeft = 23, kSwDockMagnify = 24, kSwCornerPill = 25, kSwWidgetGrid = 26;
 
 // Percent steps offered for sizes & bar transparency.
 constexpr int kUiScales[] = {80, 90, 100, 110, 125, 150};
@@ -49,7 +49,7 @@ constexpr int kPanelWidths[] = {80, 90, 100, 115, 130};
 constexpr int kDockSizes[] = {70, 85, 100, 115, 130, 150};
 constexpr int kBarTransps[] = {0, 15, 30, 50, 70};
 constexpr const char* kSeasons[] = {"auto", "christmas", "none"};
-constexpr const char* kWindowFxIds[] = {"genie", "m3e", "hypr", "fade", "none"};
+constexpr const char* kWindowFxIds[] = {"android", "macos", "m3e", "hypr", "none"};
 
 template <size_t N>
 int IndexOf(const int (&steps)[N], int value) {
@@ -330,6 +330,7 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kSwGameMode: s.game_mode = !s.game_mode; break;
                     case kSwDockMagnify: s.dock_magnify = !s.dock_magnify; break;
                     case kSwCornerPill: s.corner_pill = !s.corner_pill; break;
+                    case kSwWidgetGrid: s.widget_grid = !s.widget_grid; break;
                     case kSwSnow: s.snow = !s.snow; break;
                     default: break;
                 }
@@ -368,20 +369,21 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                             s.dock_magnify = true;
                             s.dock_monochrome = false;
                             s.dock_icon = "apple";
-                            s.window_fx = "genie";
+                            s.window_fx = "macos";
                         } else {
                             s.ui_preset = "m3e";
                             s.bar_style = 0;
                             s.bar_transparency = 0;
                             s.dock_magnify = false;
                             s.dock_icon = "apps";
-                            if (s.window_fx == "genie") s.window_fx = "m3e";
+                            if (s.window_fx == "macos" || s.window_fx == "genie") s.window_fx = "android";
                         }
                         break;
                     case kChoiceBarStyle: s.bar_style = std::clamp(index, 0, 2); break;
                     case kChoiceBarTransp: s.bar_transparency = kBarTransps[std::clamp(index, 0, 4)]; break;
                     case kChoiceBarCenter: s.bar_center_mode = std::clamp(index, 0, 1); break;
                     case kChoiceWindowFx: s.window_fx = kWindowFxIds[std::clamp(index, 0, 4)]; break;
+                    case kChoiceWidgetShadow: s.widget_shadow = std::clamp(index, 0, 3); break;
                     default: break;
                 }
             });
@@ -793,6 +795,17 @@ void SettingsWindow::DrawStyle(Painter& p, float& y) {
                {L"view_carousel", T(L"Open carousel (Ctrl+Win+Shift+W)", L"Abrir carrusel (Ctrl+Win+Shift+W)")}},
               kLinkWallpaper);
 
+    y = Section(p, y + 4.0f, L"opacity", T(L"Surface transparency (all Loom UI)", L"Transparencia de superficies (todo Loom)"));
+    {
+        std::vector<Option> topts;
+        for (int v : kBarTransps) topts.push_back({nullptr, std::to_wstring(v) + L"%"});
+        y = Choices(p, y, kChoiceBarTransp, topts, IndexOf(kBarTransps, settings_.bar_transparency));
+    }
+    y = Paragraph(p, y,
+                  T(L"Applies live to the bar, top hub, dock, side panels, widgets, menus and pills while keeping text crisp.",
+                    L"Se aplica en vivo a la barra, el hub superior, el dock, los paneles, los widgets, los menús y las píldoras manteniendo el texto nítido."),
+                  colors_.subtext, 11.5f);
+
     y = Section(p, y + 4.0f, L"aspect_ratio", T(L"Interface scale (restarts Loom)", L"Escala de interfaz (reinicia Loom)"));
     {
         std::vector<Option> opts;
@@ -814,7 +827,7 @@ void SettingsWindow::DrawBar(Painter& p, float& y) {
     {
         std::vector<Option> topts;
         for (int v : kBarTransps) topts.push_back({nullptr, std::to_wstring(v) + L"%"});
-        y = Paragraph(p, y, T(L"Transparency", L"Transparencia"), colors_.on_layer1, iis::font_size::kSmallie);
+        y = Paragraph(p, y, T(L"Surface transparency (bar, hub, dock, panels & widgets)", L"Transparencia de superficies (barra, hub, dock, paneles y widgets)"), colors_.on_layer1, iis::font_size::kSmallie);
         y = Choices(p, y + 2.0f, kChoiceBarTransp, topts, IndexOf(kBarTransps, settings_.bar_transparency));
     }
     y = Paragraph(p, y, T(L"Center module", L"Módulo central"), colors_.on_layer1, iis::font_size::kSmallie);
@@ -991,26 +1004,32 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
                     L"Agrega tu propio GIF animado o imagen transparente (GIF, PNG, WebP) para el panel derecho y el hub superior."),
                   colors_.subtext, iis::font_size::kSmaller);
 
-    y = Section(p, y + 10.0f, L"animation", T(L"Window effects (open, minimize, maximize)", L"Efectos de ventanas (abrir, minimizar, ampliar)"));
+    y = Section(p, y + 10.0f, L"animation", T(L"Window effects (open, close, minimize, maximize)", L"Efectos de ventanas (abrir, cerrar, minimizar, ampliar)"));
     {
         int sel = 0;
-        for (int i = 0; i < 5; ++i) {
-            if (settings_.window_fx == kWindowFxIds[i]) {
-                sel = i;
-                break;
+        if (settings_.window_fx == "genie") {
+            sel = 1;
+        } else if (settings_.window_fx == "fade") {
+            sel = 3;
+        } else {
+            for (int i = 0; i < 5; ++i) {
+                if (settings_.window_fx == kWindowFxIds[i]) {
+                    sel = i;
+                    break;
+                }
             }
         }
         y = Choices(p, y, kChoiceWindowFx,
-                    {{L"auto_fix_high", T(L"Magic Lamp", L"Lámpara Mágica")},
+                    {{L"smartphone", L"Android"},
+                     {L"laptop_mac", L"macOS"},
                      {L"motion_photos_on", T(L"M3E Elastic", L"M3E Elástico")},
                      {L"bolt", L"Hyprland"},
-                     {L"blur_on", T(L"Smooth", L"Suave")},
                      {L"block", T(L"Off", L"Ninguno")}},
                     sel);
     }
     y = Paragraph(p, y,
-                  T(L"GPU-accelerated animations when opening, minimizing into the Dock icon, restoring and maximizing windows. Automatically paused in Game Mode and fullscreen.",
-                    L"Animaciones aceleradas por GPU al abrir, minimizar hacia su icono del Dock, restaurar y ampliar ventanas. Se pausan automáticamente en Modo Juego y pantalla completa."),
+                  T(L"Android morphs apps into their Dock icon with a physical bounce; macOS uses a 72-strip Quartz Genie with glass sheen. Paused in Game Mode and fullscreen.",
+                    L"Android recoge las apps dentro de su icono del Dock con salto físico; macOS usa el efecto Genie de 72 tiras con brillo de cristal. Se pausan en Modo Juego y pantalla completa."),
                   colors_.subtext, iis::font_size::kSmaller);
 
     y = Section(p, y + 10.0f, L"notifications_active", T(L"Notification sound", L"Sonido de notificaciones"));
@@ -1045,6 +1064,17 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
                   settings_.snow);
 
     y = Section(p, y + 10.0f, L"widgets", T(L"Desktop widgets", L"Widgets del escritorio"));
+    y = Paragraph(p, y, T(L"Widget shadow", L"Sombreado de widgets"), colors_.on_layer1, iis::font_size::kSmallie);
+    y = Choices(p, y + 2.0f, kChoiceWidgetShadow,
+                {{L"block", T(L"None", L"Ninguno")},
+                 {L"blur_on", T(L"Soft", L"Suave")},
+                 {L"contrast", T(L"Medium", L"Medio")},
+                 {L"layers", T(L"Deep", L"Alto")}},
+                std::clamp(settings_.widget_shadow, 0, 3));
+    y = SwitchRow(p, y, kSwWidgetGrid, T(L"Alignment grid when editing", L"Rejilla de alineación al editar"),
+                  T(L"Shows a translucent snap grid while arranging widgets so they stay straight (also toggleable inside the editor)",
+                    L"Muestra una rejilla translúcida con ajuste magnético al ordenar widgets para dejarlos parejos (también activable en el editor)"),
+                  settings_.widget_grid);
     y = Links(p, y, {{L"edit", T(L"Customize widgets", L"Personalizar widgets")}}, kLinkExtras);
 }
 
@@ -1102,6 +1132,7 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
     if (settings_.replace_start) {
         y = ShortcutRow(p, y, L"Win · Ctrl+Esc", T(L"Loom's Start", L"Inicio de Loom"), false);
         y = ShortcutRow(p, y, L"Win+Q · Win+S", T(L"Loom's Search (replaces Windows Search)", L"Buscador de Loom (cubre búsqueda de Windows)"), false);
+        y = ShortcutRow(p, y, T(L"Win+Space", L"Win+Espacio"), T(L"Switch keyboard layout (Loom OSD)", L"Cambiar idioma de teclado (aviso de Loom)"), false);
     }
     if (settings_.replace_alt_tab) {
         y = ShortcutRow(p, y, L"Alt+Tab", T(L"Loom window switcher (live thumbnails)", L"Selector de ventanas de Loom (vista en vivo)"), false);
@@ -1130,7 +1161,7 @@ void SettingsWindow::DrawAbout(Painter& p, float& y) {
     p.Icon(L"auto_awesome", body_.left + 28.0f, y + 28.0f, 30.0f, colors_.on_primary_container, 1.0f);
     p.Text(L"LoomDesktop", D2D1::RectF(body_.left + 70.0f, y + 4.0f, body_.right, y + 32.0f), colors_.on_layer1,
            Font(iis::font_size::kHuge, 700.0f));
-    p.Text(T(L"Version 1.4.2", L"Versión 1.4.2"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
+    p.Text(T(L"Version 1.5.0", L"Versión 1.5.0"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
            Font(iis::font_size::kSmall));
     y += 72.0f;
     y = Paragraph(p, y,
@@ -1168,7 +1199,7 @@ void SettingsWindow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         p.GlassPanel(panel_, rad, colors_.layer0, settings_.dark, 0.92f, true);
     } else {
         p.Shadow(panel_, rad, ColorRgba{0, 0, 0, 0.5f});
-        p.FillRoundRect(panel_, rad, colors_.layer0);
+        p.FillRoundRect(panel_, rad, SurfaceFill(colors_.layer0));
         p.StrokeRoundRect(panel_, rad, colors_.layer0_border, 1.0f);
     }
 
@@ -1216,10 +1247,10 @@ void SettingsWindow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     // Page card
     page_rect_ = D2D1::RectF(panel_.left + kRailW, header_.bottom, panel_.right - 14.0f, panel_.bottom - 14.0f);
     if (mac) {
-        p.FillRoundRect(page_rect_, 14.0f, ColorRgba{1.0f, 1.0f, 1.0f, settings_.dark ? 0.05f : 0.48f});
+        p.FillRoundRect(page_rect_, 14.0f, ColorRgba{1.0f, 1.0f, 1.0f, (settings_.dark ? 0.05f : 0.48f) * SurfaceOpacity()});
         p.StrokeRoundRect(page_rect_, 14.0f, ColorRgba{1.0f, 1.0f, 1.0f, settings_.dark ? 0.10f : 0.65f}, 1.0f);
     } else {
-        p.FillRoundRect(page_rect_, iis::rounding::kNormal, colors_.layer1);
+        p.FillRoundRect(page_rect_, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
     }
     const float page_w = page_rect_.right - page_rect_.left;
     const float body_w = std::min(kBodyMaxW, page_w - 56.0f);

@@ -245,6 +245,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 hotkeys.SetEnabled(kHotkeyStartWin, replace_start && start_ok);
                 hotkeys.SetEnabled(kHotkeyStartCtrlEsc, replace_start && start_ok);
                 hotkeys.SetEnabled(kHotkeySearchWin, replace_start && launcher_ok);
+                hotkeys.SetEnabled(kHotkeyLangWin, replace_start && corner_ok);
                 hotkeys.SetEnabled(kHotkeyAltTab, replace_alt_tab && alt_tab_ok);
                 hotkeys.SetEnabled(kHotkeyAltTabAlt, replace_alt_tab && alt_tab_ok);
                 hotkeys.SetEnabled(kHotkeyAltTabShift, replace_alt_tab && alt_tab_ok);
@@ -331,11 +332,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             if (snow_ok && dock_ok) {
                 snow.dock_ledge = [&dock] { return dock.PillScreenRect(); };
             }
-            // Native GPU window animations (open, minimize into Dock icon, unminimize, maximize, restore).
+            // Native GPU window animations (Android app-to-icon morph, macOS Genie, M3E, Hyprland + Dock icon bounce).
             loom::shell::WindowFX window_fx;
             const bool fx_ok = window_fx.Init(bar.CurrentColors());
             if (fx_ok && dock_ok) {
                 window_fx.dock_icon_rect = [&dock](HWND hwnd) { return dock.IconScreenRectFor(hwnd); };
+                window_fx.dock_icon_pixels = [&dock](HWND hwnd) { return dock.IconPixelsFor(hwnd); };
+                window_fx.on_dock_bounce = [&dock](HWND hwnd, int fallback_x, float strength) {
+                    dock.BounceIconFor(hwnd, fallback_x, strength);
+                };
             }
             // Sizes, presets, reduced-motion game mode and seasonal looks shared across windows.
             auto apply_look = [&] {
@@ -343,6 +348,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 const bool macos = settings.IsMacOs();
                 const bool dark = bar.IsDark();
                 loom::m3e::SetReducedMotion(settings.game_mode);
+                loom::m3e::SetSurfaceTransparency(settings.bar_transparency);
                 if (dock_ok) {
                     dock.SetSize(settings.dock_size);
                     dock.SetMagnify(settings.dock_magnify);
@@ -366,6 +372,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 if (left_ok) {
                     left.SetWidthPercent(settings.left_panel);
                     left.SetMacOsMode(macos, dark);
+                    left.SetTabOrder(settings.left_tabs);
                 }
                 if (right_ok) {
                     right.SetWidthPercent(settings.right_panel);
@@ -375,6 +382,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 if (widgets_ok) {
                     widgets.SetChristmas(xmas);
                     widgets.SetMacOsMode(macos);
+                    widgets.SetWidgetShadow(settings.widget_shadow);
+                    widgets.SetWidgetGrid(settings.widget_grid);
                 }
                 if (snow_ok) snow.SetEnabled(settings.snow && !settings.game_mode);
                 if (fx_ok) {
@@ -462,6 +471,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     };
                 }
                 if (open_settings) settings_window.Open();
+            }
+            if (left_ok) {
+                left.on_tabs_changed = [&](const std::string& order) {
+                    settings.left_tabs = order;
+                    loom::shell::SaveSettings(settings);
+                    if (settings_ok) settings_window.Sync(settings);
+                };
+            }
+            if (widgets_ok) {
+                widgets.on_prefs_changed = [&](int shadow, bool grid) {
+                    settings.widget_shadow = shadow;
+                    settings.widget_grid = grid;
+                    loom::shell::SaveSettings(settings);
+                    if (settings_ok) settings_window.Sync(settings);
+                };
             }
             if (right_ok) {
                 right.on_game_mode = [&](bool on) {
@@ -571,6 +595,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     hotkeys.Add(kHotkeySearchWin, 0, loom::sys::StartBlocker::kSearchTriggerVk, L"Win+Q / Win+S", L"Loom Search",
                                 [&launcher] { launcher.Toggle(); }, false, true);
                 }
+                if (corner_ok) {
+                    corner_pill.on_language_changed = [&osd, osd_ok](const std::wstring& code, const std::wstring& name) {
+                        if (osd_ok) osd.ShowStatus(L"keyboard", name, code, loom::shell::Osd::Tone::Active, 1900);
+                    };
+                    // Win+Space cycles keyboard layout cleanly via Loom OSD instead of Windows' flyout.
+                    hotkeys.Add(kHotkeyLangWin, 0, loom::sys::StartBlocker::kLangTriggerVk, L"Win+Space", L"keyboard layout",
+                                [&corner_pill] { corner_pill.CycleLanguage(); }, false, true);
+                }
                 if (alt_tab_ok) {
                     // Alt+Tab / Alt+Shift+Tab trigger (0x9A) ONLY grants WM_HOTKEY kernel foreground rights
                     // without double-stepping; Open/Step/Commit flow in strict FIFO order over PostMessageW.
@@ -656,6 +688,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             start.on_power_overlay = nullptr;
             snow.dock_ledge = nullptr;
             window_fx.dock_icon_rect = nullptr;
+            window_fx.dock_icon_pixels = nullptr;
+            window_fx.on_dock_bounce = nullptr;
+            corner_pill.on_language_changed = nullptr;
+            left.on_tabs_changed = nullptr;
+            widgets.on_prefs_changed = nullptr;
             loom::shell::DesktopWidgets::UnregisterDesktopMenu();
             services.thread.Stop();
         } else {

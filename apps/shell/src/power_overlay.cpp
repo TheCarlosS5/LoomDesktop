@@ -240,7 +240,7 @@ void PowerOverlay::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         p.GlassPanel(card, radius, colors_.layer0, dark_, 0.90f, true);
     } else {
         p.Shadow(card, radius, ColorRgba{0.0f, 0.0f, 0.0f, 0.52f});
-        p.FillRoundRect(card, radius, colors_.layer0);
+        p.FillRoundRect(card, radius, SurfaceFill(colors_.layer0));
         p.StrokeRoundRect(card, radius, colors_.layer0_border, 1.1f);
     }
     hots_.push_back({card, HotId::Card, 0});
