@@ -25,10 +25,7 @@ FontSpec Font(float size, float weight = 400.0f) { return FontSpec{fonts::kMain,
 float CenterY(D2D1_RECT_F r) { return (r.top + r.bottom) * 0.5f; }
 float CenterX(D2D1_RECT_F r) { return (r.left + r.right) * 0.5f; }
 
-std::wstring LayoutCodeFor(HWND fg) {
-    DWORD tid = 0;
-    if (fg && IsWindow(fg)) tid = GetWindowThreadProcessId(fg, nullptr);
-    HKL hkl = GetKeyboardLayout(tid);
+std::wstring LayoutCodeForHkl(HKL hkl) {
     if (!hkl) hkl = GetKeyboardLayout(0);
     const LANGID lang_id = LOWORD(reinterpret_cast<uintptr_t>(hkl));
     const LCID lcid = MAKELCID(lang_id, SORT_DEFAULT);
@@ -39,7 +36,51 @@ std::wstring LayoutCodeFor(HWND fg) {
         for (wchar_t& ch : s) ch = static_cast<wchar_t>(std::towupper(ch));
         return s;
     }
-    return L"ES";
+    return L"ESP";
+}
+
+std::wstring LayoutNameForHkl(HKL hkl) {
+    if (!hkl) hkl = GetKeyboardLayout(0);
+    const LANGID lang_id = LOWORD(reinterpret_cast<uintptr_t>(hkl));
+    const LCID lcid = MAKELCID(lang_id, SORT_DEFAULT);
+    wchar_t name[96]{};
+    if (GetLocaleInfoW(lcid, LOCALE_SLOCALIZEDDISPLAYNAME, name, ARRAYSIZE(name)) > 0 && name[0]) {
+        return name;
+    }
+    if (GetLocaleInfoW(lcid, LOCALE_SNATIVELANGNAME, name, ARRAYSIZE(name)) > 0 && name[0]) {
+        return name;
+    }
+    return LayoutCodeForHkl(hkl);
+}
+
+std::wstring LayoutCodeFor(HWND fg) {
+    DWORD tid = 0;
+    if (fg && IsWindow(fg)) tid = GetWindowThreadProcessId(fg, nullptr);
+    return LayoutCodeForHkl(GetKeyboardLayout(tid));
+}
+
+bool IsBorderlessFullscreenOnPrimary(HWND hwnd) {
+    if (!hwnd || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return false;
+    wchar_t cls[64]{};
+    if (GetClassNameW(hwnd, cls, ARRAYSIZE(cls)) > 0) {
+        if (wcscmp(cls, L"Progman") == 0 || wcscmp(cls, L"WorkerW") == 0 ||
+            wcscmp(cls, L"Shell_TrayWnd") == 0 || wcscmp(cls, L"LoomDesktop.DCompWindow") == 0) {
+            return false;
+        }
+    }
+    HMONITOR primary = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    if (MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) != primary) return false;
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(primary, &mi)) return false;
+    RECT r{};
+    if (!GetWindowRect(hwnd, &r)) return false;
+    // Covers the entire primary monitor edge-to-edge AND is not a normal titled desktop window.
+    const bool covers = r.left <= mi.rcMonitor.left + 1 && r.top <= mi.rcMonitor.top + 1 &&
+                        r.right >= mi.rcMonitor.right - 1 && r.bottom >= mi.rcMonitor.bottom - 1;
+    if (!covers) return false;
+    const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    const bool has_caption = (style & WS_CAPTION) == WS_CAPTION && (style & WS_THICKFRAME) != 0;
+    return !has_caption;
 }
 
 } // namespace
@@ -103,14 +144,21 @@ void CornerPill::SetForegroundHwnd(HWND hwnd) {
     if (hwnd && IsWindow(hwnd)) {
         DWORD pid = 0;
         GetWindowThreadProcessId(hwnd, &pid);
-        if (pid != GetCurrentProcessId()) last_fg_ = hwnd;
+        if (pid != GetCurrentProcessId()) {
+            last_fg_ = hwnd;
+            const bool borderless = IsBorderlessFullscreenOnPrimary(hwnd);
+            if (borderless != borderless_hidden_) {
+                borderless_hidden_ = borderless;
+                ApplyVisibility();
+            }
+        }
     }
     RefreshLanguage();
 }
 
 void CornerPill::ApplyVisibility() {
     if (!Hwnd()) return;
-    if (enabled_ && !fullscreen_hidden_) {
+    if (enabled_ && !fullscreen_hidden_ && !borderless_hidden_) {
         Reposition();
         Show();
         RequestFrame();
@@ -143,14 +191,12 @@ void CornerPill::RefreshLanguage() {
 
 void CornerPill::CycleLanguage() {
     HWND target = (last_fg_ && IsWindow(last_fg_)) ? last_fg_ : GetForegroundWindow();
-    if (target) {
-        PostMessageW(target, WM_INPUTLANGCHANGEREQUEST, INPUTLANGCHANGE_FORWARD, 0);
-    }
-    // Also activate next layout in system list if multiple layouts exist.
     HKL layouts[16]{};
     const int n = GetKeyboardLayoutList(16, layouts);
+    HKL cur = GetKeyboardLayout(target ? GetWindowThreadProcessId(target, nullptr) : 0);
+    if (!cur) cur = GetKeyboardLayout(0);
+    HKL chosen = cur;
     if (n > 1) {
-        HKL cur = GetKeyboardLayout(target ? GetWindowThreadProcessId(target, nullptr) : 0);
         int idx = 0;
         for (int i = 0; i < n; ++i) {
             if (layouts[i] == cur) {
@@ -158,10 +204,18 @@ void CornerPill::CycleLanguage() {
                 break;
             }
         }
-        if (target) PostMessageW(target, WM_INPUTLANGCHANGEREQUEST, 0, reinterpret_cast<LPARAM>(layouts[idx]));
-        ActivateKeyboardLayout(layouts[idx], KLF_SETFORPROCESS);
+        chosen = layouts[idx];
+        if (target) PostMessageW(target, WM_INPUTLANGCHANGEREQUEST, 0, reinterpret_cast<LPARAM>(chosen));
+        ActivateKeyboardLayout(chosen, KLF_SETFORPROCESS);
+    } else if (target) {
+        PostMessageW(target, WM_INPUTLANGCHANGEREQUEST, INPUTLANGCHANGE_FORWARD, 0);
     }
-    SetTimer(Hwnd(), kLangTimer, 140, nullptr);
+    lang_code_ = LayoutCodeForHkl(chosen);
+    if (IsVisible()) RequestFrame();
+    if (on_language_changed) {
+        on_language_changed(lang_code_, LayoutNameForHkl(chosen));
+    }
+    SetTimer(Hwnd(), kLangTimer, 180, nullptr);
 }
 
 CornerPill::Hit CornerPill::HitTest(float x, float y) const {
@@ -238,7 +292,7 @@ void CornerPill::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         p.GlassPanel(pill_, rad, colors_.layer0, dark_, 0.68f, true);
     } else {
         p.Shadow(pill_, rad, ColorRgba{0, 0, 0, 0.36f}, 7.0f, 2.0f);
-        p.FillRoundRect(pill_, rad, colors_.layer0);
+        p.FillRoundRect(pill_, rad, SurfaceFill(colors_.layer0));
         p.StrokeRoundRect(pill_, rad, colors_.layer0_border, 1.0f);
     }
 

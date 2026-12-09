@@ -75,6 +75,51 @@ private:
     float content_w_ = 0, content_h_ = 0;
 };
 
+/// Native M3E / macOS Glass right-click context menu above a Dock app icon.
+class DockContextMenu final : public m3e::DCompWindow {
+public:
+    explicit DockContextMenu(Dock& dock) : dock_(dock) {}
+
+    void Present(const sys::AppEntry& app, int anchor_x, int bottom_y, const RECT& work_area);
+    void Dismiss();
+    [[nodiscard]] bool IsOpen() const noexcept { return open_; }
+    void SetColors(const m3e::ii::Colors& c);
+    void SetMacOsMode(bool on, bool dark) { macos_mode_ = on; dark_ = dark; if (IsVisible()) RequestFrame(); }
+
+protected:
+    bool OnTick(float dt) override;
+    void OnRender(ID2D1DeviceContext5* ctx, float width_dip, float height_dip) override;
+    void OnPointerMove(float x, float y) override;
+    void OnPointerLeave() override;
+    void OnPointerDown(m3e::PointerButton button, float x, float y) override;
+    void OnPointerUp(m3e::PointerButton button, float x, float y) override;
+    void OnKeyDown(UINT vk) override;
+    bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
+
+private:
+    enum class Action { Launch, TogglePin, MinimizeOrFocus, OpenLocation, CloseAll };
+    struct Row {
+        Action action = Action::Launch;
+        const wchar_t* icon = L"";
+        std::wstring label;
+        bool destructive = false;
+        D2D1_RECT_F rect{};
+    };
+
+    Dock& dock_;
+    bool open_ = false;
+    sys::AppEntry app_{};
+    std::vector<Row> rows_;
+    m3e::ii::Colors colors_{};
+    bool macos_mode_ = false;
+    bool dark_ = true;
+    m3e::SpringValue alpha_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
+    int hover_ = -1;
+    int pressed_ = -1;
+    float content_w_ = 220.0f;
+    float content_h_ = 0.0f;
+};
+
 /// 2 px strip under the dock's spot that reveals it on hover: at the screen edge, or just
 /// above a bottom taskbar. Not created when the taskbar auto-hides on that edge, so the two
 /// never compete for the same pixels.
@@ -127,11 +172,17 @@ public:
     [[nodiscard]] RECT PillScreenRect() const;
     /// Screen-pixel target rect for a window's Dock icon (falls back to bottom-center if hidden/untracked), used by WindowFX.
     [[nodiscard]] RECT IconScreenRectFor(HWND hwnd) const;
+    /// Triggers a juicy physical bounce on the Dock icon owning `hwnd` (or nearest to `fallback_x` if already closed).
+    void BounceIconFor(HWND hwnd, int fallback_screen_x = -1, float strength = 1.0f);
+    /// Cached high-res app icon pixels for `hwnd` (used by Android app-morph animations in WindowFX).
+    [[nodiscard]] std::shared_ptr<const sys::IconPixels> IconPixelsFor(HWND hwnd) const;
 
-    // From the preview and edge trigger windows.
+    // From the preview, context menu and edge trigger windows.
     void OnPreviewHover(bool hovered);
     void OnEdgeHover();
     void ActivateFromPreview(HWND hwnd);
+    void OnMenuClosed();
+    void TogglePinById(const std::wstring& id);
     [[nodiscard]] float Scale() const { return DpiScale(); }
 
 protected:
@@ -152,6 +203,7 @@ private:
         m3e::SpringValue presence{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
         m3e::SpringValue hover{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
         m3e::SpringValue mag{1.0f, m3e::ii::motion::kElementMoveFast, 0.001f};  // zoom under the pointer
+        m3e::SpringValue bounce{0.0f, m3e::SpringSpec{420.0f, 0.44f}, 0.05f};   // vertical jump when window arrives/launches
         bool gone = false;
         D2D1_RECT_F rect{};
         float base_cx = 0.0f;  // centre without zoom, which the zoom is measured from
@@ -171,6 +223,8 @@ private:
     void ScheduleHide();
     void ScheduleHoverPreview();
     void TogglePin(size_t index);
+    void RebuildPinsFromItems();
+    void OpenContextMenu(size_t index);
     void SavePins() const;
     void ClickApp(size_t index);
     Hit HitTest(float x, float y, size_t* index) const;
@@ -191,6 +245,7 @@ private:
     sys::ServiceThread& thread_;
     sys::AppBar appbar_;
     std::unique_ptr<DockPreview> preview_;
+    std::unique_ptr<DockContextMenu> menu_;
     std::unique_ptr<DockEdgeTrigger> edge_;
     m3e::ii::Colors colors_{};
 
@@ -216,6 +271,11 @@ private:
     size_t hover_index_ = 0;
     Hit pressed_hit_ = Hit::None;
     size_t pressed_index_ = 0;
+    size_t drag_index_ = static_cast<size_t>(-1);
+    float drag_start_x_ = 0.0f;
+    float drag_x_ = 0.0f;
+    bool drag_active_ = false;
+    bool drag_reordered_ = false;
 
     m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
     m3e::SpringValue pin_hover_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};

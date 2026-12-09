@@ -1,6 +1,7 @@
 #pragma once
 
 #include "loom/m3e/motion/spring.h"
+#include "loom/m3e/render/dcomp_window.h"
 #include "loom/m3e/text/type_engine.h"
 
 #include <d2d1_3.h>
@@ -85,6 +86,13 @@ inline D2D1_RECT_F Inset(D2D1_RECT_F r, float dx, float dy) {
 
 inline bool Contains(D2D1_RECT_F r, float x, float y) {
     return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+}
+
+/// Scales a background surface color's alpha by the global SurfaceOpacity() while keeping text/icons crisp.
+inline ColorRgba SurfaceFill(const ColorRgba& c) noexcept {
+    const float op = SurfaceOpacity();
+    if (op >= 0.999f) return c;
+    return c.WithAlpha(std::clamp(c.a * op, 0.14f, 1.0f));
 }
 
 } // namespace loom::m3e

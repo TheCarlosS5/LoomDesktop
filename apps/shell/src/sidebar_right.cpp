@@ -699,7 +699,7 @@ void SidebarRight::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         p.GlassPanel(panel, rad, colors_.layer0, dark_, 0.89f, true);
     } else {
         p.Shadow(panel, rad, ColorRgba{0, 0, 0, 0.45f});
-        p.FillRoundRect(panel, rad, colors_.layer0);
+        p.FillRoundRect(panel, rad, SurfaceFill(colors_.layer0));
         p.StrokeRoundRect(panel, rad, colors_.layer0_border, 1.0f);
     }
 
@@ -801,12 +801,12 @@ void SidebarRight::DrawSystemRow(Painter& p, D2D1_RECT_F r) {
     const float desired_w = 10.0f + 22.0f + 6.0f + Painter::TextWidth(label, f) + 12.0f;
     const float pill_w = std::min(desired_w, max_pill_w);
     const D2D1_RECT_F pill = D2D1::RectF(r.left, r.top, r.left + pill_w, r.bottom);
-    p.FillRoundRect(pill, iis::rounding::kFull, colors_.layer1);
+    p.FillRoundRect(pill, iis::rounding::kFull, SurfaceFill(colors_.layer1));
     p.Icon(bat.present ? (bat.charging ? L"battery_charging_full" : L"battery_full") : L"desktop_windows",
            pill.left + 10.0f + 10.0f, Center(pill), narrow ? 19.0f : 21.0f, colors_.on_layer1);
     p.Text(label, D2D1::RectF(pill.left + 34.0f, pill.top, pill.right - 8.0f, pill.bottom), colors_.on_layer1, f);
 
-    p.FillRoundRect(group, iis::rounding::kFull, colors_.layer1);
+    p.FillRoundRect(group, iis::rounding::kFull, SurfaceFill(colors_.layer1));
     struct Btn { const wchar_t* icon; HotId id; bool on; };
     // Android's pencil (edit the quick tiles) sits with the system buttons.
     const Btn buttons[] = {{L"edit", HotId::Edit, edit_mode_}, {L"settings", HotId::Settings, false}, {L"lock", HotId::Lock, false},
@@ -824,7 +824,7 @@ void SidebarRight::DrawSystemRow(Painter& p, D2D1_RECT_F r) {
 }
 
 void SidebarRight::DrawPowerRow(Painter& p, D2D1_RECT_F r) {
-    p.FillRoundRect(r, iis::rounding::kNormal, colors_.layer1);
+    p.FillRoundRect(r, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
     struct Act { const wchar_t* icon; const wchar_t* en; const wchar_t* es; };
     const Act acts[] = {{L"bedtime", L"Sleep", L"Suspender"}, {L"restart_alt", L"Restart", L"Reiniciar"},
                         {L"power_settings_new", L"Shut down", L"Apagar"}, {L"logout", L"Sign out", L"Salir"}};
@@ -895,7 +895,7 @@ void SidebarRight::DrawSliders(Painter& p, D2D1_RECT_F r) {
         p.FillRoundRect(r, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.07f : 0.48f});
         p.StrokeRoundRect(r, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.12f : 0.65f}, 1.0f);
     } else {
-        p.FillRoundRect(r, iis::rounding::kNormal, colors_.layer1);
+        p.FillRoundRect(r, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
     }
     float y = r.top + kSliderPadV;
     auto row = [&](SliderKind kind, float value, const wchar_t* icon, float right_room) {
@@ -965,7 +965,7 @@ void SidebarRight::DrawSliders(Painter& p, D2D1_RECT_F r) {
 }
 
 void SidebarRight::DrawCenter(Painter& p, D2D1_RECT_F r) {
-    p.FillRoundRect(r, iis::rounding::kNormal, colors_.layer1);
+    p.FillRoundRect(r, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
     const D2D1_RECT_F body = Inset(r, 8.0f, 8.0f);
     if (body.bottom - body.top < 20.0f) return;
     p.Text(T(L"Notifications", L"Notificaciones"), D2D1::RectF(body.left + 6.0f, body.top, body.right, body.top + 28.0f), colors_.on_layer1,
@@ -989,7 +989,7 @@ void SidebarRight::DrawCenter(Painter& p, D2D1_RECT_F r) {
 }
 
 void SidebarRight::DrawBottom(Painter& p, D2D1_RECT_F r, bool collapsed) {
-    p.FillRoundRect(r, iis::rounding::kNormal, colors_.layer1);
+    p.FillRoundRect(r, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
     SYSTEMTIME now{};
     GetLocalTime(&now);
     const size_t pending = static_cast<size_t>(std::count_if(todos_.begin(), todos_.end(), [](const Todo& t) { return !t.done; }));

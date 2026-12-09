@@ -2,6 +2,40 @@
 
 Todos los cambios relevantes de **LoomDesktop** se documentan en este archivo.
 
+## [1.5.0] — 2026-12-09
+
+Nuevos efectos de ventanas **Android** (recogida y lanzamiento en squircle desde el icono del Dock) y **macOS** (Genie de 72 tiras con brillo de cristal), **rebote físico de los iconos del Dock** al llegar o abrir una app, animación al **cerrar apps** y solución definitiva de raíz al fallo de `Alt + Tab` en Windows 11.
+
+### Novedades principales
+- **Efecto de ventanas estilo Android (`WindowFX` — preset por defecto en M3E)**:
+  - Al **cerrar** o **minimizar** una aplicación, la ventana se recoge con arco parabólico transformándose suavemente en un **squircle redondeado con el icono real de la app** directamente dentro de su posición en el Dock, con onda tonal M3E al aterrizar.
+  - Al **abrir** o **restaurar**, la ventana nace expandiéndose desde el icono del Dock con transición continua icono → ventana real (handoff en 2 frames sin aparición prematura).
+  - Caché ligera de capturas de ventanas recientes para animar también el **cierre** de apps (`EVENT_OBJECT_HIDE` / `EVENT_OBJECT_DESTROY`).
+- **Efecto de ventanas estilo macOS pulido (`WindowFX`)**:
+  - **Quartz Genie de 72 tiras** con embudo seno-cúbico, brillo especular de cristal líquido deslizándose por el embudo, resplandor suave sobre el icono del Dock y apertura/zoom estilo macOS Sequoia con reborde vítreo limpio (sin overshoot artificial).
+  - Compatible con `settings.json` previos (`"genie"` se asigna automáticamente a `"macos"`).
+- **Rebote físico de iconos en el Dock (`Dock::BounceIconFor`)**:
+  - Resorte subamortiguado (`SpringSpec{420, 0.44}`) con salto vertical (~12 DIP) y *squash-and-stretch* cada vez que una app se recoge o se lanza desde su icono.
+  - Si el Dock está en modo ocultable, se asoma brevemente (~780 ms) para mostrar el aterrizaje y el salto del icono antes de guardarse suavemente.
+- **Solución definitiva de `Alt + Tab` en Windows 11 (`StartBlocker` + `AltTabSwitcher`)**:
+  - `AltTabSwitcher` ahora opera como ventana `WS_EX_NOACTIVATE` mientras navegas con `Alt` mantenido, y el disparador `WM_HOTKEY (0x9A)` de permisos de foco se emite únicamente al soltar `Alt` (`CommitSession`). Esto elimina de raíz la carrera de foco de DWM/Windows 11 que pausaba `WH_KEYBOARD_LL` ~250 ms y dejaba escapar `Conmutación de tareas` (`XamlExplorerHostIslandWindow`).
+  - Eliminado `GetWindowTextW` y el falso positivo sobre `XamlExplorerHostIslandWindow` en `IsWindowsAltTabForeground()`.
+- **Transparencia global de superficies (`m3e::SetSurfaceTransparency` / `SurfaceFill`)**:
+  - La transparencia (`0%–70%`) ahora se aplica en vivo a **todas** las superficies de Loom (barra superior, Hub superior, Dock, menús y miniaturas del Dock, paneles izquierdo y derecho, widgets de escritorio, editor de widgets, menú Inicio, buscador, `Alt + Tab`, píldora de esquina, OSD y ajustes) manteniendo texto e iconos al 100% de nitidez.
+- **Dock pulido con arrastre y menú contextual nativo (`Dock` + `DockContextMenu`)**:
+  - Arrastra cualquier icono horizontalmente en el Dock para reordenar apps fijadas y abiertas (arrastrar una app abierta hacia la zona fijada la fija automáticamente en esa posición).
+  - Clic derecho sobre cualquier icono abre un menú contextual nativo M3E / macOS Glass con **Abrir / Nueva ventana**, **Fijar / Desfijar del dock**, **Minimizar / Traer al frente**, **Abrir ubicación** y **Cerrar ventana(s)**.
+- **Selector de idioma de teclado `Win + Espacio` en Loom + ocultado en pantalla completa sin bordes (`CornerPill` + `StartBlocker`)**:
+  - `Win + Espacio` ahora es interceptado por Loom (`kLangTriggerVk = 0x9B`) para alternar la distribución de teclado mostrando la píldora OSD animada de Loom (`Español (Colombia) · ESO`, `English · ENU`, etc.) sin abrir el panel de Windows.
+  - `CornerPill` ahora detecta también apps y juegos en **modo ventana sin bordes a pantalla completa** para ocultarse siempre.
+- **Widgets con sombreado personalizable y rejilla de alineación activable (`DesktopWidgets` + `WidgetGridOverlay`)**:
+  - Sombreado configurable en 4 niveles (`Ninguno / Suave / Medio / Alto`) desde el editor de widgets y `Configuración → Extras`.
+  - Nueva rejilla translúcida click-through de **24 DIP** activable/desactivable (`Rejilla: Sí / No`) con ajuste magnético en tiempo real al arrastrar widgets para alinearlos parejos.
+- **Panel izquierdo ampliado con 6 herramientas y orden personalizable (`SidebarLeft`)**:
+  - Nuevas herramientas nativas junto a **IA** e **Imágenes**: **Notas rápidas** (persistentes), **Calculadora científica** (con vista previa en vivo e historial copiable), **Historial de portapapeles** en vivo y **Temporizador de enfoque** con aviso sonoro.
+  - Botón de edición en la barra superior del panel izquierdo para reordenar las herramientas a gusto (guardado en `settings.json`).
+- **Documentación**: añadida la regla obligatoria de conectar cada nueva integración con todo el sistema de personalización en `docs/vault/Para agentes.md` y `docs/ARCHITECTURE.md`.
+
 ## [1.4.2] — 2026-12-09
 
 Pulido de compositor para **`WindowFX`**: la ventana real ya no aparece antes de que termine la animación.

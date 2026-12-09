@@ -25,7 +25,7 @@ struct LoomSettings {
     std::string season = "none";      // "auto" (Christmas in December), "christmas" or "none"
     bool snow = false;                // snow falling onto the windows
     bool game_mode = false;           // reduce motion / pause decorative animations for gaming
-    std::string window_fx = "genie";  // window open/min/max effects: "genie", "m3e", "hypr", "fade", "none"
+    std::string window_fx = "android";  // window open/close/min/max effects: "android", "macos", "m3e", "hypr", "none"
 
     // Bar
     int bar_style = 0;                // 0 continuous (hug), 1 floating pill, 2 split islands (pills)
@@ -56,6 +56,9 @@ struct LoomSettings {
 
     // Desktop widgets / media
     bool lyrics = false;              // synced lyrics from lrclib.net (sends the song's title and artist)
+    int widget_shadow = 2;            // 0 none, 1 soft, 2 medium, 3 deep
+    bool widget_grid = true;          // snap-to-grid + visible alignment grid while editing widgets
+    std::string left_tabs = "ai,images,notes,calc,clips,timer";  // Left sidebar tool order (comma-separated ids)
 
     // System
     bool hide_taskbar = true;         // applies at the next start

@@ -11,7 +11,7 @@ namespace {
 
 constexpr ULONG_PTR kTag = 0x4C4F4F4D;  // 'LOOM': our own injected keys pass untouched
 
-enum class EmitKind { StartTrigger, PowerTrigger, SearchTrigger, AltTabTrigger, ComboStart, SingleKey };
+enum class EmitKind { StartTrigger, PowerTrigger, SearchTrigger, AltTabTrigger, LangTrigger, ComboStart, SingleKey };
 
 struct EmitTask {
     EmitKind kind = EmitKind::StartTrigger;
@@ -75,20 +75,14 @@ void EmitTap(UINT vk) {
 }
 
 bool IsWindowsAltTabForeground() {
+    // NEVER call GetWindowTextW() inside WH_KEYBOARD_LL (cross-process SendMessage risks hook timeout!).
+    // Only match the dedicated Windows Alt+Tab switcher classes; never match generic XamlExplorerHostIslandWindow
+    // which can hold focus with an empty title on Windows 11 and would falsely leak Alt+Tab to Windows.
     HWND fg = GetForegroundWindow();
     if (!fg) return false;
     wchar_t cls[64]{};
     if (GetClassNameW(fg, cls, ARRAYSIZE(cls)) == 0) return false;
-    if (wcscmp(cls, L"MultitaskingViewFrame") == 0 || wcscmp(cls, L"TaskSwitcherWnd") == 0) return true;
-    if (wcscmp(cls, L"XamlExplorerHostIslandWindow") == 0) {
-        wchar_t title[96]{};
-        GetWindowTextW(fg, title, ARRAYSIZE(title));
-        if (title[0] == L'\0' || wcsstr(title, L"Task Switching") || wcsstr(title, L"Cambio de tareas") ||
-            wcsstr(title, L"Task View") || wcsstr(title, L"Vista de tareas")) {
-            return true;
-        }
-    }
-    return false;
+    return wcscmp(cls, L"MultitaskingViewFrame") == 0 || wcscmp(cls, L"TaskSwitcherWnd") == 0;
 }
 
 bool IsDesktopForeground() {
@@ -186,6 +180,8 @@ void StartBlocker::EmitLoop() {
             EmitTap(StartBlocker::kSearchTriggerVk);
         } else if (task.kind == EmitKind::AltTabTrigger) {
             EmitTap(StartBlocker::kAltTabTriggerVk);
+        } else if (task.kind == EmitKind::LangTrigger) {
+            EmitTap(StartBlocker::kLangTriggerVk);
         } else if (task.kind == EmitKind::ComboStart) {
             INPUT in[] = {
                 Key(task.win_vk, false),
@@ -280,6 +276,7 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
             if (s.alt_tab_active.exchange(false)) {
                 if (HWND at_hwnd = s.alt_tab_hwnd.load()) {
                     PostMessageW(at_hwnd, kWmAltTabCommit, static_cast<WPARAM>(s.alt_tab_seq), 0);
+                    QueueEmit(EmitTask{EmitKind::AltTabTrigger});
                 }
             }
         }
@@ -312,8 +309,9 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
                 if (!active) {
                     s.alt_tab_active.store(true);
                     ++s.alt_tab_seq;
+                    // Never inject SendInput(0x9A) while Alt is held (triggers Windows 11 DWM focus race);
+                    // AltTabSwitcher stays WS_EX_NOACTIVATE while browsing and AltTabTrigger fires on Alt-up commit.
                     PostMessageW(at_hwnd, kWmAltTabOpen, static_cast<WPARAM>(s.alt_tab_seq), rev);
-                    QueueEmit(EmitTask{EmitKind::AltTabTrigger});
                 } else {
                     PostMessageW(at_hwnd, kWmAltTabStep, static_cast<WPARAM>(s.alt_tab_seq), rev);
                 }
@@ -389,6 +387,12 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
             s.win_consumed_by_loom = true;
             s.search_swallowed_vk = vk;
             QueueEmit(EmitTask{EmitKind::SearchTrigger});
+            return 1;
+        }
+        if (!s.win_forwarded && vk == VK_SPACE && !Held(VK_CONTROL) && !Held(VK_MENU) && !Held(VK_SHIFT)) {
+            s.win_consumed_by_loom = true;
+            s.search_swallowed_vk = vk;
+            QueueEmit(EmitTask{EmitKind::LangTrigger});
             return 1;
         }
         s.last_combo = GetTickCount64();

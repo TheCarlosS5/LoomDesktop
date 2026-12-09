@@ -768,7 +768,7 @@ void TopHub::DrawDashboard(Painter& p, D2D1_RECT_F r) {
     // ---- Left column: Profile & Live Clock card + Quick Telemetry strip ----
     const D2D1_RECT_F hero = D2D1::RectF(c0.left, c0.top, c0.right, c0.bottom - 76.0f);
     const D2D1_RECT_F strip = D2D1::RectF(c0.left, hero.bottom + kGap, c0.right, c0.bottom);
-    p.FillRoundRect(hero, iis::rounding::kNormal, colors_.layer1);
+    p.FillRoundRect(hero, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
 
     // User avatar + greeting
     const float av_cx = hero.left + 32.0f, av_cy = hero.top + 32.0f, av_r = 18.0f;
@@ -817,7 +817,7 @@ void TopHub::DrawDashboard(Painter& p, D2D1_RECT_F r) {
            Font(11.5f, 500.0f));
 
     // Quick Telemetry Strip (CPU, RAM, Vol) -> click opens Performance tab
-    p.FillRoundRect(strip, iis::rounding::kNormal, IsHover(HotId::GoPerf) ? colors_.layer1_hover : colors_.layer1);
+    p.FillRoundRect(strip, iis::rounding::kNormal, SurfaceFill(IsHover(HotId::GoPerf) ? colors_.layer1_hover : colors_.layer1));
     AddHot(strip, HotId::GoPerf);
     struct MiniMeter {
         const wchar_t* label;
@@ -840,7 +840,7 @@ void TopHub::DrawDashboard(Painter& p, D2D1_RECT_F r) {
     }
 
     // ---- Center column: Compact M3E Calendar card ----
-    p.FillRoundRect(c1, iis::rounding::kNormal, colors_.layer1);
+    p.FillRoundRect(c1, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
     int year = now.wYear, month = now.wMonth + cal_offset_;
     while (month < 1) { month += 12; --year; }
     while (month > 12) { month -= 12; ++year; }
@@ -956,7 +956,7 @@ void TopHub::DrawDashboard(Painter& p, D2D1_RECT_F r) {
 
     // Compact Now-Playing link pill (opens the single Media tab; no duplicate playback controls).
     const bool has = media_.has_session && !media_.title.empty();
-    p.FillRoundRect(media_link, iis::rounding::kNormal, IsHover(HotId::GoMedia) ? colors_.layer1_hover : colors_.layer1);
+    p.FillRoundRect(media_link, iis::rounding::kNormal, SurfaceFill(IsHover(HotId::GoMedia) ? colors_.layer1_hover : colors_.layer1));
     AddHot(media_link, HotId::GoMedia);
     const D2D1_RECT_F mini_art = D2D1::RectF(media_link.left + 10.0f, Center(media_link) - 19.0f, media_link.left + 48.0f, Center(media_link) + 19.0f);
     if (ID2D1Bitmap1* cov = CoverBitmap(p.Ctx())) {
@@ -1068,7 +1068,7 @@ void TopHub::DrawMediaTab(Painter& p, D2D1_RECT_F r) {
     AddHot(vol_box_, HotId::Mute);
 
     // ---- Right card: Live Synchronized Lyrics (LRCLIB) + Visualizer fallback ----
-    p.FillRoundRect(lyrics_r, iis::rounding::kNormal, colors_.layer1);
+    p.FillRoundRect(lyrics_r, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
     const D2D1_RECT_F lhead = D2D1::RectF(lyrics_r.left + 14.0f, lyrics_r.top + 10.0f, lyrics_r.right - 12.0f, lyrics_r.top + 38.0f);
     p.Icon(L"lyrics", lhead.left + 10.0f, Center(lhead), 17.0f, colors_.primary, 1.0f);
     const std::wstring ltitle = !lyrics_enabled_ ? T(L"Lyrics paused", L"Letras desactivadas")
@@ -1201,7 +1201,7 @@ void TopHub::DrawPerformanceTab(Painter& p, D2D1_RECT_F r) {
     };
     for (int i = 0; i < 3; ++i) {
         const D2D1_RECT_F card = D2D1::RectF(r.left + i * (col_w + kGap), r.top, r.left + i * (col_w + kGap) + col_w, r.top + top_h);
-        p.FillRoundRect(card, iis::rounding::kNormal, colors_.layer1);
+        p.FillRoundRect(card, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
         const float cx = card.left + 52.0f, cy = Center(card), rad = 32.0f;
         p.StrokeRoundRect(D2D1::RectF(cx - rad, cy - rad, cx + rad, cy + rad), rad, colors_.secondary_container, 8.0f);
         const float v = std::clamp(gauges[i].val, 0.0f, 0.999f);
@@ -1216,7 +1216,7 @@ void TopHub::DrawPerformanceTab(Painter& p, D2D1_RECT_F r) {
 
     // Bottom live sparkline chart card
     const D2D1_RECT_F chart_card = D2D1::RectF(r.left, r.top + top_h + kGap, r.right, r.bottom);
-    p.FillRoundRect(chart_card, iis::rounding::kNormal, colors_.layer1);
+    p.FillRoundRect(chart_card, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
     p.Text(T(L"Live activity (CPU · RAM)", L"Actividad en vivo (CPU · RAM)"),
            D2D1::RectF(chart_card.left + 16.0f, chart_card.top + 10.0f, chart_card.right - 160.0f, chart_card.top + 30.0f),
            colors_.on_layer1, Font(13.0f, 600.0f));
@@ -1267,7 +1267,7 @@ void TopHub::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         p.GlassPanel(card, 22.0f, colors_.layer0, dark_, 0.90f, true);
     } else {
         p.Shadow(card, kRadius, ColorRgba{0, 0, 0, 0.48f}, 12.0f, 4.0f);
-        p.FillRoundRect(card, kRadius, colors_.layer0);
+        p.FillRoundRect(card, kRadius, SurfaceFill(colors_.layer0));
         p.StrokeRoundRect(card, kRadius, colors_.layer0_border, 1.0f);
     }
 

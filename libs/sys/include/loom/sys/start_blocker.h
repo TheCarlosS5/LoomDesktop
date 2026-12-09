@@ -26,8 +26,10 @@ public:
     static constexpr UINT kPowerTriggerVk = 0x98;
     /// 0x99: unassigned by Windows — fired when Win+Q or Win+S is pressed (opens Loom Search instead of Windows Search).
     static constexpr UINT kSearchTriggerVk = 0x99;
-    /// 0x9A: unassigned by Windows — fired on first Alt+Tab press to grant WM_HOTKEY foreground rights to AltTabSwitcher.
+    /// 0x9A: unassigned by Windows — fired on Alt+Tab commit to grant WM_HOTKEY foreground rights to AltTabSwitcher.
     static constexpr UINT kAltTabTriggerVk = 0x9A;
+    /// 0x9B: unassigned by Windows — fired when Win+Space is pressed (cycles keyboard layout via Loom instead of Windows flyout).
+    static constexpr UINT kLangTriggerVk = 0x9B;
 
     /// Direct non-blocking messages posted to the Alt+Tab switcher window (ordered in one Win32 queue, tagged by session seq).
     static constexpr UINT kWmAltTabOpen = WM_APP + 60;    // wParam: session seq, lParam: 1 = reverse, 0 = forward

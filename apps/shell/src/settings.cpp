@@ -74,6 +74,9 @@ LoomSettings LoadSettings() {
     ReadBool(j, "trayMonochrome", s.tray_monochrome);
     ReadBool(j, "edgeSliders", s.edge_sliders);
     ReadBool(j, "lyrics", s.lyrics);
+    ReadInt(j, "widgetShadow", s.widget_shadow, 0, 3);
+    ReadBool(j, "widgetGrid", s.widget_grid);
+    if (!j["leftTabs"].IsNull()) s.left_tabs = j["leftTabs"].str(s.left_tabs);
     ReadBool(j, "dockEnabled", s.dock_enabled);
     ReadBool(j, "dockMonochrome", s.dock_monochrome);
     ReadBool(j, "dockPinned", s.dock_pinned);
@@ -123,6 +126,9 @@ void SaveSettings(const LoomSettings& s) {
     out += "  \"trayMonochrome\": " + Bool(s.tray_monochrome) + ",\n";
     out += "  \"edgeSliders\": " + Bool(s.edge_sliders) + ",\n";
     out += "  \"lyrics\": " + Bool(s.lyrics) + ",\n";
+    out += "  \"widgetShadow\": " + std::to_string(s.widget_shadow) + ",\n";
+    out += "  \"widgetGrid\": " + Bool(s.widget_grid) + ",\n";
+    out += "  \"leftTabs\": " + core::JsonQuote(std::string_view(s.left_tabs)) + ",\n";
     out += "  \"dockEnabled\": " + Bool(s.dock_enabled) + ",\n";
     out += "  \"dockMonochrome\": " + Bool(s.dock_monochrome) + ",\n";
     out += "  \"dockPinned\": " + Bool(s.dock_pinned) + ",\n";

@@ -354,7 +354,7 @@ void Osd::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     if (rv01 > 0.12f) {
         p.Shadow(pill, iis::rounding::kFull, ColorRgba{0, 0, 0, 0.42f * rv01}, 10.0f, 3.0f);
     }
-    const ColorRgba pill_bg = macos_mode_ ? ColorRgba{0.05f, 0.06f, 0.08f, 0.94f} : colors_.layer0;
+    const ColorRgba pill_bg = macos_mode_ ? SurfaceFill(ColorRgba{0.05f, 0.06f, 0.08f, 0.94f}) : SurfaceFill(colors_.layer0);
     const ColorRgba pill_border = macos_mode_ ? ColorRgba{1.0f, 1.0f, 1.0f, 0.16f} : colors_.layer0_border;
     const ColorRgba pill_fg = macos_mode_ ? ColorRgba{0.96f, 0.97f, 1.0f, 1.0f} : colors_.on_layer0;
     const ColorRgba pill_sub = macos_mode_ ? ColorRgba{0.72f, 0.75f, 0.82f, 1.0f} : colors_.subtext;

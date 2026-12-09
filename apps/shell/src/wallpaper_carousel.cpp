@@ -422,7 +422,7 @@ void WallpaperCarousel::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         p.GlassPanel(card, 22.0f, colors_.layer0, dark_, 0.80f, true);
     } else {
         p.Shadow(card, kRadius, ColorRgba{0, 0, 0, 0.52f}, 14.0f, 4.0f);
-        p.FillRoundRect(card, kRadius, colors_.layer0);
+        p.FillRoundRect(card, kRadius, SurfaceFill(colors_.layer0));
         p.StrokeRoundRect(card, kRadius, colors_.layer0_border, 1.0f);
     }
 
