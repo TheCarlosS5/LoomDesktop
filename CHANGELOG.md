@@ -2,6 +2,27 @@
 
 Todos los cambios relevantes de **LoomDesktop** se documentan en este archivo.
 
+## [1.3.0] — 2026-12-09
+
+Ajustes rápidos completos de Windows 11, píldora de idioma y Mostrar escritorio en la esquina inferior derecha, selector nativo `Alt + Tab` con miniaturas GPU en vivo, cobertura de `Win + Q` / `Win + S` y paneles responsivos en anchos estrechos.
+
+### Novedades principales
+- **Controles rápidos de Windows 11 en el panel derecho (`SidebarRight`)**:
+  - Nuevos mosaicos integrados del panel de Wi-Fi, sonido y batería de Windows 11: **Luz nocturna** (filtro cálido reversible en vivo vía gamma), **Ahorro de batería** (con porcentaje/estado en tiempo real), **Modo avión**, **Proyectar** (`DisplaySwitch.exe`), **Transmitir**, **Zona Wi-Fi**, **Compartir cerca** y **Accesibilidad**, más indicador de batería en la cabecera.
+- **Píldora flotante en la esquina inferior derecha (`CornerPill`) y Dock más limpio**:
+  - Nueva píldora flotante al ras de la esquina inferior derecha con **selector de idioma/teclado** (`ESP`/`ENG` en vivo) y botón **Mostrar escritorio** (`IShellDispatch4::ToggleDesktop`), adaptada a M3E y macOS Liquid Glass y configurable en `Configuración → Dock`.
+  - Se retiró el botón de fijar del propio Dock; **Fijar el dock** se gestiona limpiamente desde `Configuración → Dock`.
+- **Selector nativo `Alt + Tab` (`AltTabSwitcher`)**:
+  - Reemplazo nativo con miniaturas DWM en vivo (`DwmRegisterThumbnail`), cambio de foco fiable vía `WM_HOTKEY` + `SwitchToThisWindow`, soporte de ratón/teclado y estilos M3E y macOS Liquid Glass. Configurable en `Configuración → Sistema`.
+- **Cobertura de `Win + Q` y `Win + S` (`StartBlocker` + `Hotkeys`)**:
+  - `Win + Q` y `Win + S` abren directamente el Buscador/Spotlight de Loom en lugar de abrir la búsqueda de Windows.
+- **Módulo central útil en la barra superior (`IiBar`)**:
+  - Nuevo selector **Módulo central** en `Configuración → Barra`: **Accesos rápidos** por defecto (Buscar, Fondos, Ajustes y Mostrar escritorio) o **Escritorios virtuales** clásicos.
+- **Paneles laterales responsivos sin solapamientos (`80%–90%`)**:
+  - Corregido el solapamiento entre la píldora de tiempo encendido y los botones del sistema, botones de energía apilados en anchos estrechos, tarjetas Wi-Fi/Bluetooth compactas, rejilla de 3 columnas al editar mosaicos, calendario adaptado y pestañas ajustables en `SidebarLeft`.
+- **GIF personalizado simplificado (`Configuración → Extras`)**:
+  - Se eliminó la galería predefinida de GIFs externos y se dejó únicamente el selector directo para elegir tu propio GIF/imagen o quitarlo.
+
 ## [1.2.0] — 2026-12-08
 
 Rediseño completo del modo **macOS / iOS Liquid Glass** en todas las superficies del escritorio y corrección de la tecla `Win` sobre juegos/apps en pantalla completa.

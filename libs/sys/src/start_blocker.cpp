@@ -11,7 +11,7 @@ namespace {
 
 constexpr ULONG_PTR kTag = 0x4C4F4F4D;  // 'LOOM': our own injected keys pass untouched
 
-enum class EmitKind { StartTrigger, PowerTrigger, ComboStart, SingleKey };
+enum class EmitKind { StartTrigger, PowerTrigger, SearchTrigger, AltTabTrigger, ComboStart, SingleKey };
 
 struct EmitTask {
     EmitKind kind = EmitKind::StartTrigger;
@@ -27,10 +27,15 @@ struct HookState {
     bool win_down = false;
     ULONGLONG win_down_at = 0;
     DWORD win_vk = 0;
-    bool win_forwarded = false;   // true once Win-down has been sent to Windows (combo in progress)
-    bool combo_queuing = false;   // true when combo started via emit_q: keep FIFO order until Win-up
-    bool esc_swallowed = false;   // Ctrl+Esc was taken: swallow its key-up too
-    bool f4_swallowed = false;    // Desktop Alt+F4 was taken: swallow its key-up too
+    bool win_forwarded = false;          // true once Win-down has been sent to Windows (combo in progress)
+    bool combo_queuing = false;          // true when combo started via emit_q: keep FIFO order until Win-up
+    bool win_consumed_by_loom = false;   // Win+Q / Win+S handled by Loom: don't open Start on Win-up
+    DWORD search_swallowed_vk = 0;       // Q or S swallowed on down: swallow its key-up too
+    bool esc_swallowed = false;          // Ctrl+Esc was taken: swallow its key-up too
+    bool f4_swallowed = false;           // Desktop Alt+F4 was taken: swallow its key-up too
+    bool alt_tab_active = false;         // Loom Alt+Tab switcher is held open
+    std::atomic<bool> replace_start{true};
+    std::atomic<HWND> alt_tab_hwnd{nullptr};
     std::atomic<ULONGLONG> last_combo{0};
 
     // Dedicated emitter queue so the WH_KEYBOARD_LL hook thread NEVER calls SendInput() itself
@@ -57,20 +62,10 @@ bool Down(WPARAM wp) { return wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN; }
 bool Up(WPARAM wp) { return wp == WM_KEYUP || wp == WM_SYSKEYUP; }
 bool Held(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
-void EmitStartTrigger() {
-    // Modifier-free unassigned VK 0x97: fires Loom's registered hotkey (with foreground rights)
-    // without ever sending VK_LWIN to Windows, so Windows Start / SearchHost can never trigger.
+void EmitTap(UINT vk) {
     INPUT in[] = {
-        Key(StartBlocker::kTriggerVk, false),
-        Key(StartBlocker::kTriggerVk, true),
-    };
-    SendInput(ARRAYSIZE(in), in, sizeof(INPUT));
-}
-
-void EmitPowerTrigger() {
-    INPUT in[] = {
-        Key(StartBlocker::kPowerTriggerVk, false),
-        Key(StartBlocker::kPowerTriggerVk, true),
+        Key(static_cast<WORD>(vk), false),
+        Key(static_cast<WORD>(vk), true),
     };
     SendInput(ARRAYSIZE(in), in, sizeof(INPUT));
 }
@@ -117,7 +112,7 @@ bool StartBlocker::Start() {
         loom::core::LogError(L"Start blocker: keyboard hook failed; Windows' Start stays available");
         return false;
     }
-    loom::core::LogInfo(L"Windows Start replaced by Loom's (Win, Ctrl+Esc)");
+    loom::core::LogInfo(L"Keyboard hook active (Win, Ctrl+Esc, Win+Q/S, Desktop Alt+F4, Alt+Tab)");
     return true;
 }
 
@@ -126,7 +121,7 @@ void StartBlocker::Stop() {
         if (const DWORD id = thread_id_.load()) PostThreadMessageW(id, WM_QUIT, 0, 0);
         thread_.join();
         thread_id_ = 0;
-        loom::core::LogInfo(L"Windows Start available again");
+        loom::core::LogInfo(L"Keyboard hook stopped");
     }
     if (emitter_.joinable()) {
         {
@@ -137,6 +132,14 @@ void StartBlocker::Stop() {
         g_state.emit_cv.notify_all();
         emitter_.join();
     }
+}
+
+void StartBlocker::SetReplaceStart(bool on) noexcept {
+    g_state.replace_start.store(on);
+}
+
+void StartBlocker::SetAltTabTarget(HWND hwnd) noexcept {
+    g_state.alt_tab_hwnd.store(hwnd);
 }
 
 void StartBlocker::EmitLoop() {
@@ -151,9 +154,13 @@ void StartBlocker::EmitLoop() {
             g_state.emit_q.pop_front();
         }
         if (task.kind == EmitKind::StartTrigger) {
-            EmitStartTrigger();
+            EmitTap(StartBlocker::kTriggerVk);
         } else if (task.kind == EmitKind::PowerTrigger) {
-            EmitPowerTrigger();
+            EmitTap(StartBlocker::kPowerTriggerVk);
+        } else if (task.kind == EmitKind::SearchTrigger) {
+            EmitTap(StartBlocker::kSearchTriggerVk);
+        } else if (task.kind == EmitKind::AltTabTrigger) {
+            EmitTap(StartBlocker::kAltTabTriggerVk);
         } else if (task.kind == EmitKind::ComboStart) {
             INPUT in[] = {
                 Key(task.win_vk, false),
@@ -168,12 +175,13 @@ void StartBlocker::EmitLoop() {
 }
 
 void StartBlocker::Run(HANDLE ready) {
-    // Dedicated hook thread: never calls SendInput or blocks on I/O, always returns in < 10 us.
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     MSG msg{};
-    PeekMessageW(&msg, nullptr, WM_USER, WM_USER, PM_NOREMOVE);  // create the queue
+    PeekMessageW(&msg, nullptr, WM_USER, WM_USER, PM_NOREMOVE);
     thread_id_ = GetCurrentThreadId();
-    g_state.win_down = g_state.win_forwarded = g_state.combo_queuing = g_state.esc_swallowed = g_state.f4_swallowed = false;
+    g_state.win_down = g_state.win_forwarded = g_state.combo_queuing = g_state.win_consumed_by_loom = false;
+    g_state.esc_swallowed = g_state.f4_swallowed = g_state.alt_tab_active = false;
+    g_state.search_swallowed_vk = 0;
     g_state.win_down_at = 0;
     g_state.win_vk = 0;
     g_state.last_combo = 0;
@@ -211,8 +219,7 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
     const DWORD vk = k->vkCode;
     const bool ext = (k->flags & LLKHF_EXTENDED) != 0;
 
-    // While a promoted Win+key combo is being emitted via the FIFO queue, route all events
-    // through the same queue until Win is released so Win-up can never overtake Win-down.
+    // 1. FIFO routing while a promoted Win+key combo is being emitted.
     if (s.combo_queuing) {
         const bool is_up = Up(wp);
         QueueEmit(EmitTask{EmitKind::SingleKey, 0, static_cast<WORD>(vk), static_cast<WORD>(k->scanCode), ext, is_up});
@@ -224,31 +231,64 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
         return 1;
     }
 
-    if (vk == VK_LWIN || vk == VK_RWIN) {
+    // 2. Native Loom Alt+Tab switcher: first press triggers WM_HOTKEY (0x9A) for kernel foreground rights;
+    //    subsequent Tab/Arrow/Commit/Cancel use instant non-blocking PostMessageW. Alt-up is never swallowed.
+    if (HWND at_hwnd = s.alt_tab_hwnd.load()) {
+        const bool alt_down = ((k->flags & LLKHF_ALTDOWN) != 0) || Held(VK_MENU);
+        if (vk == VK_TAB) {
+            if (Down(wp) && !s.win_down && alt_down && !Held(VK_CONTROL)) {
+                if (!s.alt_tab_active) {
+                    s.alt_tab_active = true;
+                    QueueEmit(EmitTask{EmitKind::AltTabTrigger});
+                } else {
+                    PostMessageW(at_hwnd, kWmAltTabStep, Held(VK_SHIFT) ? 1 : 0, 0);
+                }
+                return 1;
+            }
+            if (Up(wp) && s.alt_tab_active) return 1;
+        }
+        if (s.alt_tab_active) {
+            if ((vk == VK_LMENU || vk == VK_RMENU || vk == VK_MENU) && Up(wp)) {
+                s.alt_tab_active = false;
+                PostMessageW(at_hwnd, kWmAltTabCommit, 0, 0);
+                return CallNextHookEx(nullptr, code, wp, lp);
+            }
+            if (vk == VK_ESCAPE && Down(wp)) {
+                s.alt_tab_active = false;
+                PostMessageW(at_hwnd, kWmAltTabCancel, 0, 0);
+                return 1;
+            }
+            if ((vk == VK_LEFT || vk == VK_RIGHT) && Down(wp)) {
+                PostMessageW(at_hwnd, kWmAltTabStep, vk == VK_LEFT ? 1 : 0, 0);
+                return 1;
+            }
+        }
+    }
+
+    // 3. Swallow key-up of Win+Q / Win+S intercepted by Loom Search.
+    if (s.search_swallowed_vk != 0 && vk == s.search_swallowed_vk) {
+        if (Up(wp)) s.search_swallowed_vk = 0;
+        return 1;
+    }
+
+    const bool replace_start = s.replace_start.load();
+
+    // 4. Win key: lone tap opens Loom Start; Win+Q / Win+S opens Loom Search; other Win+keys promote in FIFO order.
+    if (replace_start && (vk == VK_LWIN || vk == VK_RWIN)) {
         if (Down(wp)) {
             if (s.win_down && !s.win_forwarded && GetTickCount64() - s.win_down_at > 3000) {
-                // Recovery if an elevated/UIPI window swallowed a prior Win key-up.
                 s.win_down = false;
+                s.win_consumed_by_loom = false;
             }
             if (!s.win_down) {
                 s.win_down = true;
+                s.win_consumed_by_loom = false;
                 s.win_down_at = GetTickCount64();
                 s.win_vk = vk;
                 if (Held(VK_CONTROL) || Held(VK_MENU) || Held(VK_SHIFT)) {
                     s.win_forwarded = true;
                     s.last_combo = GetTickCount64();
-                    if (vk == VK_F4) {
-        if (Down(wp) && s.f4_swallowed) return 1;
-        if (Down(wp) && !s.win_down && Held(VK_MENU) && !Held(VK_CONTROL) && !Held(VK_SHIFT) && IsDesktopForeground()) {
-            QueueEmit(EmitTask{EmitKind::PowerTrigger});
-            s.f4_swallowed = true;
-            return 1;
-        } else if (Up(wp) && s.f4_swallowed) {
-            s.f4_swallowed = false;
-            return 1;
-        }
-    }
-    return CallNextHookEx(nullptr, code, wp, lp);
+                    return CallNextHookEx(nullptr, code, wp, lp);
                 }
                 s.win_forwarded = false;
                 return 1;
@@ -258,40 +298,26 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
         if (Up(wp)) {
             const bool was_down = s.win_down;
             const bool forwarded = s.win_forwarded;
+            const bool consumed = s.win_consumed_by_loom;
             s.win_down = false;
             s.win_forwarded = false;
+            s.win_consumed_by_loom = false;
             if (was_down && !forwarded) {
-                QueueEmit(EmitTask{EmitKind::StartTrigger});
+                if (!consumed) QueueEmit(EmitTask{EmitKind::StartTrigger});
                 return 1;
             }
-            if (vk == VK_F4) {
-        if (Down(wp) && s.f4_swallowed) return 1;
-        if (Down(wp) && !s.win_down && Held(VK_MENU) && !Held(VK_CONTROL) && !Held(VK_SHIFT) && IsDesktopForeground()) {
-            QueueEmit(EmitTask{EmitKind::PowerTrigger});
-            s.f4_swallowed = true;
-            return 1;
-        } else if (Up(wp) && s.f4_swallowed) {
-            s.f4_swallowed = false;
-            return 1;
+            return CallNextHookEx(nullptr, code, wp, lp);
         }
-    }
-    return CallNextHookEx(nullptr, code, wp, lp);
-        }
-        if (vk == VK_F4) {
-        if (Down(wp) && s.f4_swallowed) return 1;
-        if (Down(wp) && !s.win_down && Held(VK_MENU) && !Held(VK_CONTROL) && !Held(VK_SHIFT) && IsDesktopForeground()) {
-            QueueEmit(EmitTask{EmitKind::PowerTrigger});
-            s.f4_swallowed = true;
-            return 1;
-        } else if (Up(wp) && s.f4_swallowed) {
-            s.f4_swallowed = false;
-            return 1;
-        }
-    }
-    return CallNextHookEx(nullptr, code, wp, lp);
+        return CallNextHookEx(nullptr, code, wp, lp);
     }
 
     if (s.win_down && Down(wp)) {
+        if (!s.win_forwarded && (vk == 'Q' || vk == 'S') && !Held(VK_CONTROL) && !Held(VK_MENU) && !Held(VK_SHIFT)) {
+            s.win_consumed_by_loom = true;
+            s.search_swallowed_vk = vk;
+            QueueEmit(EmitTask{EmitKind::SearchTrigger});
+            return 1;
+        }
         s.last_combo = GetTickCount64();
         if (!s.win_forwarded) {
             s.win_forwarded = true;
@@ -300,21 +326,11 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
                                static_cast<WORD>(k->scanCode), ext, false});
             return 1;
         }
-        if (vk == VK_F4) {
-        if (Down(wp) && s.f4_swallowed) return 1;
-        if (Down(wp) && !s.win_down && Held(VK_MENU) && !Held(VK_CONTROL) && !Held(VK_SHIFT) && IsDesktopForeground()) {
-            QueueEmit(EmitTask{EmitKind::PowerTrigger});
-            s.f4_swallowed = true;
-            return 1;
-        } else if (Up(wp) && s.f4_swallowed) {
-            s.f4_swallowed = false;
-            return 1;
-        }
-    }
-    return CallNextHookEx(nullptr, code, wp, lp);
+        return CallNextHookEx(nullptr, code, wp, lp);
     }
 
-    if (vk == VK_ESCAPE) {
+    // 5. Ctrl+Esc -> Loom Start.
+    if (replace_start && vk == VK_ESCAPE) {
         if (Down(wp) && s.esc_swallowed) return 1;
         if (Down(wp) && !s.win_down && Held(VK_CONTROL) && !Held(VK_SHIFT) && !Held(VK_MENU)) {
             QueueEmit(EmitTask{EmitKind::StartTrigger});
@@ -325,6 +341,8 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
             return 1;
         }
     }
+
+    // 6. Desktop Alt+F4 -> Loom PowerOverlay (normal app windows close untouched).
     if (vk == VK_F4) {
         if (Down(wp) && s.f4_swallowed) return 1;
         if (Down(wp) && !s.win_down && Held(VK_MENU) && !Held(VK_CONTROL) && !Held(VK_SHIFT) && IsDesktopForeground()) {
@@ -336,6 +354,7 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
             return 1;
         }
     }
+
     return CallNextHookEx(nullptr, code, wp, lp);
 }
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(LoomDesktop VERSION 1.2.0 LANGUAGES CXX)
+project(LoomDesktop VERSION 1.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -143,6 +143,8 @@ endfunction()
 
 add_executable(loom-shell WIN32
     apps/shell/src/main.cpp
+    apps/shell/src/alt_tab.cpp
+    apps/shell/src/corner_pill.cpp
     apps/shell/src/ii_bar.cpp
     apps/shell/src/dock.cpp
     apps/shell/src/edge_sliders.cpp

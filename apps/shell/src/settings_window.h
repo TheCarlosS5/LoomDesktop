@@ -102,18 +102,8 @@ private:
     void DrawDock(m3e::Painter& p, float& y);
     void DrawSystem(m3e::Painter& p, float& y);
     void DrawExtras(m3e::Painter& p, float& y);
-    float StickerTiles(m3e::Painter& p, float y);
     void ChooseSticker(int index);
     void ChooseTone(int index);
-    ID2D1Bitmap1* StickerThumb(ID2D1DeviceContext5* ctx, const std::string& id);
-    struct Thumb {
-        std::shared_ptr<sys::Animation> image;
-        Microsoft::WRL::ComPtr<ID2D1Bitmap1> bitmap;
-        uint64_t generation = 0;
-    };
-    std::map<std::string, Thumb> thumbs_;
-    std::set<std::string> fetching_;
-    bool prefetched_ = false;
     void DrawAbout(m3e::Painter& p, float& y);
     void RunLink(int key);
 

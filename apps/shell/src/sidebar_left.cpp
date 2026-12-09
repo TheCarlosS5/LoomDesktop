@@ -856,15 +856,26 @@ void SidebarLeft::OnRender(ID2D1DeviceContext5* ctx, float, float h) {
 void SidebarLeft::DrawToolbar(Painter& p, D2D1_RECT_F r) {
     struct TabSpec { const wchar_t* icon; const wchar_t* label; };
     const TabSpec tabs[] = {{L"neurology", T(L"Intelligence", L"Inteligencia")}, {L"photo_library", T(L"Images", L"Imágenes")}};
-    const FontSpec label_font = Font(iis::font_size::kSmall, 500.0f);
+    const float avail = r.right - r.left;
+    const bool tight = avail < 320.0f;
+    const FontSpec label_font = Font(tight ? 12.5f : iis::font_size::kSmall, 500.0f);
+    const float pad_l = tight ? 10.0f : 14.0f;
+    const float pad_r = tight ? 11.0f : 16.0f;
+    const float ic_sz = tight ? 19.0f : 22.0f;
     float widths[2]{};
     float total = 0.0f;
     for (int i = 0; i < 2; ++i) {
-        widths[i] = 14.0f + 22.0f + 6.0f + Painter::TextWidth(tabs[i].label, label_font) + 16.0f;
+        widths[i] = pad_l + ic_sz + 6.0f + Painter::TextWidth(tabs[i].label, label_font) + pad_r;
         total += widths[i];
     }
     total += 4.0f;
-    const float bar_w = total + 2 * kToolbarPad;
+    float bar_w = total + 2 * kToolbarPad;
+    if (bar_w > avail) {
+        const float ratio = std::max(0.6f, (avail - 2 * kToolbarPad - 4.0f) / (widths[0] + widths[1]));
+        widths[0] *= ratio;
+        widths[1] *= ratio;
+        bar_w = avail;
+    }
     const float cx = (r.left + r.right) * 0.5f;
     const D2D1_RECT_F bar = D2D1::RectF(cx - bar_w * 0.5f, r.top, cx + bar_w * 0.5f, r.bottom);
     p.FillRoundRect(bar, iis::rounding::kFull, colors_.layer1);
@@ -895,8 +906,8 @@ void SidebarLeft::DrawToolbar(Painter& p, D2D1_RECT_F r) {
         const bool current = static_cast<int>(tab_) == i;
         if (!current && IsHover(HotId::Tab, i)) p.FillRoundRect(tr, iis::rounding::kFull, colors_.layer1_hover);
         const ColorRgba fg = current ? colors_.on_secondary_container : colors_.on_layer1;
-        p.Icon(tabs[i].icon, tr.left + 14.0f + 11.0f, Center(tr), 22.0f, fg, current ? 1.0f : 0.0f);
-        p.Text(tabs[i].label, D2D1::RectF(tr.left + 14.0f + 22.0f + 6.0f, tr.top, tr.right - 8.0f, tr.bottom), fg, label_font);
+        p.Icon(tabs[i].icon, tr.left + pad_l + ic_sz * 0.5f, Center(tr), ic_sz, fg, current ? 1.0f : 0.0f);
+        p.Text(tabs[i].label, D2D1::RectF(tr.left + pad_l + ic_sz + 6.0f, tr.top, tr.right - 6.0f, tr.bottom), fg, label_font);
         AddHot(tr, HotId::Tab, i);
         x += widths[i] + 4.0f;
     }

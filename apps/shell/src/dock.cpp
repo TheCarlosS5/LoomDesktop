@@ -641,7 +641,7 @@ float Dock::ContentWidth(bool animated) const {
     }
     if (apps > 0.0f) apps -= kAppSpacing;
     const float run_sep = any_pinned ? (1.0f + 2.0f * kAppSpacing) * unpinned : 0.0f;
-    return kPinButton + kRowSpacing + 1.0f + kRowSpacing + apps + run_sep + kRowSpacing + 1.0f + kRowSpacing + kButton;
+    return kButton + kRowSpacing + 1.0f + kRowSpacing + apps + run_sep;
 }
 
 void Dock::Relayout() {
@@ -1173,12 +1173,15 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w_dip, float h_dip) {
     auto separator = [&](float sx, float alpha) {
         p.FillRect(D2D1::RectF(sx, cy - 8.0f, sx + 1.0f, cy + 8.0f), Over(colors_.outline_variant, alpha));
     };
-    start_left_ ? draw_start() : draw_pin();
-    x += kRowSpacing;
-    bx += kRowSpacing;
-    separator(x, 1.0f);
-    x += 1.0f + kRowSpacing;
-    bx += 1.0f + kRowSpacing;
+    pin_rect_ = D2D1::RectF(0, 0, 0, 0);
+    if (start_left_) {
+        draw_start();
+        x += kRowSpacing;
+        bx += kRowSpacing;
+        separator(x, 1.0f);
+        x += 1.0f + kRowSpacing;
+        bx += 1.0f + kRowSpacing;
+    }
 
     // Apps
     bool separator_drawn = false;
@@ -1248,13 +1251,14 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w_dip, float h_dip) {
         x -= kAppSpacing;
         bx -= kAppSpacing;
     }
-    x += kRowSpacing;
-    bx += kRowSpacing;
-
-    separator(x, 1.0f);
-    x += 1.0f + kRowSpacing;
-    bx += 1.0f + kRowSpacing;
-    start_left_ ? draw_pin() : draw_start();
+    if (!start_left_) {
+        x += kRowSpacing;
+        bx += kRowSpacing;
+        separator(x, 1.0f);
+        x += 1.0f + kRowSpacing;
+        bx += 1.0f + kRowSpacing;
+        draw_start();
+    }
     ctx->SetTransform(base);
     if (hovered_) UpdateMagnify();  // measured from this frame's layout
 }

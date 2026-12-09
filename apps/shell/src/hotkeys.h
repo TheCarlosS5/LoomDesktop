@@ -20,6 +20,11 @@ enum HotkeyId : int {
     kHotkeyStartCtrlEsc,   // Ctrl+0x97: Ctrl+Esc, likewise
     kHotkeyPowerOverlay,   // 0x98: Desktop Alt+F4 (released Alt race fallback)
     kHotkeyPowerOverlayAlt,// Alt+0x98: Desktop Alt+F4 while Alt is held
+    kHotkeySearchWin,      // 0x99: Win+Q / Win+S turned into Loom Search/Spotlight by StartBlocker
+    kHotkeyAltTab,         // 0x9A: Alt+Tab (released Alt race fallback)
+    kHotkeyAltTabAlt,      // Alt+0x9A: Alt+Tab while Alt is held
+    kHotkeyAltTabShift,    // Shift+0x9A: Alt+Shift+Tab (released Alt race fallback)
+    kHotkeyAltTabAltShift, // Alt+Shift+0x9A: Alt+Shift+Tab while Alt is held
 };
 
 /// Loom's global shortcuts. Registered with RegisterHotKey, so they work over any app, and

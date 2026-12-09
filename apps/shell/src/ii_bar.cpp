@@ -287,6 +287,7 @@ void IiBar::ApplySettings(const LoomSettings& s, bool animate) {
     macos_mode_ = (s.ui_preset == "macos");
     bar_style_ = std::clamp(s.bar_style, 0, 2);
     bar_transparency_ = std::clamp(s.bar_transparency, 0, 80);
+    bar_center_mode_ = std::clamp(s.bar_center_mode, 0, 1);
     ParseBarLayout(s.bar_order, s.bar_hidden);
     UpdateCornersVisibility();
     RequestFrame();
@@ -603,7 +604,9 @@ IiBar::Layout IiBar::ComputeLayout(float width, float height) const {
     const float side = l.form == 2 ? iis::sizes::kBarCenterSideModuleWidthHellaShortened
                      : l.form == 1 ? iis::sizes::kBarCenterSideModuleWidthShortened
                                    : iis::sizes::kBarCenterSideModuleWidth;
-    l.ws_slots = std::clamp(std::max(desktops_.count + 1, kMinWorkspaceSlots), 1, kMaxWorkspaceSlots);
+    l.ws_slots = (bar_center_mode_ == 0)
+                     ? 4
+                     : std::clamp(std::max(desktops_.count + 1, kMinWorkspaceSlots), 1, kMaxWorkspaceSlots);
     const float ws_w = l.ws_slots * kSlot + kWsPadding * 2.0f;
 
     const bool floating = (bar_style_ == 1);
@@ -1028,10 +1031,21 @@ void IiBar::OnPointerUp(PointerButton button, float x, float y) {
             if (button == PointerButton::Left) ToggleTrayOverflow();
             break;
         case Target::Workspaces:
-            if (button == PointerButton::Left && slot >= 0) {
-                sys::VirtualDesktopService::SwitchTo(desktops_.current, slot, desktops_.count);
-            } else if (button == PointerButton::Right) {
-                PressWinTab();  // ii opens its overview here; Task View until Loom has one
+            if (bar_center_mode_ == 0) {
+                if (button == PointerButton::Left) {
+                    if (slot == 0 && on_open_search) on_open_search();
+                    else if (slot == 1 && on_open_wallpapers) on_open_wallpapers();
+                    else if (slot == 2 && on_open_settings) on_open_settings();
+                    else if (slot == 3 && on_show_desktop) on_show_desktop();
+                } else if (button == PointerButton::Right) {
+                    SetEditMode(true);
+                }
+            } else {
+                if (button == PointerButton::Left && slot >= 0) {
+                    sys::VirtualDesktopService::SwitchTo(desktops_.current, slot, desktops_.count);
+                } else if (button == PointerButton::Right) {
+                    PressWinTab();  // ii opens its overview here; Task View until Loom has one
+                }
             }
             break;
         case Target::Resources:
@@ -1080,8 +1094,10 @@ void IiBar::OnWheel(float delta, float x, float y) {
             if (on_brightness_step) on_brightness_step(delta * 0.05f);
             break;
         case Target::Workspaces:
-            if (delta < 0 && desktops_.current + 1 < desktops_.count) sys::VirtualDesktopService::Step(+1);
-            else if (delta > 0 && desktops_.current > 0) sys::VirtualDesktopService::Step(-1);
+            if (bar_center_mode_ == 1) {
+                if (delta < 0 && desktops_.current + 1 < desktops_.count) sys::VirtualDesktopService::Step(+1);
+                else if (delta > 0 && desktops_.current > 0) sys::VirtualDesktopService::Step(-1);
+            }
             break;
         default:
             break;
@@ -1293,6 +1309,29 @@ void IiBar::DrawResourcesAndMedia(Painter& p, const Layout& l) {
 void IiBar::DrawWorkspaces(Painter& p, const Layout& l) {
     const float cy = l.height * 0.5f;
     const float x0 = l.ws_x0;
+
+    auto trailing_rect = [&](float a, float b) {
+        const float left = std::min(a, b) * kSlot + kActiveMargin;
+        const float len = std::fabs(a - b) * kSlot + kActiveSize;
+        return D2D1::RectF(x0 + left, cy - kActiveSize * 0.5f, x0 + left + len, cy + kActiveSize * 0.5f);
+    };
+
+    if (bar_center_mode_ == 0) {
+        // Quick Actions center module: Search, Wallpapers, Settings, Show Desktop.
+        static constexpr const wchar_t* kQuickIcons[4] = {L"search", L"wallpaper", L"tune", L"desktop_windows"};
+        if (hover_alpha_.value > 0.01f) {
+            const float strength = (pressed_ == Target::Workspaces ? 0.24f : 0.14f) * hover_alpha_.value;
+            p.FillRoundRect(trailing_rect(hover_lead_.value, hover_trail_.value), iis::rounding::kFull,
+                            colors_.primary.WithAlpha(strength));
+        }
+        for (int i = 0; i < 4; ++i) {
+            const bool hov = hover_ == Target::Workspaces && hover_slot_ == i;
+            const ColorRgba fg = hov ? colors_.primary : colors_.on_layer1;
+            p.Icon(kQuickIcons[i], x0 + i * kSlot + kSlot * 0.5f, cy, 17.5f, fg, hov ? 1.0f : 0.0f);
+        }
+        return;
+    }
+
     auto occupied = [&](int i) { return i < desktops_.count && i < 64 && (desktops_.occupied >> i) & 1ull; };
 
     // Occupied desktops: merged pills in secondaryContainer at 60%, drawn as one group so
@@ -1312,11 +1351,6 @@ void IiBar::DrawWorkspaces(Painter& p, const Layout& l) {
     p.PopLayer();
 
     // Active desktop: trailing pill (leading edge fast, trailing edge slow).
-    auto trailing_rect = [&](float a, float b) {
-        const float left = std::min(a, b) * kSlot + kActiveMargin;
-        const float len = std::fabs(a - b) * kSlot + kActiveSize;
-        return D2D1::RectF(x0 + left, cy - kActiveSize * 0.5f, x0 + left + len, cy + kActiveSize * 0.5f);
-    };
     const D2D1_RECT_F active = trailing_rect(ws_lead_.value, ws_trail_.value);
     p.FillRoundRect(active, iis::rounding::kFull, colors_.primary);
 
