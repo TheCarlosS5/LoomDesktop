@@ -127,6 +127,10 @@ public:
     [[nodiscard]] RECT PillScreenRect() const;
     /// Screen-pixel target rect for a window's Dock icon (falls back to bottom-center if hidden/untracked), used by WindowFX.
     [[nodiscard]] RECT IconScreenRectFor(HWND hwnd) const;
+    /// Triggers a juicy physical bounce on the Dock icon owning `hwnd` (or nearest to `fallback_x` if already closed).
+    void BounceIconFor(HWND hwnd, int fallback_screen_x = -1, float strength = 1.0f);
+    /// Cached high-res app icon pixels for `hwnd` (used by Android app-morph animations in WindowFX).
+    [[nodiscard]] std::shared_ptr<const sys::IconPixels> IconPixelsFor(HWND hwnd) const;
 
     // From the preview and edge trigger windows.
     void OnPreviewHover(bool hovered);
@@ -152,6 +156,7 @@ private:
         m3e::SpringValue presence{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
         m3e::SpringValue hover{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
         m3e::SpringValue mag{1.0f, m3e::ii::motion::kElementMoveFast, 0.001f};  // zoom under the pointer
+        m3e::SpringValue bounce{0.0f, m3e::SpringSpec{420.0f, 0.44f}, 0.05f};   // vertical jump when window arrives/launches
         bool gone = false;
         D2D1_RECT_F rect{};
         float base_cx = 0.0f;  // centre without zoom, which the zoom is measured from

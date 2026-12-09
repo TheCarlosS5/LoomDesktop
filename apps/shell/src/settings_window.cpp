@@ -49,7 +49,7 @@ constexpr int kPanelWidths[] = {80, 90, 100, 115, 130};
 constexpr int kDockSizes[] = {70, 85, 100, 115, 130, 150};
 constexpr int kBarTransps[] = {0, 15, 30, 50, 70};
 constexpr const char* kSeasons[] = {"auto", "christmas", "none"};
-constexpr const char* kWindowFxIds[] = {"genie", "m3e", "hypr", "fade", "none"};
+constexpr const char* kWindowFxIds[] = {"android", "macos", "m3e", "hypr", "none"};
 
 template <size_t N>
 int IndexOf(const int (&steps)[N], int value) {
@@ -368,14 +368,14 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                             s.dock_magnify = true;
                             s.dock_monochrome = false;
                             s.dock_icon = "apple";
-                            s.window_fx = "genie";
+                            s.window_fx = "macos";
                         } else {
                             s.ui_preset = "m3e";
                             s.bar_style = 0;
                             s.bar_transparency = 0;
                             s.dock_magnify = false;
                             s.dock_icon = "apps";
-                            if (s.window_fx == "genie") s.window_fx = "m3e";
+                            if (s.window_fx == "macos" || s.window_fx == "genie") s.window_fx = "android";
                         }
                         break;
                     case kChoiceBarStyle: s.bar_style = std::clamp(index, 0, 2); break;
@@ -991,26 +991,32 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
                     L"Agrega tu propio GIF animado o imagen transparente (GIF, PNG, WebP) para el panel derecho y el hub superior."),
                   colors_.subtext, iis::font_size::kSmaller);
 
-    y = Section(p, y + 10.0f, L"animation", T(L"Window effects (open, minimize, maximize)", L"Efectos de ventanas (abrir, minimizar, ampliar)"));
+    y = Section(p, y + 10.0f, L"animation", T(L"Window effects (open, close, minimize, maximize)", L"Efectos de ventanas (abrir, cerrar, minimizar, ampliar)"));
     {
         int sel = 0;
-        for (int i = 0; i < 5; ++i) {
-            if (settings_.window_fx == kWindowFxIds[i]) {
-                sel = i;
-                break;
+        if (settings_.window_fx == "genie") {
+            sel = 1;
+        } else if (settings_.window_fx == "fade") {
+            sel = 3;
+        } else {
+            for (int i = 0; i < 5; ++i) {
+                if (settings_.window_fx == kWindowFxIds[i]) {
+                    sel = i;
+                    break;
+                }
             }
         }
         y = Choices(p, y, kChoiceWindowFx,
-                    {{L"auto_fix_high", T(L"Magic Lamp", L"Lámpara Mágica")},
+                    {{L"smartphone", L"Android"},
+                     {L"laptop_mac", L"macOS"},
                      {L"motion_photos_on", T(L"M3E Elastic", L"M3E Elástico")},
                      {L"bolt", L"Hyprland"},
-                     {L"blur_on", T(L"Smooth", L"Suave")},
                      {L"block", T(L"Off", L"Ninguno")}},
                     sel);
     }
     y = Paragraph(p, y,
-                  T(L"GPU-accelerated animations when opening, minimizing into the Dock icon, restoring and maximizing windows. Automatically paused in Game Mode and fullscreen.",
-                    L"Animaciones aceleradas por GPU al abrir, minimizar hacia su icono del Dock, restaurar y ampliar ventanas. Se pausan automáticamente en Modo Juego y pantalla completa."),
+                  T(L"Android morphs apps into their Dock icon with a physical bounce; macOS uses a 72-strip Quartz Genie with glass sheen. Paused in Game Mode and fullscreen.",
+                    L"Android recoge las apps dentro de su icono del Dock con salto físico; macOS usa el efecto Genie de 72 tiras con brillo de cristal. Se pausan en Modo Juego y pantalla completa."),
                   colors_.subtext, iis::font_size::kSmaller);
 
     y = Section(p, y + 10.0f, L"notifications_active", T(L"Notification sound", L"Sonido de notificaciones"));
@@ -1130,7 +1136,7 @@ void SettingsWindow::DrawAbout(Painter& p, float& y) {
     p.Icon(L"auto_awesome", body_.left + 28.0f, y + 28.0f, 30.0f, colors_.on_primary_container, 1.0f);
     p.Text(L"LoomDesktop", D2D1::RectF(body_.left + 70.0f, y + 4.0f, body_.right, y + 32.0f), colors_.on_layer1,
            Font(iis::font_size::kHuge, 700.0f));
-    p.Text(T(L"Version 1.4.2", L"Versión 1.4.2"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
+    p.Text(T(L"Version 1.5.0", L"Versión 1.5.0"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
            Font(iis::font_size::kSmall));
     y += 72.0f;
     y = Paragraph(p, y,

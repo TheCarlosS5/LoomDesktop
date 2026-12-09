@@ -331,11 +331,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             if (snow_ok && dock_ok) {
                 snow.dock_ledge = [&dock] { return dock.PillScreenRect(); };
             }
-            // Native GPU window animations (open, minimize into Dock icon, unminimize, maximize, restore).
+            // Native GPU window animations (Android app-to-icon morph, macOS Genie, M3E, Hyprland + Dock icon bounce).
             loom::shell::WindowFX window_fx;
             const bool fx_ok = window_fx.Init(bar.CurrentColors());
             if (fx_ok && dock_ok) {
                 window_fx.dock_icon_rect = [&dock](HWND hwnd) { return dock.IconScreenRectFor(hwnd); };
+                window_fx.dock_icon_pixels = [&dock](HWND hwnd) { return dock.IconPixelsFor(hwnd); };
+                window_fx.on_dock_bounce = [&dock](HWND hwnd, int fallback_x, float strength) {
+                    dock.BounceIconFor(hwnd, fallback_x, strength);
+                };
             }
             // Sizes, presets, reduced-motion game mode and seasonal looks shared across windows.
             auto apply_look = [&] {
@@ -656,6 +660,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             start.on_power_overlay = nullptr;
             snow.dock_ledge = nullptr;
             window_fx.dock_icon_rect = nullptr;
+            window_fx.dock_icon_pixels = nullptr;
+            window_fx.on_dock_bounce = nullptr;
             loom::shell::DesktopWidgets::UnregisterDesktopMenu();
             services.thread.Stop();
         } else {

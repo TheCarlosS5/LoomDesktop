@@ -8,6 +8,17 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-09 · LoomDesktop v1.5.0: efectos Android + macOS Genie, rebote de iconos en el Dock y fix definitivo de Alt+Tab
+
+**Pedido:** añadir un efecto de ventanas estilo **macOS** bien pulido y uno estilo **Android** donde al salir/minimizar una app se recoge en su icono del Dock y el icono salta físicamente; además resolver de raíz la fuga residual del `Alt + Tab` de Windows.
+
+- **Causa raíz real de `Alt + Tab` (`start_blocker.cpp`, `alt_tab.cpp`):** mediante trazado con `QueryPerformanceCounter` dentro de `WH_KEYBOARD_LL` se comprobó que `ShowActivated()` / `SendInput(0x9A)` *mientras `Alt` seguía pulsado* disparaba una carrera de foco en DWM/Windows 11 que dejaba de invocar el hook durante ~250 ms y filtraba los siguientes `Tab` a `XamlExplorerHostIslandWindow` («Conmutación de tareas»). Solución: `AltTabSwitcher` pasó a `WS_EX_NOACTIVATE` (`Show()` + `SWP_NOACTIVATE`), y `AltTabTrigger (0x9A)` se dispara solo al soltar `Alt` para garantizar `SetForegroundWindow(target)`. También se quitó `GetWindowTextW` y el chequeo genérico de `XamlExplorerHostIslandWindow` en `IsWindowsAltTabForeground()`.
+- **Efectos **Android** y **macOS** + animación de cierre (`window_fx.*`):** caché LRU ligera de snapshots para animar también el cierre (`AnimKind::Close`); `DrawAndroidMorph` (arco parabólico, morph a squircle con el icono real vía `Dock::IconPixelsFor`, onda M3E al aterrizar y apertura desde el icono); `DrawMacOsGenie` (72 tiras seno-cúbicas, brillo especular de cristal líquido y zoom Sequoia).
+- **Rebote físico del Dock (`dock.*`):** resorte subamortiguado `bounce` (`SpringSpec{420, 0.44}`) con salto y *squash-and-stretch* en `Dock::BounceIconFor(hwnd, fallback_x, strength)`, más asomado breve de 780 ms cuando el Dock está en auto-ocultar.
+- **Verificación:** `clang-release` 0 warnings, `ctest` 3/3 en verde; prueba de estrés en vivo con 4 sesiones seguidas de `Alt + Tab` (7 `Tab` con auto-repeat de `Alt` + doble `Alt + Tab` rápido + 4 `Tab` inmediatos): **13/13 `Tab` capturados en 29–64 µs, 0 fugas de Windows**; captura en vivo del squircle Android aterrizando en el icono de Notepad y selector de 5 estilos en `Configuración → Extras` sin recortes.
+
+---
+
 ## 2026-12-09 · LoomDesktop v1.4.2: WindowFX sin aparición prematura (Cloak + handoff en 2 frames)
 
 **Pedido:** pulir las animaciones de `WindowFX` porque la ventana real aparecía antes de que terminara la animación.

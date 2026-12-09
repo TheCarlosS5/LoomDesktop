@@ -776,6 +776,58 @@ RECT Dock::IconScreenRectFor(HWND hwnd) const {
     return RECT{cx - 24, mi.rcMonitor.bottom - 52, cx + 24, mi.rcMonitor.bottom - 6};
 }
 
+void Dock::BounceIconFor(HWND hwnd, int fallback_screen_x, float strength) {
+    if (!Hwnd() || !enabled_ || fullscreen_hidden_ || shell_overlay_) return;
+    const float s = std::clamp(strength, 0.25f, 1.5f);
+    Item* target = nullptr;
+    for (Item& it : items_) {
+        if (it.gone) continue;
+        const bool match = std::any_of(it.app.windows.begin(), it.app.windows.end(),
+                                       [hwnd](const sys::TrackedWindow& w) { return w.hwnd == hwnd; });
+        if (match) {
+            target = &it;
+            break;
+        }
+    }
+    if (!target && fallback_screen_x >= 0) {
+        RECT wr{};
+        const float scale = U();
+        if (scale > 0.01f && GetWindowRect(Hwnd(), &wr)) {
+            const float target_u = static_cast<float>(fallback_screen_x - wr.left) / scale;
+            float best_d = 42.0f;
+            for (Item& it : items_) {
+                if (it.gone || it.rect.right <= it.rect.left) continue;
+                const float d = std::fabs((it.rect.left + it.rect.right) * 0.5f - target_u);
+                if (d < best_d) {
+                    best_d = d;
+                    target = &it;
+                }
+            }
+        }
+    }
+    if (!target) return;
+    target->bounce.target = 0.0f;
+    target->bounce.velocity = -270.0f * s;  // lively upward spring impulse (~12 DIP apex + gentle rebound)
+    // If the Dock is auto-hidden, briefly peek it so the user sees the app land & jump on its icon,
+    // then glide cleanly back down (staying open if hovered).
+    if (!WantShown()) {
+        reveal_.SetTarget(1.0f);
+        if (!IsVisible()) Show();
+        SetTimer(Hwnd(), kHideTimer, 780, nullptr);
+    }
+    RequestFrame();
+}
+
+std::shared_ptr<const sys::IconPixels> Dock::IconPixelsFor(HWND hwnd) const {
+    for (const Item& it : items_) {
+        if (it.gone) continue;
+        const bool match = std::any_of(it.app.windows.begin(), it.app.windows.end(),
+                                       [hwnd](const sys::TrackedWindow& w) { return w.hwnd == hwnd; });
+        if (match && it.app.icon) return it.app.icon;
+    }
+    return nullptr;
+}
+
 // ------------------------------------------------------------------------------ reveal
 
 void Dock::UpdateReveal() {
@@ -1059,6 +1111,7 @@ bool Dock::OnTick(float dt) {
     for (auto& it : items_) {
         items_moving |= it.presence.Step(dt);
         active |= it.hover.Step(dt);
+        active |= it.bounce.Step(dt);
         zooming |= it.mag.Step(dt);
     }
     active |= items_moving || zooming;
@@ -1234,17 +1287,24 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w_dip, float h_dip) {
         it.base_cx = bx + kButton * pv * 0.5f;
         it.rect = D2D1::RectF(x, line - side, x + bw, line);
         if (pv > 0.01f) {
-            p.Ctx()->PushAxisAlignedClip(it.rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            const float bounce_y = std::clamp(it.bounce.value, -16.0f, 5.0f);
+            const D2D1_RECT_F clip_r = D2D1::RectF(it.rect.left - 4.0f, it.rect.top + std::min(0.0f, bounce_y) - 4.0f,
+                                                   it.rect.right + 4.0f, it.rect.bottom + 4.0f);
+            p.Ctx()->PushAxisAlignedClip(clip_r, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
             p.PushOpacity(pv);
             const D2D1_RECT_F full = D2D1::RectF(x + (bw - side) * 0.5f, it.rect.top, x + (bw + side) * 0.5f, it.rect.bottom);
             const bool pressed = pressed_hit_ == Hit::App && idx == pressed_index_;
             p.FillRoundRect(full, iis::rounding::kNormal * m, pressed ? colors_.layer1_active : Over(colors_.layer1_hover, it.hover.value));
 
-            // The dots stay on the line; the icon grows above them.
+            // The dots stay on the line; the icon grows above them and jumps smoothly on arrival/launch.
             const float icon = kIconSize * m;
+            const float stretch = std::clamp(-bounce_y / 14.0f, -0.18f, 0.35f);
+            const float iw = icon * (1.0f - stretch * 0.14f);
+            const float ih = icon * (1.0f + stretch * 0.16f);
             const float icx = (full.left + full.right) * 0.5f;
             const float dots_y = full.bottom - (kButton - (kIconSize + 2.0f + kDotH)) * 0.5f - kDotH;
-            const D2D1_RECT_F icon_rect = D2D1::RectF(icx - icon * 0.5f, dots_y - 2.0f - icon, icx + icon * 0.5f, dots_y - 2.0f);
+            const float icon_bottom = dots_y - 2.0f + bounce_y;
+            const D2D1_RECT_F icon_rect = D2D1::RectF(icx - iw * 0.5f, icon_bottom - ih, icx + iw * 0.5f, icon_bottom);
             D2D1_RECT_F src{};
             if (ID2D1Bitmap1* bmp = IconBitmap(ctx, it.app, &src)) {
                 draw_icon(bmp, src, icon_rect);

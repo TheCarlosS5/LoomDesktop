@@ -14,7 +14,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 [![C++20](https://img.shields.io/badge/C%2B%2B20-Native%20DComp-5B7CFA?style=for-the-badge&logo=cplusplus&logoColor=white)](#arquitectura-y-rendimiento)
 [![License: MIT](https://img.shields.io/badge/License-MIT-B4C5FF?style=for-the-badge)](LICENSE)
 
-[Descargar Instalador (v1.4.2)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades v1.4.2](CHANGELOG.md) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
+[Descargar Instalador (v1.5.0)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades v1.5.0](CHANGELOG.md) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
 
 </div>
 
@@ -34,11 +34,12 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
   - **Modo edición interactivo** (desde `Configuración → Barra` o clic derecho en la barra): arrastra módulos horizontalmente para reordenarlos en vivo, haz clic derecho para ocultar o mostrar cualquier módulo y pulsa `Restablecer` o `Listo`.
   - **3 estilos visuales** (**Continua**, **Flotante** y **Píldoras / islas separadas**) + **transparencia ajustable (`0%–70%`)**.
   - **Módulo central configurable** (**Accesos rápidos** por defecto: Buscar, Fondos, Ajustes y Mostrar escritorio; o **Escritorios virtuales** animados), bandeja de sistema propia (con copia intacta en Explorer), ventana activa, métricas en vivo, multimedia, reloj y batería.
-- **Efectos animados de ventanas acelerados por GPU (`WindowFX`)**:
-  - Animaciones nativas al **abrir**, **minimizar hacia su icono exacto en el Dock**, **restaurar** y **ampliar/maximizar** ventanas (sin inyección de DLLs y con 0% CPU/VRAM en reposo).
-  - **4 estilos elegibles en `Configuración → Extras`**: **Lámpara Mágica (macOS Genie)** en 44 tiras curvas, **M3E Elástico**, **Hyprland Popin** y **Suave** (pausados automáticamente en Modo Juego y pantalla completa).
+- **Efectos animados de ventanas acelerados por GPU (`WindowFX`) + rebote físico en el Dock**:
+  - Animaciones nativas al **abrir**, **cerrar**, **minimizar hacia su icono exacto en el Dock**, **restaurar** y **ampliar/maximizar** ventanas con ocultación instantánea (`LWA_ALPHA = 0`) + handoff en 2 frames (sin aparición prematura, sin inyección de DLLs y con 0% CPU/VRAM en reposo).
+  - **Rebote físico de iconos en el Dock**: al recogerse o abrirse una app, su icono en el Dock salta con resorte elástico y *squash-and-stretch* (asomando brevemente el Dock si está ocultable).
+  - **4 estilos elegibles en `Configuración → Extras`**: **Android** (morph en squircle desde/hacia el icono real de la app estilo Pixel/HyperOS al abrir, cerrar y minimizar), **macOS** (Genie de 72 tiras con brillo de cristal líquido y zoom estilo Sequoia), **M3E Elástico** y **Hyprland** (pausados automáticamente en Modo Juego y pantalla completa).
 - **Selector nativo `Alt + Tab` (`AltTabSwitcher`) + bloqueo limpio de `Win + Q` / `Win + S`**:
-  - **`Alt + Tab`** muestra miniaturas GPU en vivo (`DwmRegisterThumbnail`) con diseño M3E o macOS Liquid Glass, historial MRU exacto (doble `Alt + Tab` alterna `A ↔ B` al instante sin dejar pasar el selector de Windows) y sesiones secuenciadas libres de carreras.
+  - **`Alt + Tab`** muestra miniaturas GPU en vivo (`DwmRegisterThumbnail`) en superficie `WS_EX_NOACTIVATE` (inmune a fugas de `Conmutación de tareas` en Windows 11 incluso manteniendo `Alt` con múltiples `Tab` o doble pulsación rápida), historial MRU exacto y cambio de foco garantizado al soltar `Alt`.
   - **`Win + Q` y `Win + S`** abren directamente el Buscador/Spotlight de Loom en lugar de la búsqueda nativa de Windows.
 - **Píldora flotante de esquina (`CornerPill`)**:
   - Ubicada al ras de la esquina inferior derecha (exactamente donde los usuarios de Windows hacen clic para volver al escritorio): selector rápido de **idioma/teclado** (`ESP`/`ENG`) + botón **Mostrar escritorio** (`IShellDispatch4::ToggleDesktop`). Configurable en `Configuración → Dock`.

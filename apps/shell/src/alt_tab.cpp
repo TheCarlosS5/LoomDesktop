@@ -47,7 +47,7 @@ bool AltTabSwitcher::Init(const iis::Colors& colors) {
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     UINT dpi = loom::m3e::LoomDpiForMonitor(monitor);
     WindowOptions opts;
-    opts.no_activate = false;
+    opts.no_activate = true;
     opts.topmost = true;
     return Create(L"LoomDesktop AltTab", 0, 0, 1, 1, dpi, opts);
 }
@@ -219,13 +219,8 @@ void AltTabSwitcher::ActivateTarget(HWND target) {
 }
 
 void AltTabSwitcher::GrantForeground() {
-    // WM_HOTKEY (0x9A) grants kernel foreground permission right here.
-    if (open_ && IsVisible()) {
-        if (GetForegroundWindow() != Hwnd()) {
-            SetForegroundWindow(Hwnd());
-        }
-        SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-    } else if (pending_activate_ && GetTickCount64() - pending_activate_at_ < 450) {
+    // WM_HOTKEY (0x9A) grants kernel foreground permission right here on commit.
+    if (pending_activate_ && GetTickCount64() - pending_activate_at_ < 500) {
         HWND target = pending_activate_;
         pending_activate_ = nullptr;
         ActivateTarget(target);
@@ -248,9 +243,8 @@ void AltTabSwitcher::OpenSession(uint32_t seq, bool reverse) {
     LayoutAndPosition();
     reveal_.Snap(0.22f);
     reveal_.SetTarget(1.0f);
-    if (!IsVisible()) ShowActivated();
-    else SetForegroundWindow(Hwnd());
-    SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    if (!IsVisible()) Show();
+    SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     PushThumbnails();
     RequestFrame();
 }
@@ -374,10 +368,6 @@ bool AltTabSwitcher::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) 
         // Prevent Alt-up from entering system menu mode on the switcher window.
         result = 0;
         return true;
-    }
-    if (msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE && open_ && GetTickCount64() - opened_at_ > 200) {
-        CancelSession(active_seq_);
-        return false;
     }
     if (msg == WM_CLOSE) {
         CancelSession(active_seq_);
