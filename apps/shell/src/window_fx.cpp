@@ -94,8 +94,10 @@ bool WindowFX::Init(const iis::Colors& colors) {
     opts.click_through = true;
     opts.topmost = true;
     opts.no_activate = true;
+    // One pixel short of the monitor (just like Snowfall): a topmost window at exact monitor
+    // size triggers Windows' ABN_FULLSCREENAPP, hiding the bar/dock and releasing shortcuts.
     if (!Create(L"LoomDesktop WindowFX", monitor_.left, monitor_.top,
-                monitor_.right - monitor_.left, monitor_.bottom - monitor_.top, dpi, opts)) {
+                monitor_.right - monitor_.left, std::max(1L, monitor_.bottom - monitor_.top - 1), dpi, opts)) {
         g_fx_instance = nullptr;
         return false;
     }
@@ -172,7 +174,7 @@ void WindowFX::RepositionOverlay() {
     MONITORINFO mi{sizeof(mi)};
     GetMonitorInfoW(mon, &mi);
     monitor_ = mi.rcMonitor;
-    SetBounds(monitor_.left, monitor_.top, monitor_.right - monitor_.left, monitor_.bottom - monitor_.top);
+    SetBounds(monitor_.left, monitor_.top, monitor_.right - monitor_.left, std::max(1L, monitor_.bottom - monitor_.top - 1));
 }
 
 void WindowFX::SeedExistingWindows() {

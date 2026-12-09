@@ -44,6 +44,8 @@ public:
     void Stop();
     void SetReplaceStart(bool on) noexcept;
     void SetAltTabTarget(HWND hwnd) noexcept;
+    /// Resets active Alt+Tab hook state when AltTabSwitcher closes/loses focus on the UI thread.
+    static void ResetAltTab() noexcept;
     [[nodiscard]] bool running() const noexcept { return thread_id_ != 0; }
 
     /// The hook let a Win+key combination through in the last 2 s (Win+S opens search on purpose).

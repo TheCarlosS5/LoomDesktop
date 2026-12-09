@@ -36,7 +36,7 @@ struct HookState {
     bool alt_held = false;               // explicit Alt state tracked in hook (never lags behind GetAsyncKeyState)
     ULONGLONG alt_held_at = 0;
     bool tab_swallowed = false;          // Tab down was swallowed for Alt+Tab: swallow its key-up too
-    bool alt_tab_active = false;         // Loom Alt+Tab switcher is held open
+    std::atomic<bool> alt_tab_active{false};  // Loom Alt+Tab switcher is held open
     uint32_t alt_tab_seq = 0;            // monotonic Alt+Tab session id (prevents stale Commit/Step races)
     std::atomic<bool> replace_start{true};
     std::atomic<HWND> alt_tab_hwnd{nullptr};
@@ -72,6 +72,23 @@ void EmitTap(UINT vk) {
         Key(static_cast<WORD>(vk), true),
     };
     SendInput(ARRAYSIZE(in), in, sizeof(INPUT));
+}
+
+bool IsWindowsAltTabForeground() {
+    HWND fg = GetForegroundWindow();
+    if (!fg) return false;
+    wchar_t cls[64]{};
+    if (GetClassNameW(fg, cls, ARRAYSIZE(cls)) == 0) return false;
+    if (wcscmp(cls, L"MultitaskingViewFrame") == 0 || wcscmp(cls, L"TaskSwitcherWnd") == 0) return true;
+    if (wcscmp(cls, L"XamlExplorerHostIslandWindow") == 0) {
+        wchar_t title[96]{};
+        GetWindowTextW(fg, title, ARRAYSIZE(title));
+        if (title[0] == L'\0' || wcsstr(title, L"Task Switching") || wcsstr(title, L"Cambio de tareas") ||
+            wcsstr(title, L"Task View") || wcsstr(title, L"Vista de tareas")) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool IsDesktopForeground() {
@@ -146,6 +163,10 @@ void StartBlocker::SetAltTabTarget(HWND hwnd) noexcept {
     g_state.alt_tab_hwnd.store(hwnd);
 }
 
+void StartBlocker::ResetAltTab() noexcept {
+    g_state.alt_tab_active.store(false);
+}
+
 void StartBlocker::EmitLoop() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
     for (;;) {
@@ -184,7 +205,8 @@ void StartBlocker::Run(HANDLE ready) {
     PeekMessageW(&msg, nullptr, WM_USER, WM_USER, PM_NOREMOVE);
     thread_id_ = GetCurrentThreadId();
     g_state.win_down = g_state.win_forwarded = g_state.combo_queuing = g_state.win_consumed_by_loom = false;
-    g_state.esc_swallowed = g_state.f4_swallowed = g_state.alt_tab_active = false;
+    g_state.esc_swallowed = g_state.f4_swallowed = false;
+    g_state.alt_tab_active.store(false);
     g_state.alt_held = g_state.tab_swallowed = false;
     g_state.alt_held_at = 0;
     g_state.alt_tab_seq = 0;
@@ -226,6 +248,16 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
     const DWORD vk = k->vkCode;
     const bool ext = (k->flags & LLKHF_EXTENDED) != 0;
 
+    // Auto-recover Win combo state if a Win-up was lost (e.g. across an elevated window),
+    // so combo_queuing can never stay stuck forwarding Alt+Tab to Windows.
+    if ((s.win_down || s.combo_queuing) && GetTickCount64() - s.win_down_at > 1500 &&
+        !Held(VK_LWIN) && !Held(VK_RWIN)) {
+        s.win_down = false;
+        s.win_forwarded = false;
+        s.combo_queuing = false;
+        s.win_consumed_by_loom = false;
+    }
+
     // 1. FIFO routing while a promoted Win+key combo is being emitted.
     if (s.combo_queuing) {
         const bool is_up = Up(wp);
@@ -238,34 +270,47 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
         return 1;
     }
 
-    // Track Alt explicitly so double Alt+Tab never misses Alt-held due to GetAsyncKeyState lag.
+    // Track Alt explicitly so multi-Tab holds never miss Alt-held due to GetAsyncKeyState lag.
     if (vk == VK_LMENU || vk == VK_RMENU || vk == VK_MENU) {
         if (Down(wp)) {
             s.alt_held = true;
             s.alt_held_at = GetTickCount64();
         } else if (Up(wp)) {
             s.alt_held = false;
-            if (s.alt_tab_active) {
-                s.alt_tab_active = false;
+            if (s.alt_tab_active.exchange(false)) {
                 if (HWND at_hwnd = s.alt_tab_hwnd.load()) {
                     PostMessageW(at_hwnd, kWmAltTabCommit, static_cast<WPARAM>(s.alt_tab_seq), 0);
                 }
             }
         }
-    } else if (s.alt_held && GetTickCount64() - s.alt_held_at > 10000 && !Held(VK_MENU)) {
+    } else if (s.alt_held && !s.alt_tab_active.load() && GetTickCount64() - s.alt_held_at > 6000 &&
+               !Held(VK_MENU) && !Held(VK_LMENU) && !Held(VK_RMENU)) {
         s.alt_held = false;
     }
 
     // 2. Native Loom Alt+Tab switcher: single ordered message channel (Open/Step/Commit/Cancel tagged with session seq).
     //    AltTabTrigger (0x9A) ONLY grants WM_HOTKEY kernel foreground rights and never double-steps.
     if (HWND at_hwnd = s.alt_tab_hwnd.load()) {
-        const bool alt_down = ((k->flags & LLKHF_ALTDOWN) != 0) || s.alt_held || Held(VK_MENU);
+        const bool active = s.alt_tab_active.load();
+        const bool alt_down = ((k->flags & LLKHF_ALTDOWN) != 0) || s.alt_held || Held(VK_LMENU) || Held(VK_RMENU) || Held(VK_MENU);
+        const bool ctrl_down = Held(VK_LCONTROL) || Held(VK_RCONTROL);
         if (vk == VK_TAB) {
-            if (Down(wp) && !s.win_down && alt_down && !Held(VK_CONTROL)) {
+            if (Down(wp) && !s.win_down && (active || (alt_down && !ctrl_down))) {
+                // If Windows' own Alt+Tab already opened (e.g. triggered while an elevated admin window had focus),
+                // let Tab pass through cleanly instead of freezing Windows' switcher on screen!
+                if (IsWindowsAltTabForeground()) {
+                    if (active) {
+                        s.alt_tab_active.store(false);
+                        PostMessageW(at_hwnd, kWmAltTabCancel, static_cast<WPARAM>(s.alt_tab_seq), 0);
+                    }
+                    return CallNextHookEx(nullptr, code, wp, lp);
+                }
                 s.tab_swallowed = true;
-                const LPARAM rev = Held(VK_SHIFT) ? 1 : 0;
-                if (!s.alt_tab_active) {
-                    s.alt_tab_active = true;
+                s.alt_held = true;
+                s.alt_held_at = GetTickCount64();
+                const LPARAM rev = (Held(VK_LSHIFT) || Held(VK_RSHIFT)) ? 1 : 0;
+                if (!active) {
+                    s.alt_tab_active.store(true);
                     ++s.alt_tab_seq;
                     PostMessageW(at_hwnd, kWmAltTabOpen, static_cast<WPARAM>(s.alt_tab_seq), rev);
                     QueueEmit(EmitTask{EmitKind::AltTabTrigger});
@@ -274,18 +319,19 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
                 }
                 return 1;
             }
-            if (Up(wp) && (s.alt_tab_active || s.tab_swallowed)) {
+            if (Up(wp) && (active || s.tab_swallowed)) {
                 s.tab_swallowed = false;
                 return 1;
             }
         }
-        if (s.alt_tab_active) {
+        if (active) {
             if (vk == VK_ESCAPE && Down(wp)) {
-                s.alt_tab_active = false;
+                s.alt_tab_active.store(false);
                 PostMessageW(at_hwnd, kWmAltTabCancel, static_cast<WPARAM>(s.alt_tab_seq), 0);
                 return 1;
             }
             if ((vk == VK_LEFT || vk == VK_RIGHT) && Down(wp)) {
+                s.alt_held_at = GetTickCount64();
                 PostMessageW(at_hwnd, kWmAltTabStep, static_cast<WPARAM>(s.alt_tab_seq), vk == VK_LEFT ? 1 : 0);
                 return 1;
             }
