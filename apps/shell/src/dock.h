@@ -125,6 +125,8 @@ public:
     std::function<void()> on_layout_changed;
     /// Visible pill rect in screen pixels (empty while hidden/animating out), used by Snowfall.
     [[nodiscard]] RECT PillScreenRect() const;
+    /// Screen-pixel target rect for a window's Dock icon (falls back to bottom-center if hidden/untracked), used by WindowFX.
+    [[nodiscard]] RECT IconScreenRectFor(HWND hwnd) const;
 
     // From the preview and edge trigger windows.
     void OnPreviewHover(bool hovered);

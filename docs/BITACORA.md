@@ -8,6 +8,16 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-09 · LoomDesktop v1.4.0: motor de efectos de ventanas GPU (WindowFX) y Alt+Tab determinista
+
+**Pedido:** corregir doble `Alt + Tab` (fallaba y dejaba salir el de Windows) e implementar efectos animados para abrir, minimizar, restaurar y maximizar/ampliar ventanas.
+
+- **`Alt + Tab` determinista (`start_blocker.*`, `alt_tab.*`, `main.cpp`):** seguimiento explícito de `alt_held` y `tab_swallowed`, canal único FIFO con número de sesión (`kWmAltTabOpen/Step/Commit/Cancel`), `WM_HOTKEY (0x9A)` dedicado solo a otorgar derechos de primer plano (`GrantForeground()` sin doble paso), historial MRU real (`NoteForeground`) y `AttachThreadInput` + `SetForegroundWindow` sin `SwitchToThisWindow(..., TRUE)`.
+- **Motor `WindowFX` (`window_fx.*`, `dock.*`, `settings*`):** superposición `DCompWindow` click-through de 0% CPU/VRAM en reposo con `SetWinEventHook` (`WINEVENT_OUTOFCONTEXT`), captura `PrintWindow(PW_RENDERFULLCONTENT)` escalada a ≤960 px y 4 presets (**Lámpara Mágica / Genie** de 44 tiras hacia `Dock::IconScreenRectFor(hwnd)`, **M3E Elástico**, **Hyprland** y **Suave**) cubriendo abrir, minimizar, restaurar y maximizar/ampliar. Gestiona y restaura `SPI_SETANIMATION` (`iMinAnimate`) de forma segura y se pausa en Modo Juego y pantalla completa.
+- **Verificación:** `clang-release` sin avisos, `ctest` 3/3 en verde; prueba de estrés en vivo con doble `Alt + Tab` consecutivo en `batch` (`Notepad → Calculadora → Notepad`) sin fugas del selector de Windows; captura en vivo de expansión al maximizar y selector `Efectos de ventanas` verificado en `Configuración → Extras`.
+
+---
+
 ## 2026-12-09 · LoomDesktop v1.3.0: ajustes rápidos Win11, CornerPill, Alt+Tab nativo, Win+Q/S y paneles estrechos
 
 **Pedido:** traer los controles del menú de Wi-Fi/sonido/batería de Windows 11 al panel lateral; corregir textos solapados al bajar el ancho de los paneles; agregar píldora flotante en la esquina inferior derecha con idioma/teclado y Mostrar escritorio; mover «Fijar el dock» solo a Configuración; quitar los GIFs predefinidos y dejar solo el selector propio; cubrir `Win + Q` / `Win + S`; reemplazar el módulo central de escritorios virtuales por algo útil y cubrir `Alt + Tab`.

@@ -30,9 +30,10 @@ bool Spanish() {
 const wchar_t* T(const wchar_t* en, const wchar_t* es) { return Spanish() ? es : en; }
 FontSpec Font(float size, float weight = 400.0f) { return FontSpec{fonts::kMain, size, weight, -1.0f}; }
 
-bool IsSwitchableWindow(HWND hwnd, DWORD self_pid) {
-    (void)self_pid;
-    return sys::IsAppWindow(hwnd);
+HWND RootOf(HWND hwnd) {
+    if (!hwnd) return nullptr;
+    HWND root = GetAncestor(hwnd, GA_ROOTOWNER);
+    return root ? root : hwnd;
 }
 
 } // namespace
@@ -63,23 +64,15 @@ void AltTabSwitcher::SetMacOsMode(bool on, bool dark) {
     if (IsVisible()) RequestFrame();
 }
 
-void AltTabSwitcher::ReleaseThumbnails() {
-    // Keep normal non-topmost windows ahead of background WS_EX_TOPMOST utilities (like Task Manager),
-    // and put the current foreground window at index 0 so a single Alt+Tab selects the true previous window.
-    HWND fg = GetForegroundWindow();
-    if (fg) {
-        if (HWND root = GetAncestor(fg, GA_ROOTOWNER)) fg = root;
-    }
-    std::stable_sort(entries_.begin(), entries_.end(), [fg](const Entry& a, const Entry& b) {
-        const bool a_fg = (a.hwnd == fg);
-        const bool b_fg = (b.hwnd == fg);
-        if (a_fg != b_fg) return a_fg;
-        const bool a_top = (GetWindowLongPtrW(a.hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
-        const bool b_top = (GetWindowLongPtrW(b.hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
-        if (a_top != b_top) return !a_top;
-        return false;
-    });
+void AltTabSwitcher::NoteForeground(HWND hwnd) {
+    hwnd = RootOf(hwnd);
+    if (!hwnd || !sys::IsAppWindow(hwnd)) return;
+    mru_.erase(std::remove_if(mru_.begin(), mru_.end(), [hwnd](HWND h) { return h == hwnd || !IsWindow(h); }), mru_.end());
+    mru_.insert(mru_.begin(), hwnd);
+    if (mru_.size() > 32) mru_.resize(32);
+}
 
+void AltTabSwitcher::ReleaseThumbnails() {
     for (Entry& e : entries_) {
         if (e.thumb) {
             DwmUnregisterThumbnail(e.thumb);
@@ -91,42 +84,46 @@ void AltTabSwitcher::ReleaseThumbnails() {
 
 void AltTabSwitcher::CollectWindows() {
     ReleaseThumbnails();
-    const DWORD self_pid = GetCurrentProcessId();
-    struct Ctx {
-        std::vector<Entry>* out;
-        DWORD self_pid;
-    } ctx{&entries_, self_pid};
 
+    // Refresh MRU with the live foreground window unless it's Loom itself.
+    if (HWND fg = RootOf(GetForegroundWindow())) {
+        if (sys::IsAppWindow(fg)) NoteForeground(fg);
+    }
+
+    std::vector<Entry> found;
     EnumWindows(
         [](HWND hwnd, LPARAM lp) -> BOOL {
-            auto* c = reinterpret_cast<Ctx*>(lp);
-            if (static_cast<int>(c->out->size()) >= kMaxEntries) return FALSE;
-            if (!IsSwitchableWindow(hwnd, c->self_pid)) return TRUE;
+            auto* out = reinterpret_cast<std::vector<Entry>*>(lp);
+            if (!sys::IsAppWindow(hwnd)) return TRUE;
             wchar_t buf[256]{};
             GetWindowTextW(hwnd, buf, ARRAYSIZE(buf));
+            if (buf[0] == L'\0') return TRUE;
             Entry e;
             e.hwnd = hwnd;
             e.title = buf;
-            c->out->push_back(std::move(e));
+            out->push_back(std::move(e));
             return TRUE;
         },
-        reinterpret_cast<LPARAM>(&ctx));
+        reinterpret_cast<LPARAM>(&found));
 
-    // Keep normal non-topmost windows ahead of background WS_EX_TOPMOST utilities (like Task Manager),
-    // and put the current foreground window at index 0 so a single Alt+Tab selects the true previous window.
-    HWND fg = GetForegroundWindow();
-    if (fg) {
-        if (HWND root = GetAncestor(fg, GA_ROOTOWNER)) fg = root;
-    }
-    std::stable_sort(entries_.begin(), entries_.end(), [fg](const Entry& a, const Entry& b) {
-        const bool a_fg = (a.hwnd == fg);
-        const bool b_fg = (b.hwnd == fg);
-        if (a_fg != b_fg) return a_fg;
+    // Deterministic MRU order: tracked MRU windows first, then remaining normal windows in Z-order,
+    // with background WS_EX_TOPMOST utilities (like Task Manager) placed after normal windows unless recently focused.
+    auto mru_rank = [this](HWND h) -> size_t {
+        const auto it = std::find(mru_.begin(), mru_.end(), h);
+        return it == mru_.end() ? 9999 : static_cast<size_t>(it - mru_.begin());
+    };
+    std::stable_sort(found.begin(), found.end(), [&](const Entry& a, const Entry& b) {
+        const size_t ra = mru_rank(a.hwnd);
+        const size_t rb = mru_rank(b.hwnd);
+        if (ra != rb) return ra < rb;
         const bool a_top = (GetWindowLongPtrW(a.hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
         const bool b_top = (GetWindowLongPtrW(b.hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
         if (a_top != b_top) return !a_top;
         return false;
     });
+
+    if (static_cast<int>(found.size()) > kMaxEntries) found.resize(kMaxEntries);
+    entries_ = std::move(found);
 
     for (Entry& e : entries_) {
         if (SUCCEEDED(DwmRegisterThumbnail(Hwnd(), e.hwnd, &e.thumb)) && e.thumb) {
@@ -207,36 +204,60 @@ void AltTabSwitcher::PushThumbnails() {
     }
 }
 
-void AltTabSwitcher::Step(bool reverse) {
-    if (!open_) {
-        CollectWindows();
-        if (entries_.empty()) {
-            commit_pending_ = 0;
-            return;
-        }
-        selected_ = entries_.size() > 1 ? (reverse ? static_cast<int>(entries_.size()) - 1 : 1) : 0;
-        // Fast Alt+Tab tap: Alt was already released before WM_HOTKEY arrived — switch right away with hotkey foreground rights.
-        if (commit_pending_ != 0 && GetTickCount64() - commit_pending_ < 400) {
-            commit_pending_ = 0;
-            open_ = true;
-            Commit();
-            return;
-        }
-        commit_pending_ = 0;
-        open_ = true;
-        opened_at_ = GetTickCount64();
-        hover_ = -1;
-        LayoutAndPosition();
-        reveal_.Snap(0.15f);
-        reveal_.SetTarget(1.0f);
-        ShowActivated();
+void AltTabSwitcher::ActivateTarget(HWND target) {
+    if (!target || !IsWindow(target)) return;
+    // Update MRU immediately so rapid double Alt+Tab always toggles A -> B -> A cleanly.
+    NoteForeground(target);
+    if (IsIconic(target)) ShowWindow(target, SW_RESTORE);
+    HWND cur_fg = GetForegroundWindow();
+    DWORD fg_tid = cur_fg ? GetWindowThreadProcessId(cur_fg, nullptr) : 0;
+    DWORD my_tid = GetCurrentThreadId();
+    const bool attached = (fg_tid != 0 && fg_tid != my_tid && AttachThreadInput(my_tid, fg_tid, TRUE) != FALSE);
+    BringWindowToTop(target);
+    SetForegroundWindow(target);
+    if (attached) AttachThreadInput(my_tid, fg_tid, FALSE);
+}
+
+void AltTabSwitcher::GrantForeground() {
+    // WM_HOTKEY (0x9A) grants kernel foreground permission right here.
+    if (open_ && IsVisible()) {
+        SetForegroundWindow(Hwnd());
         SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-        PushThumbnails();
-        RequestFrame();
+    } else if (pending_activate_ && GetTickCount64() - pending_activate_at_ < 450) {
+        HWND target = pending_activate_;
+        pending_activate_ = nullptr;
+        ActivateTarget(target);
+    }
+}
+
+void AltTabSwitcher::OpenSession(uint32_t seq, bool reverse) {
+    pending_activate_ = nullptr;
+    active_seq_ = seq;
+    CollectWindows();
+    if (entries_.empty()) {
+        open_ = false;
+        return;
+    }
+    open_ = true;
+    opened_at_ = GetTickCount64();
+    hover_ = -1;
+    selected_ = entries_.size() > 1 ? (reverse ? static_cast<int>(entries_.size()) - 1 : 1) : 0;
+    LayoutAndPosition();
+    reveal_.Snap(0.22f);
+    reveal_.SetTarget(1.0f);
+    ShowActivated();
+    SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    PushThumbnails();
+    RequestFrame();
+}
+
+void AltTabSwitcher::StepSession(uint32_t seq, bool reverse) {
+    if (!open_ || seq != active_seq_) {
+        OpenSession(seq, reverse);
         return;
     }
     if (entries_.empty()) {
-        Cancel();
+        CancelSession(seq);
         return;
     }
     const int n = static_cast<int>(entries_.size());
@@ -244,12 +265,10 @@ void AltTabSwitcher::Step(bool reverse) {
     RequestFrame();
 }
 
-void AltTabSwitcher::Commit() {
-    if (!open_) {
-        commit_pending_ = GetTickCount64();
-        return;
-    }
-    commit_pending_ = 0;
+void AltTabSwitcher::CommitSession(uint32_t seq) {
+    // Ignore stale commits from a previous fast Alt+Tab session.
+    if (seq != 0 && seq != active_seq_) return;
+    if (!open_) return;
     HWND target = nullptr;
     if (selected_ >= 0 && static_cast<size_t>(selected_) < entries_.size()) {
         target = entries_[static_cast<size_t>(selected_)].hwnd;
@@ -257,16 +276,17 @@ void AltTabSwitcher::Commit() {
     open_ = false;
     ReleaseThumbnails();
     if (target && IsWindow(target)) {
-        if (IsIconic(target)) ShowWindow(target, SW_RESTORE);
-        SetForegroundWindow(target);
-        SwitchToThisWindow(target, TRUE);
+        pending_activate_ = target;
+        pending_activate_at_ = GetTickCount64();
+        ActivateTarget(target);
     }
     Hide();
     ReleaseGpuSurface();
 }
 
-void AltTabSwitcher::Cancel() {
-    commit_pending_ = 0;
+void AltTabSwitcher::CancelSession(uint32_t seq) {
+    if (seq != 0 && seq != active_seq_) return;
+    pending_activate_ = nullptr;
     if (!open_) return;
     open_ = false;
     ReleaseThumbnails();
@@ -275,9 +295,9 @@ void AltTabSwitcher::Cancel() {
 }
 
 bool AltTabSwitcher::OnTick(float dt) {
-    // Safety net: if Alt was released while an elevated window blocked the hook, commit cleanly.
-    if (open_ && GetTickCount64() - opened_at_ > 120 && (GetAsyncKeyState(VK_MENU) & 0x8000) == 0) {
-        Commit();
+    // Safety net: if Alt was released while focus was blocked, commit cleanly after a short debounce.
+    if (open_ && GetTickCount64() - opened_at_ > 180 && (GetAsyncKeyState(VK_MENU) & 0x8000) == 0) {
+        CommitSession(active_seq_);
         return false;
     }
     const bool active = reveal_.Step(dt);
@@ -311,30 +331,35 @@ void AltTabSwitcher::OnPointerUp(PointerButton button, float x, float y) {
     const int hit = HitCard(x, y);
     if (hit >= 0) {
         selected_ = hit;
-        Commit();
+        CommitSession(active_seq_);
     } else if (!Contains(panel_, x, y)) {
-        Cancel();
+        CancelSession(active_seq_);
     }
 }
 
-bool AltTabSwitcher::OnMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {
+bool AltTabSwitcher::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
+    if (msg == sys::StartBlocker::kWmAltTabOpen) {
+        OpenSession(static_cast<uint32_t>(wp), lp != 0);
+        result = 0;
+        return true;
+    }
     if (msg == sys::StartBlocker::kWmAltTabStep) {
-        Step(wp != 0);
+        StepSession(static_cast<uint32_t>(wp), lp != 0);
         result = 0;
         return true;
     }
     if (msg == sys::StartBlocker::kWmAltTabCommit) {
-        Commit();
+        CommitSession(static_cast<uint32_t>(wp));
         result = 0;
         return true;
     }
     if (msg == sys::StartBlocker::kWmAltTabCancel) {
-        Cancel();
+        CancelSession(static_cast<uint32_t>(wp));
         result = 0;
         return true;
     }
     if (msg == WM_CLOSE) {
-        Cancel();
+        CancelSession(active_seq_);
         result = 0;
         return true;
     }
@@ -383,11 +408,12 @@ void AltTabSwitcher::OnRender(ID2D1DeviceContext5* ctx, float, float) {
         p.Text(e.title, tr, sel ? colors_.on_layer0 : colors_.on_layer1, Font(12.0f, sel ? 700.0f : 500.0f));
     }
 
-    // Active window title footer + shortcut hint
+    // Active window title footer + count badge
     if (selected_ >= 0 && static_cast<size_t>(selected_) < entries_.size()) {
         const D2D1_RECT_F foot = D2D1::RectF(panel_.left + kPad, panel_.bottom - kFooterH - 8.0f, panel_.right - kPad, panel_.bottom - 8.0f);
-        p.Text(entries_[static_cast<size_t>(selected_)].title, foot, colors_.on_layer0, Font(14.0f, 600.0f),
-               DWRITE_TEXT_ALIGNMENT_CENTER);
+        const std::wstring label = entries_[static_cast<size_t>(selected_)].title + L"   ·   " +
+                                   std::to_wstring(selected_ + 1) + L" / " + std::to_wstring(entries_.size());
+        p.Text(label, foot, colors_.on_layer0, Font(13.5f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
     } else {
         const D2D1_RECT_F foot = D2D1::RectF(panel_.left + kPad, panel_.bottom - kFooterH - 8.0f, panel_.right - kPad, panel_.bottom - 8.0f);
         p.Text(T(L"No open windows", L"No hay ventanas abiertas"), foot, colors_.subtext, Font(13.0f, 500.0f),

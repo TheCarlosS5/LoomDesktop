@@ -25,6 +25,7 @@ struct LoomSettings {
     std::string season = "none";      // "auto" (Christmas in December), "christmas" or "none"
     bool snow = false;                // snow falling onto the windows
     bool game_mode = false;           // reduce motion / pause decorative animations for gaming
+    std::string window_fx = "genie";  // window open/min/max effects: "genie", "m3e", "hypr", "fade", "none"
 
     // Bar
     int bar_style = 0;                // 0 continuous (hug), 1 floating pill, 2 split islands (pills)
