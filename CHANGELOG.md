@@ -2,6 +2,19 @@
 
 Todos los cambios relevantes de **LoomDesktop** se documentan en este archivo.
 
+## [1.4.1] — 2026-12-09
+
+Correcciones de estabilidad para pulsaciones múltiples de `Tab` manteniendo `Alt` y falso positivo de pantalla completa en `WindowFX`.
+
+### Correcciones
+- **`Alt + Tab` manteniendo `Alt` con múltiples `Tab` (`StartBlocker` + `AltTabSwitcher`)**:
+  - Auto-recuperación de `combo_queuing` / `win_down` para que nunca reenvíe `Alt + Tab` a Windows tras un `Win+tecla` con `Win UP` perdido.
+  - Sincronización atómica `StartBlocker::ResetAltTab()` + manejo de `WM_ACTIVATE (WA_INACTIVE)` y `SC_KEYMENU` en `AltTabSwitcher`.
+  - Detección de `IsWindowsAltTabForeground()` (`MultitaskingViewFrame` / `XamlExplorerHostIslandWindow`): si el selector nativo de Windows llegara a abrirse desde una ventana con privilegios de administrador, nunca se queda congelado ni compite con Loom.
+  - Debounce actualizado por cada `Tab` (`last_step_at_`) comprobando `VK_MENU` / `VK_LMENU` / `VK_RMENU`.
+- **`WindowFX` sin falso positivo de pantalla completa (`window_fx.cpp`)**:
+  - La capa transparente ahora mide `monitor_h - 1` (igual que `Snowfall`), evitando que Windows dispare `ABN_FULLSCREENAPP` y oculte la barra/dock o libere atajos durante cada animación.
+
 ## [1.4.0] — 2026-12-09
 
 Motor nativo de **efectos animados de ventanas (`WindowFX`)** acelerados por GPU para abrir, minimizar, restaurar y ampliar/maximizar ventanas, más reescritura robusta del selector **`Alt + Tab`** para doble pulsación rápida sin fugas del selector de Windows.

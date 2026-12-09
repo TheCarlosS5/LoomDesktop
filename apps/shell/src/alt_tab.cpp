@@ -221,7 +221,9 @@ void AltTabSwitcher::ActivateTarget(HWND target) {
 void AltTabSwitcher::GrantForeground() {
     // WM_HOTKEY (0x9A) grants kernel foreground permission right here.
     if (open_ && IsVisible()) {
-        SetForegroundWindow(Hwnd());
+        if (GetForegroundWindow() != Hwnd()) {
+            SetForegroundWindow(Hwnd());
+        }
         SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
     } else if (pending_activate_ && GetTickCount64() - pending_activate_at_ < 450) {
         HWND target = pending_activate_;
@@ -236,16 +238,18 @@ void AltTabSwitcher::OpenSession(uint32_t seq, bool reverse) {
     CollectWindows();
     if (entries_.empty()) {
         open_ = false;
+        sys::StartBlocker::ResetAltTab();
         return;
     }
     open_ = true;
-    opened_at_ = GetTickCount64();
+    opened_at_ = last_step_at_ = GetTickCount64();
     hover_ = -1;
     selected_ = entries_.size() > 1 ? (reverse ? static_cast<int>(entries_.size()) - 1 : 1) : 0;
     LayoutAndPosition();
     reveal_.Snap(0.22f);
     reveal_.SetTarget(1.0f);
-    ShowActivated();
+    if (!IsVisible()) ShowActivated();
+    else SetForegroundWindow(Hwnd());
     SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
     PushThumbnails();
     RequestFrame();
@@ -260,14 +264,17 @@ void AltTabSwitcher::StepSession(uint32_t seq, bool reverse) {
         CancelSession(seq);
         return;
     }
+    last_step_at_ = GetTickCount64();
     const int n = static_cast<int>(entries_.size());
     selected_ = (selected_ + (reverse ? n - 1 : 1)) % n;
+    SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     RequestFrame();
 }
 
 void AltTabSwitcher::CommitSession(uint32_t seq) {
     // Ignore stale commits from a previous fast Alt+Tab session.
     if (seq != 0 && seq != active_seq_) return;
+    sys::StartBlocker::ResetAltTab();
     if (!open_) return;
     HWND target = nullptr;
     if (selected_ >= 0 && static_cast<size_t>(selected_) < entries_.size()) {
@@ -286,6 +293,7 @@ void AltTabSwitcher::CommitSession(uint32_t seq) {
 
 void AltTabSwitcher::CancelSession(uint32_t seq) {
     if (seq != 0 && seq != active_seq_) return;
+    sys::StartBlocker::ResetAltTab();
     pending_activate_ = nullptr;
     if (!open_) return;
     open_ = false;
@@ -295,8 +303,12 @@ void AltTabSwitcher::CancelSession(uint32_t seq) {
 }
 
 bool AltTabSwitcher::OnTick(float dt) {
-    // Safety net: if Alt was released while focus was blocked, commit cleanly after a short debounce.
-    if (open_ && GetTickCount64() - opened_at_ > 180 && (GetAsyncKeyState(VK_MENU) & 0x8000) == 0) {
+    // Safety net: if Alt was released without the hook seeing Alt-up, commit cleanly after debounce.
+    const ULONGLONG now = GetTickCount64();
+    const bool alt_still_down = ((GetAsyncKeyState(VK_MENU) & 0x8000) != 0) ||
+                                ((GetAsyncKeyState(VK_LMENU) & 0x8000) != 0) ||
+                                ((GetAsyncKeyState(VK_RMENU) & 0x8000) != 0);
+    if (open_ && now - opened_at_ > 220 && now - last_step_at_ > 220 && !alt_still_down) {
         CommitSession(active_seq_);
         return false;
     }
@@ -357,6 +369,15 @@ bool AltTabSwitcher::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) 
         CancelSession(static_cast<uint32_t>(wp));
         result = 0;
         return true;
+    }
+    if (msg == WM_SYSCOMMAND && (wp & 0xFFF0) == SC_KEYMENU) {
+        // Prevent Alt-up from entering system menu mode on the switcher window.
+        result = 0;
+        return true;
+    }
+    if (msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE && open_ && GetTickCount64() - opened_at_ > 200) {
+        CancelSession(active_seq_);
+        return false;
     }
     if (msg == WM_CLOSE) {
         CancelSession(active_seq_);

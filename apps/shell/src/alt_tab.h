@@ -68,6 +68,7 @@ private:
     int selected_ = 0;
     int hover_ = -1;
     ULONGLONG opened_at_ = 0;
+    ULONGLONG last_step_at_ = 0;
     HWND pending_activate_ = nullptr;
     ULONGLONG pending_activate_at_ = 0;
     D2D1_RECT_F panel_{};
