@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(LoomDesktop VERSION 1.5.0 LANGUAGES CXX)
+project(LoomDesktop VERSION 1.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -76,6 +76,7 @@ add_library(loom_sys STATIC
     libs/sys/src/bluetooth.cpp
     libs/sys/src/media.cpp
     libs/sys/src/network.cpp
+    libs/sys/src/notifications.cpp
     libs/sys/src/radios.cpp
     libs/sys/src/secrets.cpp
     libs/sys/src/service_thread.cpp
@@ -169,6 +170,7 @@ add_executable(loom-shell WIN32
     apps/shell/src/settings.cpp
     apps/shell/src/settings_window.cpp
     apps/shell/src/osd.cpp
+    apps/shell/src/notification_toasts.cpp
     apps/shell/src/power_overlay.cpp
     apps/shell/src/top_hub.cpp
     apps/shell/src/wallpaper_carousel.cpp

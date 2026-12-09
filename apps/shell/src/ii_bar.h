@@ -10,6 +10,7 @@
 #include "loom/sys/foreground.h"
 #include "loom/sys/media.h"
 #include "loom/sys/network.h"
+#include "loom/sys/notifications.h"
 #include "loom/sys/service_thread.h"
 #include "loom/sys/system_info.h"
 #include "loom/sys/tray_host.h"
@@ -46,6 +47,7 @@ struct Services {
     sys::MediaService media;
     sys::AudioService audio;
     sys::NetworkService network;
+    sys::NotificationService notifications;
     sys::ResourceService resources;
 };
 
@@ -83,6 +85,7 @@ public:
     /// Each media/resources snapshot (desktop widgets).
     std::function<void(const sys::MediaState&)> on_media;
     std::function<void(const sys::ResourceState&)> on_resources;
+    std::function<void(const sys::NotificationUpdate&)> on_notifications;
     std::function<void(float)> on_brightness_step;
     /// The wheel over the right side is about to change the volume (for the OSD).
     std::function<void()> on_volume_wheel;

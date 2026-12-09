@@ -162,6 +162,7 @@ void IiBar::OnCreated() {
     services_.media.Start(services_.thread, Hwnd());
     services_.audio.Start(services_.thread, Hwnd());
     services_.network.Start(services_.thread, Hwnd());
+    services_.notifications.Start(services_.thread, Hwnd());
     services_.resources.Start(services_.thread, Hwnd());
 
     tray_overflow_ = std::make_unique<TrayOverflow>();
@@ -545,6 +546,9 @@ void IiBar::OnSystemStateDirty() {
     if (auto r = services_.resources.state.Consume()) {
         resources_ = *r;
         if (on_resources) on_resources(resources_);
+    }
+    if (auto n = services_.notifications.state.Consume()) {
+        if (on_notifications) on_notifications(*n);
     }
 
     // ii: swap and CPU make room for the song while something is playing.

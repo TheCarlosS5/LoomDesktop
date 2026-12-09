@@ -1,0 +1,479 @@
+#include "notification_toasts.h"
+
+#include "loom/m3e/render/gpu.h"
+#include "loom/m3e/text/type_engine.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace loom::shell {
+
+using namespace loom::m3e;
+namespace iis = loom::m3e::ii;
+
+namespace {
+
+constexpr float kElev = 14.0f;
+constexpr float kCardW = 378.0f;
+constexpr float kGap = 10.0f;
+constexpr float kEdgePad = 14.0f;
+constexpr size_t kMaxToasts = 4;
+
+bool Spanish() {
+    static const bool es = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
+    return es;
+}
+const wchar_t* T(const wchar_t* en, const wchar_t* es) { return Spanish() ? es : en; }
+FontSpec Font(float size, float weight = 400.0f) { return FontSpec{fonts::kMain, size, weight, -1.0f}; }
+float CenterY(D2D1_RECT_F r) { return (r.top + r.bottom) * 0.5f; }
+float CenterX(D2D1_RECT_F r) { return (r.left + r.right) * 0.5f; }
+
+} // namespace
+
+bool NotificationToasts::Init(const iis::Colors& colors, bool dark) {
+    colors_ = colors;
+    dark_ = dark;
+    HMONITOR mon = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    UINT dpi = loom::m3e::LoomDpiForMonitor(mon);
+    WindowOptions opts;
+    opts.no_activate = true;
+    opts.topmost = true;
+    if (!Create(L"LoomDesktop Notifications", 0, 0, 1, 1, dpi, opts)) return false;
+    Reposition();
+    return true;
+}
+
+void NotificationToasts::SetColors(const iis::Colors& colors, bool dark) {
+    colors_ = colors;
+    dark_ = dark;
+    if (IsVisible()) RequestFrame();
+}
+
+void NotificationToasts::SetMacOsMode(bool on, bool dark) {
+    if (macos_mode_ == on && dark_ == dark) return;
+    macos_mode_ = on;
+    dark_ = dark;
+    if (IsVisible()) RequestFrame();
+}
+
+void NotificationToasts::SetEnabled(bool enabled) {
+    enabled_ = enabled;
+    if (!enabled_) ClearAll();
+}
+
+void NotificationToasts::SetPosition(int pos) {
+    const Position next = static_cast<Position>(std::clamp(pos, 0, 2));
+    if (next == pos_) return;
+    pos_ = next;
+    Reposition();
+    LayoutTargets();
+    if (IsVisible()) RequestFrame();
+}
+
+void NotificationToasts::SetFullscreenHidden(bool hidden) {
+    if (fullscreen_hidden_ == hidden) return;
+    fullscreen_hidden_ = hidden;
+    if (fullscreen_hidden_ && IsVisible()) {
+        Hide();
+    } else if (!fullscreen_hidden_ && !toasts_.empty() && enabled_) {
+        Reposition();
+        Show();
+        RequestFrame();
+    }
+}
+
+void NotificationToasts::Reposition() {
+    if (!Hwnd()) return;
+    HMONITOR mon = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(mon, &mi)) return;
+    const float s = DpiScale();
+    const float win_w_dip = kCardW + kElev * 2.0f + 44.0f;
+    const float win_h_dip = 460.0f;
+    const int w = static_cast<int>(std::ceil(win_w_dip * s));
+    const int h = std::min<int>(static_cast<int>(std::ceil(win_h_dip * s)),
+                                std::max<int>(120, mi.rcWork.bottom - mi.rcWork.top - 16));
+    const int pad = static_cast<int>(std::lround(kEdgePad * s));
+    int x = mi.rcWork.right - w - pad + static_cast<int>(std::lround(kElev * s));
+    int y = mi.rcWork.top + pad - static_cast<int>(std::lround(kElev * s));
+    if (pos_ == Position::TopCenter) {
+        x = (mi.rcWork.left + mi.rcWork.right - w) / 2;
+        y = mi.rcWork.top + static_cast<int>(std::lround(8.0f * s));
+    } else if (pos_ == Position::BottomRight) {
+        y = mi.rcWork.bottom - h - static_cast<int>(std::lround(56.0f * s));
+    }
+    SetBounds(x, y, w, h);
+    ApplyHitRegion();
+}
+
+void NotificationToasts::LayoutTargets() {
+    const float h_dip = LogicalHeight();
+    if (pos_ == Position::BottomRight) {
+        float y = h_dip - kElev;
+        for (Toast& t : toasts_) {
+            if (t.closing) continue;
+            y -= t.height;
+            t.y.SetTarget(y);
+            y -= kGap;
+        }
+    } else {
+        float y = kElev;
+        for (Toast& t : toasts_) {
+            if (t.closing) continue;
+            t.y.SetTarget(y);
+            y += t.height + kGap;
+        }
+    }
+}
+
+void NotificationToasts::ApplyHitRegion() {
+    if (!Hwnd() || !IsVisible()) return;
+    const float s = DpiScale();
+    HRGN combined = nullptr;
+    for (const Toast& t : toasts_) {
+        if (t.closing || t.card_rect.right <= t.card_rect.left) continue;
+        RECT rr{
+            static_cast<LONG>(std::floor((t.card_rect.left - 4.0f) * s)),
+            static_cast<LONG>(std::floor((t.card_rect.top - 4.0f) * s)),
+            static_cast<LONG>(std::ceil((t.card_rect.right + 4.0f) * s)),
+            static_cast<LONG>(std::ceil((t.card_rect.bottom + 4.0f) * s)),
+        };
+        HRGN rgn = CreateRectRgnIndirect(&rr);
+        if (!combined) {
+            combined = rgn;
+        } else {
+            CombineRgn(combined, combined, rgn, RGN_OR);
+            DeleteObject(rgn);
+        }
+    }
+    if (!combined) combined = CreateRectRgn(0, 0, 1, 1);
+    SetWindowRgn(Hwnd(), combined, TRUE);
+}
+
+void NotificationToasts::Push(const sys::NotificationItem& item) {
+    if (!enabled_ || fullscreen_hidden_ || !Hwnd()) return;
+
+    Toast t;
+    t.id = item.id;
+    t.app_id = item.app_id;
+    t.app_name = item.app_name.empty() ? L"LoomDesktop" : item.app_name;
+    t.title = item.title;
+    t.body = item.body;
+    t.icon = item.icon;
+
+    // Measure wrapped body height cleanly so cards never clip text.
+    const float text_w = kCardW - 82.0f;
+    float body_h = 0.0f;
+    if (!t.body.empty()) {
+        auto lay = TypeEngine::Get().WrapLayout(t.body, Font(12.2f), text_w);
+        DWRITE_TEXT_METRICS tm{};
+        if (lay) lay->GetMetrics(&tm);
+        body_h = std::min(58.0f, tm.height);
+    }
+    t.height = std::clamp(64.0f + body_h, 80.0f, 136.0f);
+    t.enter.Snap(0.0f);
+    t.enter.SetTarget(1.0f);
+    t.drag_x.Snap(0.0f);
+
+    toasts_.insert(toasts_.begin(), std::move(t));
+    // Soft-dismiss oldest if stack exceeds limit
+    size_t live = 0;
+    for (size_t i = 0; i < toasts_.size(); ++i) {
+        if (!toasts_[i].closing) {
+            ++live;
+            if (live > kMaxToasts) DismissToast(i, 1.0f);
+        }
+    }
+
+    Reposition();
+    LayoutTargets();
+    // Start the newly inserted toast right at its target Y so it slides smoothly horizontally/downward.
+    if (!toasts_.empty()) {
+        toasts_.front().y.Snap(pos_ == Position::TopCenter ? (toasts_.front().y.target - 26.0f) : toasts_.front().y.target);
+    }
+    if (!IsVisible()) Show();
+    SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    RequestFrame();
+}
+
+void NotificationToasts::PushDemo() {
+    sys::NotificationItem demo;
+    demo.id = demo_seq_--;
+    demo.app_name = L"LoomDesktop";
+    demo.title = T(L"Pixel-style notifications active", L"Notificaciones estilo Pixel activas");
+    demo.body = T(L"Hover to pause, swipe sideways to dismiss, or customize style & transparency in Settings.",
+                  L"Pasa el ratón para pausar, desliza a un lado para descartar o personaliza transparencia y posición en Ajustes.");
+    Push(demo);
+}
+
+void NotificationToasts::ClearAll() {
+    for (size_t i = 0; i < toasts_.size(); ++i) {
+        if (!toasts_[i].closing) DismissToast(i, 1.0f);
+    }
+    if (IsVisible()) RequestFrame();
+}
+
+void NotificationToasts::DismissToast(size_t index, float fling_dir) {
+    if (index >= toasts_.size() || toasts_[index].closing) return;
+    Toast& t = toasts_[index];
+    t.closing = true;
+    t.enter.SetTarget(0.0f);
+    t.drag_x.SetTarget(pos_ == Position::TopCenter ? 0.0f : (fling_dir >= 0.0f ? 140.0f : -140.0f));
+    LayoutTargets();
+    RequestFrame();
+}
+
+ID2D1Bitmap1* NotificationToasts::IconBitmap(ID2D1DeviceContext5* ctx, Toast& t) {
+    if (!t.icon || t.icon->width <= 0) return nullptr;
+    const uint64_t gen = GpuContext::Get().Generation();
+    if (t.bitmap && t.bitmap_gen == gen) return t.bitmap.Get();
+    t.bitmap.Reset();
+    t.bitmap_gen = gen;
+    const auto props = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+    ctx->CreateBitmap(D2D1::SizeU(static_cast<UINT32>(t.icon->width), static_cast<UINT32>(t.icon->height)),
+                      t.icon->color.data(), static_cast<UINT32>(t.icon->width) * 4, props, &t.bitmap);
+    return t.bitmap.Get();
+}
+
+bool NotificationToasts::OnTick(float dt) {
+    bool active = false;
+    const float clamped_dt = std::min(dt, 0.05f);
+    for (size_t i = 0; i < toasts_.size(); ++i) {
+        Toast& t = toasts_[i];
+        active |= t.enter.Step(clamped_dt);
+        active |= t.y.Step(clamped_dt);
+        active |= t.drag_x.Step(clamped_dt);
+        if (!t.closing) {
+            const bool paused = t.hovered || (dragging_ && drag_idx_ == static_cast<int>(i));
+            if (!paused) {
+                t.elapsed += clamped_dt;
+                if (t.elapsed >= t.duration) {
+                    DismissToast(i, 1.0f);
+                }
+            }
+            active = true;  // keep countdown bar silky smooth while visible
+        }
+    }
+    const size_t before = toasts_.size();
+    toasts_.erase(std::remove_if(toasts_.begin(), toasts_.end(),
+                                 [](const Toast& t) { return t.closing && t.enter.value <= 0.02f; }),
+                  toasts_.end());
+    if (toasts_.size() != before) {
+        hover_idx_ = -1;
+        drag_idx_ = -1;
+        dragging_ = false;
+        LayoutTargets();
+    }
+    if (toasts_.empty()) {
+        if (IsVisible()) {
+            Hide();
+            ReleaseGpuSurface();
+        }
+        return false;
+    }
+    return active;
+}
+
+void NotificationToasts::OnPointerMove(float x, float y) {
+    if (drag_idx_ >= 0 && static_cast<size_t>(drag_idx_) < toasts_.size()) {
+        const float dx = x - drag_start_x_;
+        if (!dragging_ && std::fabs(dx) > 6.0f) dragging_ = true;
+        if (dragging_) {
+            toasts_[static_cast<size_t>(drag_idx_)].drag_x.Snap(dx);
+            RequestFrame();
+            return;
+        }
+    }
+    int hi = -1;
+    bool hc = false;
+    for (size_t i = 0; i < toasts_.size(); ++i) {
+        const Toast& t = toasts_[i];
+        if (t.closing) continue;
+        if (Contains(t.card_rect, x, y)) {
+            hi = static_cast<int>(i);
+            hc = Contains(t.close_rect, x, y);
+            break;
+        }
+    }
+    for (size_t i = 0; i < toasts_.size(); ++i) {
+        toasts_[i].hovered = (static_cast<int>(i) == hi);
+    }
+    if (hi != hover_idx_ || hc != hover_close_) {
+        hover_idx_ = hi;
+        hover_close_ = hc;
+        RequestFrame();
+    }
+}
+
+void NotificationToasts::OnPointerLeave() {
+    if (dragging_) return;
+    hover_idx_ = -1;
+    hover_close_ = false;
+    for (Toast& t : toasts_) t.hovered = false;
+    RequestFrame();
+}
+
+void NotificationToasts::OnPointerDown(PointerButton button, float x, float y) {
+    int hit = -1;
+    for (size_t i = 0; i < toasts_.size(); ++i) {
+        if (!toasts_[i].closing && Contains(toasts_[i].card_rect, x, y)) {
+            hit = static_cast<int>(i);
+            break;
+        }
+    }
+    if (hit < 0) return;
+    if (button == PointerButton::Right) {
+        DismissToast(static_cast<size_t>(hit), 1.0f);
+        return;
+    }
+    if (button == PointerButton::Left) {
+        drag_idx_ = hit;
+        drag_start_x_ = x;
+        dragging_ = false;
+    }
+}
+
+void NotificationToasts::OnPointerUp(PointerButton button, float x, float y) {
+    if (button != PointerButton::Left || drag_idx_ < 0 || static_cast<size_t>(drag_idx_) >= toasts_.size()) {
+        drag_idx_ = -1;
+        dragging_ = false;
+        return;
+    }
+    const size_t idx = static_cast<size_t>(drag_idx_);
+    const bool was_drag = dragging_;
+    drag_idx_ = -1;
+    dragging_ = false;
+
+    if (was_drag) {
+        const float dx = toasts_[idx].drag_x.value;
+        if (std::fabs(dx) > 78.0f) {
+            DismissToast(idx, dx >= 0.0f ? 1.0f : -1.0f);
+        } else {
+            toasts_[idx].drag_x.SetTarget(0.0f);
+            RequestFrame();
+        }
+        return;
+    }
+
+    if (Contains(toasts_[idx].close_rect, x, y)) {
+        DismissToast(idx, 1.0f);
+        return;
+    }
+    if (Contains(toasts_[idx].card_rect, x, y)) {
+        const std::wstring app_id = toasts_[idx].app_id;
+        DismissToast(idx, 1.0f);
+        if (on_activate) on_activate(app_id);
+    }
+}
+
+bool NotificationToasts::OnMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {
+    if (msg == WM_DISPLAYCHANGE || msg == WM_DPICHANGED) {
+        if (msg == WM_DPICHANGED) SetDpi(loom::m3e::LoomDpi(HIWORD(wp)));
+        Reposition();
+        LayoutTargets();
+        result = 0;
+        return msg == WM_DPICHANGED;
+    }
+    return false;
+}
+
+void NotificationToasts::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
+    Painter p(ctx);
+    const float base_x = (pos_ == Position::TopCenter) ? std::round((w - kCardW) * 0.5f) : (w - kElev - kCardW);
+
+    for (size_t i = 0; i < toasts_.size(); ++i) {
+        Toast& t = toasts_[i];
+        const float v = std::clamp(t.enter.value, 0.0f, 1.0f);
+        const float swipe_fade = std::clamp(1.0f - std::fabs(t.drag_x.value) / 220.0f, 0.0f, 1.0f);
+        const float alpha = v * swipe_fade;
+        if (alpha <= 0.01f) {
+            t.card_rect = D2D1::RectF(0, 0, 0, 0);
+            continue;
+        }
+
+        const float enter_slide_x = (pos_ == Position::TopCenter) ? 0.0f : (1.0f - v) * 46.0f;
+        const float enter_slide_y = (pos_ == Position::TopCenter) ? -(1.0f - v) * 28.0f : 0.0f;
+        const float x0 = base_x + enter_slide_x + t.drag_x.value;
+        const float y0 = t.y.value + enter_slide_y;
+        const D2D1_RECT_F card = D2D1::RectF(x0, y0, x0 + kCardW, y0 + t.height);
+        t.card_rect = card;
+
+        const float sc = 0.92f + 0.08f * v;
+        ctx->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F(CenterX(card), CenterY(card))));
+        p.PushOpacity(alpha);
+
+        const float rad = macos_mode_ ? 20.0f : 26.0f;
+        if (macos_mode_) {
+            p.GlassPanel(card, rad, colors_.layer0, dark_, 0.92f, true);
+        } else {
+            p.Shadow(card, rad, ColorRgba{0, 0, 0, t.hovered ? 0.56f : 0.46f}, t.hovered ? 16.0f : 12.0f, 5.0f);
+            ColorRgba bg = SurfaceFill(colors_.layer0);
+            bg.a = std::clamp(0.82f + 0.17f * SurfaceOpacity(), 0.82f, 0.99f);
+            p.FillRoundRect(card, rad, bg);
+            p.StrokeRoundRect(card, rad, t.hovered ? colors_.primary.WithAlpha(0.65f) : colors_.layer0_border, 1.2f);
+        }
+
+        // Pixel-style circular app icon badge on the left
+        const float icx = card.left + 32.0f;
+        const float icy = CenterY(card);
+        const float badge_r = 21.0f;
+        p.FillCircle(icx, icy, badge_r, macos_mode_ ? ColorRgba{1, 1, 1, dark_ ? 0.14f : 0.70f} : colors_.primary_container);
+        if (ID2D1Bitmap1* bmp = IconBitmap(ctx, t)) {
+            const D2D1_RECT_F ir = D2D1::RectF(icx - 13.0f, icy - 13.0f, icx + 13.0f, icy + 13.0f);
+            p.DrawBitmap(bmp, ir, 1.0f);
+        } else {
+            p.Icon(L"notifications_active", icx, icy, 21.0f,
+                   macos_mode_ ? colors_.on_layer0 : colors_.on_primary_container, 1.0f);
+        }
+
+        // Header row: App name + "Ahora" pill + Close button
+        const float tx = card.left + 64.0f;
+        const D2D1_RECT_F close_r = D2D1::RectF(card.right - 34.0f, card.top + 10.0f, card.right - 10.0f, card.top + 34.0f);
+        t.close_rect = close_r;
+        const float meta_r = t.hovered ? (close_r.left - 6.0f) : (card.right - 16.0f);
+
+        p.Text(t.app_name, D2D1::RectF(tx, card.top + 11.0f, meta_r - 48.0f, card.top + 27.0f),
+               colors_.primary, Font(11.0f, 700.0f));
+        p.Text(T(L"Now", L"Ahora"), D2D1::RectF(meta_r - 48.0f, card.top + 11.0f, meta_r, card.top + 27.0f),
+               colors_.subtext, Font(10.5f, 500.0f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+
+        const bool chov = (hover_idx_ == static_cast<int>(i) && hover_close_);
+        if (t.hovered || chov) {
+            p.FillRoundRect(close_r, iis::rounding::kFull, chov ? colors_.layer2_hover : colors_.layer1.WithAlpha(0.85f));
+            p.Icon(L"close", CenterX(close_r), CenterY(close_r), 14.5f, chov ? colors_.on_layer0 : colors_.subtext);
+        }
+
+        // Title + wrapped body (full card width on title/body for clean readability)
+        p.Text(t.title, D2D1::RectF(tx, card.top + 28.0f, card.right - 18.0f, card.top + 48.0f),
+               colors_.on_layer0, Font(13.5f, 700.0f));
+        if (!t.body.empty()) {
+            const D2D1_RECT_F body_r = D2D1::RectF(tx, card.top + 49.0f, card.right - 18.0f, card.bottom - 13.0f);
+            p.PushRoundMask(body_r, 4.0f);
+            auto lay = TypeEngine::Get().WrapLayout(t.body, Font(12.2f), std::max(60.0f, body_r.right - body_r.left));
+            if (lay) p.DrawLayout(lay.Get(), body_r.left, body_r.top, colors_.subtext);
+            p.PopLayer();
+        }
+
+        // Subtle Pixel countdown bar along the bottom inside the rounded clip
+        const float rem_frac = std::clamp(1.0f - t.elapsed / std::max(0.1f, t.duration), 0.0f, 1.0f);
+        if (!t.closing && rem_frac > 0.01f) {
+            p.PushRoundMask(card, rad);
+            const float bar_l = card.left + 24.0f;
+            const float bar_r = card.right - 24.0f;
+            const float bar_w = (bar_r - bar_l) * rem_frac;
+            p.FillRoundRect(D2D1::RectF(bar_l, card.bottom - 5.5f, bar_r, card.bottom - 2.5f),
+                            iis::rounding::kFull, colors_.layer2.WithAlpha(0.45f));
+            p.FillRoundRect(D2D1::RectF(bar_l, card.bottom - 5.5f, bar_l + bar_w, card.bottom - 2.5f),
+                            iis::rounding::kFull, colors_.primary.WithAlpha(t.hovered ? 0.95f : 0.78f));
+            p.PopLayer();
+        }
+
+        p.PopLayer();
+        ctx->SetTransform(D2D1::Matrix3x2F::Identity());
+    }
+
+    ApplyHitRegion();
+}
+
+} // namespace loom::shell

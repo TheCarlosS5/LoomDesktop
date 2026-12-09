@@ -551,6 +551,10 @@ void SidebarRight::OnPointerUp(PointerButton button, float x, float y) {
             DeleteFileW(sys::LoomDataPath(L"sticker.gif").c_str());
             LoadSticker();
             break;
+        case HotId::NotifClear:
+            if (!notifications_.empty()) cleared_notif_id_ = std::max(cleared_notif_id_, notifications_.front().id);
+            notifications_.clear();
+            break;
         case HotId::DetailBack:
         case HotId::DetailSwitch:
         case HotId::DetailRescan:
@@ -964,15 +968,49 @@ void SidebarRight::DrawSliders(Painter& p, D2D1_RECT_F r) {
     if (audio_.has_input) row(SliderKind::Mic, audio_.mic_volume, audio_.mic_muted ? L"mic_off" : L"mic", 0.0f);
 }
 
+void SidebarRight::SetNotifications(const std::vector<sys::NotificationItem>& history) {
+    notifications_.clear();
+    for (const auto& it : history) {
+        if (it.id > cleared_notif_id_) notifications_.push_back(it);
+    }
+    if (IsVisible()) RequestFrame();
+}
+
 void SidebarRight::DrawCenter(Painter& p, D2D1_RECT_F r) {
     p.FillRoundRect(r, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
     const D2D1_RECT_F body = Inset(r, 8.0f, 8.0f);
     if (body.bottom - body.top < 20.0f) return;
-    p.Text(T(L"Notifications", L"Notificaciones"), D2D1::RectF(body.left + 6.0f, body.top, body.right, body.top + 28.0f), colors_.on_layer1,
+    p.Text(T(L"Notifications", L"Notificaciones"), D2D1::RectF(body.left + 6.0f, body.top, body.right - 74.0f, body.top + 28.0f), colors_.on_layer1,
            Font(iis::font_size::kNormal, 600.0f));
+    if (!notifications_.empty()) {
+        const D2D1_RECT_F clr = D2D1::RectF(body.right - 68.0f, body.top + 2.0f, body.right, body.top + 26.0f);
+        p.FillRoundRect(clr, iis::rounding::kFull, IsHover(HotId::NotifClear) ? colors_.layer2_hover : colors_.layer2);
+        p.Text(T(L"Clear", L"Limpiar"), clr, colors_.subtext, Font(11.0f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        AddHot(clr, HotId::NotifClear);
+
+        const D2D1_RECT_F list = D2D1::RectF(body.left, body.top + 32.0f, body.right, body.bottom);
+        p.PushRoundMask(list, 10.0f);
+        float y = list.top;
+        for (const auto& n : notifications_) {
+            if (y + 44.0f > list.bottom + 8.0f) break;
+            const float row_h = n.body.empty() ? 46.0f : 62.0f;
+            const D2D1_RECT_F card = D2D1::RectF(list.left, y, list.right, y + row_h);
+            p.FillRoundRect(card, 12.0f, SurfaceFill(colors_.layer2));
+            p.Text(n.app_name, D2D1::RectF(card.left + 10.0f, card.top + 5.0f, card.right - 10.0f, card.top + 19.0f),
+                   colors_.primary, Font(10.5f, 700.0f));
+            p.Text(n.title, D2D1::RectF(card.left + 10.0f, card.top + 20.0f, card.right - 10.0f, card.top + 38.0f),
+                   colors_.on_layer2, Font(12.2f, 600.0f));
+            if (!n.body.empty()) {
+                p.Text(n.body, D2D1::RectF(card.left + 10.0f, card.top + 38.0f, card.right - 10.0f, card.bottom - 4.0f),
+                       colors_.subtext, Font(11.2f));
+            }
+            y += row_h + 6.0f;
+        }
+        p.PopLayer();
+        return;
+    }
     const D2D1_RECT_F empty = D2D1::RectF(body.left, body.top + 28.0f, body.right, body.bottom);
     if (sticker_ && empty.bottom - empty.top > 80.0f) {
-        // The user's sticker keeps the empty space company (Padoru, by request).
         const float size = std::min(150.0f, empty.bottom - empty.top - 28.0f);
         const float cy = empty.top + size * 0.5f + std::max(0.0f, (empty.bottom - empty.top - size - 28.0f) * 0.5f);
         DrawSticker(p, D2D1::RectF(MidX(empty) - size * 0.5f, cy - size * 0.5f, MidX(empty) + size * 0.5f, cy + size * 0.5f));
@@ -980,12 +1018,10 @@ void SidebarRight::DrawCenter(Painter& p, D2D1_RECT_F r) {
                colors_.subtext, Font(iis::font_size::kSmall), DWRITE_TEXT_ALIGNMENT_CENTER);
         return;
     }
-    p.Icon(L"notifications", MidX(empty), Center(empty) - 22.0f, 36.0f, colors_.subtext);
-    auto layout = TypeEngine::Get().WrapLayout(
-        T(L"No notifications here yet.\nReading Windows notifications needs Loom installed as a package; coming later.",
-          L"Aún no hay notificaciones aquí.\nLeer las de Windows requiere instalar Loom como paquete; llegará después."),
-        Font(iis::font_size::kSmaller), empty.right - empty.left - 30.0f, DWRITE_TEXT_ALIGNMENT_CENTER);
-    p.DrawLayout(layout.Get(), empty.left + 15.0f, Center(empty) + 2.0f, colors_.subtext);
+    p.Icon(L"notifications_none", MidX(empty), Center(empty) - 14.0f, 34.0f, colors_.subtext);
+    p.Text(T(L"All caught up · No notifications", L"Todo al día · Sin notificaciones"),
+           D2D1::RectF(empty.left + 10.0f, Center(empty) + 8.0f, empty.right - 10.0f, Center(empty) + 32.0f),
+           colors_.subtext, Font(iis::font_size::kSmall), DWRITE_TEXT_ALIGNMENT_CENTER);
 }
 
 void SidebarRight::DrawBottom(Painter& p, D2D1_RECT_F r, bool collapsed) {
