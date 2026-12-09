@@ -172,7 +172,9 @@ private:
                          std::wstring_view description);
     void DrawStatusPill(m3e::Painter& p, float cx, float top, const std::vector<std::pair<std::wstring, std::wstring>>& items);
     ID2D1Bitmap1* BitmapFor(ID2D1DeviceContext5* ctx, BooruItem& item);
-    void AddHot(D2D1_RECT_F r, HotId id, int a = 0, int b = 0) { hots_.push_back({r, id, a, b}); }
+    void PushHotClip(D2D1_RECT_F r);
+    void PopHotClip();
+    void AddHot(D2D1_RECT_F r, HotId id, int a = 0, int b = 0);
     [[nodiscard]] bool IsHover(HotId id, int a = 0, int b = 0) const;
 
     m3e::ii::Colors colors_{};
@@ -188,6 +190,7 @@ private:
     m3e::SpringValue tab_x_{0.0f, m3e::ii::motion::kElementMoveFast, 0.1f};
     m3e::SpringValue tab_w_{0.0f, m3e::ii::motion::kElementMoveFast, 0.1f};
     std::vector<Hot> hots_;
+    std::vector<D2D1_RECT_F> hot_clips_;
     Hot hover_{};
     Hot pressed_{};
     bool selecting_ = false;

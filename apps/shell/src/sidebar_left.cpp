@@ -807,6 +807,33 @@ void SidebarLeft::OnWheel(float delta, float, float) {
     ScrollBy(Current(), -delta * 90.0f);
 }
 
+void SidebarLeft::PushHotClip(D2D1_RECT_F r) {
+    if (!hot_clips_.empty()) {
+        const D2D1_RECT_F& c = hot_clips_.back();
+        r.left = std::max(r.left, c.left);
+        r.top = std::max(r.top, c.top);
+        r.right = std::min(r.right, c.right);
+        r.bottom = std::min(r.bottom, c.bottom);
+    }
+    hot_clips_.push_back(r);
+}
+
+void SidebarLeft::PopHotClip() {
+    if (!hot_clips_.empty()) hot_clips_.pop_back();
+}
+
+void SidebarLeft::AddHot(D2D1_RECT_F r, HotId id, int a, int b) {
+    if (!hot_clips_.empty()) {
+        const D2D1_RECT_F& c = hot_clips_.back();
+        r.left = std::max(r.left, c.left);
+        r.top = std::max(r.top, c.top);
+        r.right = std::min(r.right, c.right);
+        r.bottom = std::min(r.bottom, c.bottom);
+        if (r.right <= r.left || r.bottom <= r.top) return;
+    }
+    hots_.push_back({r, id, a, b});
+}
+
 const SidebarLeft::Hot* SidebarLeft::HitTest(float x, float y) const {
     for (auto it = hots_.rbegin(); it != hots_.rend(); ++it) {
         if (Contains(it->rect, x, y)) return &*it;
@@ -1016,6 +1043,7 @@ void SidebarLeft::OnPointerUp(PointerButton button, float x, float y) {
 void SidebarLeft::OnRender(ID2D1DeviceContext5* ctx, float, float h) {
     Painter p(ctx);
     hots_.clear();
+    hot_clips_.clear();
     width_.SetTarget(PanelWidth());
 
     const float v = std::clamp(reveal_.value, 0.0f, 1.0f);
@@ -1034,6 +1062,7 @@ void SidebarLeft::OnRender(ID2D1DeviceContext5* ctx, float, float h) {
     }
 
     const D2D1_RECT_F inner = Inset(panel, kSidebarPad, kSidebarPad);
+    PushHotClip(panel);
     DrawToolbar(p, D2D1::RectF(inner.left, inner.top, inner.right, inner.top + kToolbarH));
     float page_top = inner.top + kToolbarH + kSidebarPad;
     if (edit_tabs_) {
@@ -1057,6 +1086,7 @@ void SidebarLeft::OnRender(ID2D1DeviceContext5* ctx, float, float h) {
         case Tab::Clips: DrawClipsPage(p, page); break;
         case Tab::Timer: DrawTimerPage(p, page); break;
     }
+    PopHotClip();
     p.PopLayer();
 }
 
@@ -1267,6 +1297,7 @@ void SidebarLeft::DrawNotesPage(Painter& p, D2D1_RECT_F r) {
     }
 
     p.PushRoundMask(list, 10.0f);
+    PushHotClip(list);
     float y = list.top - notes_page_.scroll.value;
     float total_h = 0.0f;
     const float card_w = list.right - list.left;
@@ -1291,6 +1322,7 @@ void SidebarLeft::DrawNotesPage(Painter& p, D2D1_RECT_F r) {
         total_h += ch + 8.0f;
     }
     notes_page_.content_h = total_h;
+    PopHotClip();
     p.PopLayer();
 }
 
@@ -1349,6 +1381,7 @@ void SidebarLeft::DrawCalcPage(Painter& p, D2D1_RECT_F r) {
         return;
     }
     p.PushRoundMask(list, 10.0f);
+    PushHotClip(list);
     float y = list.top - calc_page_.scroll.value;
     float total_h = 0.0f;
     for (size_t i = 0; i < calc_history_.size(); ++i) {
@@ -1366,6 +1399,7 @@ void SidebarLeft::DrawCalcPage(Painter& p, D2D1_RECT_F r) {
         total_h += 54.0f;
     }
     calc_page_.content_h = total_h;
+    PopHotClip();
     p.PopLayer();
 }
 
@@ -1391,6 +1425,7 @@ void SidebarLeft::DrawClipsPage(Painter& p, D2D1_RECT_F r) {
         return;
     }
     p.PushRoundMask(list, 10.0f);
+    PushHotClip(list);
     float y = list.top - clips_page_.scroll.value;
     float total_h = 0.0f;
     const float cw = list.right - list.left;
@@ -1420,6 +1455,7 @@ void SidebarLeft::DrawClipsPage(Painter& p, D2D1_RECT_F r) {
         total_h += ch + 8.0f;
     }
     clips_page_.content_h = total_h;
+    PopHotClip();
     p.PopLayer();
 }
 
@@ -1636,6 +1672,7 @@ void SidebarLeft::DrawAiPage(Painter& p, D2D1_RECT_F page_rect) {
     if (ai_page_.scroll.target > max_scroll) ai_page_.scroll.SetTarget(max_scroll);
 
     p.PushRoundMask(list, iis::rounding::kSmall);
+    PushHotClip(list);
     float y = list.top + kStatusH + 8.0f - ai_page_.scroll.value;
     const RichTextColors rc{colors_.on_layer1, colors_.subtext, colors_.layer2, colors_.on_layer2};
     for (size_t i = 0; i < messages_.size(); ++i) {
@@ -1702,6 +1739,7 @@ void SidebarLeft::DrawAiPage(Painter& p, D2D1_RECT_F page_rect) {
         p.Icon(L"arrow_downward", (b.left + b.right) * 0.5f, Center(b), 22.0f, colors_.on_secondary_container);
         AddHot(b, HotId::ToBottom);
     }
+    PopHotClip();
     p.PopLayer();
 }
 
@@ -1773,6 +1811,7 @@ void SidebarLeft::DrawAnimePage(Painter& p, D2D1_RECT_F page_rect) {
     if (anime_page_.scroll.target > max_scroll) anime_page_.scroll.SetTarget(max_scroll);
 
     p.PushRoundMask(list, iis::rounding::kSmall);
+    PushHotClip(list);
     float y = list.top + kStatusH + 8.0f - anime_page_.scroll.value;
     for (size_t ri = 0; ri < booru_.size(); ++ri) {
         BooruResponse& resp = *booru_[ri];
@@ -1888,6 +1927,7 @@ void SidebarLeft::DrawAnimePage(Painter& p, D2D1_RECT_F page_rect) {
         p.Icon(L"arrow_downward", (b.left + b.right) * 0.5f, Center(b), 22.0f, colors_.on_secondary_container);
         AddHot(b, HotId::ToBottom);
     }
+    PopHotClip();
     p.PopLayer();
 }
 

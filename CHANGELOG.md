@@ -2,6 +2,17 @@
 
 Todos los cambios relevantes de **LoomDesktop** se documentan en este archivo.
 
+## [1.6.1] — 2026-12-09
+
+Corrección de hit-testing en áreas con scroll de ambos paneles laterales y vistas previas del Dock más compactas.
+
+### Correcciones y mejoras
+- **Recorte exacto de hitboxes con scroll en Panel Izquierdo y Panel Derecho (`sidebar_left.*`, `sidebar_right.*`, `sidebar_right_quick.cpp`)**:
+  - Implementada pila de recorte de hitboxes (`PushHotClip` / `PopHotClip`) sincronizada con cada `PushRoundMask` scrolleable (`Imágenes`, `IA`, `Notas`, `Calculadora`, `Portapapeles` en el panel izquierdo; y listas `Wi-Fi`, `Bluetooth`, `Mezclador por app`, `Tareas` y columna principal en el panel derecho).
+  - Las imágenes o filas recortadas visualmente por el scroll ya nunca pueden robar clics a los botones superiores (pestañas, editar orden, `← Atrás`, interruptores) ni a los controles inferiores (`Página siguiente`, entrada de texto, chips o pie de lista).
+- **Vista previa del Dock más compacta (`dock.cpp`)**:
+  - Reducido el tamaño máximo de cada miniatura DWM de `300×200` a `212×132` DIP (`kPreviewControls = 26`, fuente `11.5`, icono de cierre `15`), manteniendo la relación de aspecto exacta y legibilidad nítida sin ocupar de más la pantalla.
+
 ## [1.6.0] — 2026-12-09
 
 Notificaciones flotantes nativas de **Loom estilo Pixel** conectadas al flujo real de Windows 11 y a toda la personalización del entorno, centro de notificaciones en vivo en el panel derecho, y corrección definitiva de los 3 fallos de interacción del Dock (clic izquierdo, arrastrar para reordenar y cierre del menú contextual).

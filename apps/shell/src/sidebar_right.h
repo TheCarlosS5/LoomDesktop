@@ -134,7 +134,9 @@ private:
     void RunPowerAction(int index);
     const Hot* HitTest(float x, float y) const;
     [[nodiscard]] bool IsHover(HotId id, int a = 0) const { return hover_.id == id && hover_.a == a; }
-    void AddHot(D2D1_RECT_F r, HotId id, int a = 0) { hots_.push_back({r, id, a}); }
+    void PushHotClip(D2D1_RECT_F r);
+    void PopHotClip();
+    void AddHot(D2D1_RECT_F r, HotId id, int a = 0);
 
     // drawing (each returns nothing; the layout pass decided their rects)
     void DrawSystemRow(m3e::Painter& p, D2D1_RECT_F r);
@@ -262,6 +264,7 @@ private:
     bool todo_focused_ = false;
 
     std::vector<Hot> hots_;
+    std::vector<D2D1_RECT_F> hot_clips_;
     Hot hover_{};
     Hot pressed_{};
 };
