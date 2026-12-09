@@ -16,6 +16,7 @@ namespace loom::m3e {
 
 namespace {
 float g_ui_scale = 1.0f;
+int g_surface_transparency = 0;
 } // namespace
 
 void SetUiScale(float scale) noexcept { g_ui_scale = std::clamp(scale, 0.5f, 2.5f); }
@@ -28,6 +29,8 @@ UINT LoomDpiForMonitor(HMONITOR monitor) noexcept {
     if (FAILED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &dpi_y))) dpi = 96;
     return LoomDpi(dpi);
 }
+int SurfaceTransparency() noexcept { return g_surface_transparency; }
+float SurfaceOpacity() noexcept { return std::clamp(1.0f - static_cast<float>(g_surface_transparency) / 100.0f, 0.20f, 1.0f); }
 
 namespace {
 
@@ -36,6 +39,8 @@ constexpr UINT kWmUiTask = WM_APP + 2;
 constexpr wchar_t kWindowClassName[] = L"LoomDesktop.DCompWindow";
 
 // Every live DCompWindow. All of them live on the UI thread, which owns the message loop.
+void SetSurfaceTransparency(int percent) noexcept;
+
 std::vector<DCompWindow*>& Windows() {
     static std::vector<DCompWindow*> windows;
     return windows;
@@ -59,6 +64,15 @@ bool RegisterWindowClassOnce() {
 }
 
 } // namespace
+
+void SetSurfaceTransparency(int percent) noexcept {
+    const int clamped = std::clamp(percent, 0, 80);
+    if (clamped == g_surface_transparency) return;
+    g_surface_transparency = clamped;
+    for (DCompWindow* w : Windows()) {
+        if (w && w->IsVisible()) w->RequestFrame();
+    }
+}
 
 DCompWindow::~DCompWindow() {
     auto& all = Windows();

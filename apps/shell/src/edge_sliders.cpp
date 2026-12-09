@@ -303,7 +303,7 @@ void EdgeSliders::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
 
     p.PushOpacity(std::min(1.0f, v * 1.6f));
     p.Shadow(panel, radius, ColorRgba{0, 0, 0, 0.4f});
-    p.FillRoundRect(panel, radius, colors_.layer0);
+    p.FillRoundRect(panel, radius, SurfaceFill(colors_.layer0));
     p.StrokeRoundRect(panel, radius, colors_.layer0_border, 1.0f);
 
     float y = panel.top + kPad;

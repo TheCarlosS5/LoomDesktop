@@ -1,6 +1,8 @@
 #include "sidebar_left.h"
 #include "shell_layout.h"
+#include "tones.h"
 
+#include "loom/core/calc.h"
 #include "loom/core/json.h"
 #include "loom/core/log.h"
 #include "loom/m3e/render/gpu.h"
@@ -40,6 +42,24 @@ constexpr float kImageSpacing = 5.0f;
 constexpr float kMinRowHeight = 190.0f;
 constexpr float kSendSize = 40.0f;
 constexpr size_t kMaxBooruResponses = 6;
+constexpr UINT_PTR kToolTimerTick = 41;
+constexpr size_t kMaxClips = 24;
+constexpr size_t kMaxCalcHistory = 20;
+
+struct LeftTabMeta {
+    const char* id;
+    const wchar_t* icon;
+    const wchar_t* en;
+    const wchar_t* es;
+};
+constexpr LeftTabMeta kLeftTabMeta[6] = {
+    {"ai", L"neurology", L"AI", L"IA"},
+    {"images", L"photo_library", L"Images", L"Imágenes"},
+    {"notes", L"sticky_note_2", L"Notes", L"Notas"},
+    {"calc", L"calculate", L"Calc", L"Calc"},
+    {"clips", L"content_paste", L"Clips", L"Clips"},
+    {"timer", L"timer", L"Timer", L"Timer"},
+};
 
 constexpr wchar_t kSecretName[] = L"gemini";
 constexpr wchar_t kDefaultPrompt[] =
@@ -86,6 +106,9 @@ bool SidebarLeft::Init(const iis::Colors& colors) {
     LoadAiSettings();
     ai_page_.field.SetFont(Font(iis::font_size::kSmall));
     anime_page_.field.SetFont(Font(iis::font_size::kSmall));
+    notes_page_.field.SetFont(Font(iis::font_size::kSmall));
+    calc_page_.field.SetFont(Font(iis::font_size::kSmall));
+    LoadNotes();
     provider_ = sys::ReadTextFile(sys::LoomDataPath(L"booru-provider.txt"));
     if (std::none_of(BooruProviders().begin(), BooruProviders().end(),
                      [&](const BooruProvider& p) { return provider_ == p.id; })) {
@@ -100,7 +123,47 @@ bool SidebarLeft::Init(const iis::Colors& colors) {
     WindowOptions opts;
     opts.no_activate = false;  // the chat needs the keyboard
     if (!Create(L"LoomDesktop Left Sidebar", 0, 0, 1, 1, dpi, opts)) return false;
+    clipboard_listening_ = AddClipboardFormatListener(Hwnd()) != FALSE;
+    CaptureClipboard();
     return true;
+}
+
+void SidebarLeft::SetTabOrder(const std::string& order_csv) {
+    std::vector<Tab> next;
+    std::stringstream ss(order_csv);
+    std::string tok;
+    while (std::getline(ss, tok, ',')) {
+        for (int i = 0; i < kTabCount; ++i) {
+            if (tok == kLeftTabMeta[i].id) {
+                const Tab t = static_cast<Tab>(i);
+                if (std::find(next.begin(), next.end(), t) == next.end()) next.push_back(t);
+                break;
+            }
+        }
+    }
+    for (int i = 0; i < kTabCount; ++i) {
+        const Tab t = static_cast<Tab>(i);
+        if (std::find(next.begin(), next.end(), t) == next.end()) next.push_back(t);
+    }
+    tab_order_ = std::move(next);
+    if (!tab_order_.empty() && std::find(tab_order_.begin(), tab_order_.end(), tab_) == tab_order_.end()) {
+        tab_ = tab_order_.front();
+    }
+    tab_w_.Snap(0.0f);
+    if (IsVisible()) RequestFrame();
+}
+
+std::string SidebarLeft::SerializeTabOrder() const {
+    std::string out;
+    for (size_t i = 0; i < tab_order_.size(); ++i) {
+        if (i) out += ',';
+        out += kLeftTabMeta[static_cast<int>(tab_order_[i])].id;
+    }
+    return out;
+}
+
+void SidebarLeft::EmitTabOrder() {
+    if (on_tabs_changed) on_tabs_changed(SerializeTabOrder());
 }
 
 void SidebarLeft::SetColors(const iis::Colors& colors) {
@@ -181,7 +244,10 @@ bool SidebarLeft::OnTick(float dt) {
     bool active = false;
     const bool width_moving = width_.Step(dt);
     active |= width_moving;
-    for (SpringValue* s : {&reveal_, &tab_x_, &tab_w_, &ai_page_.scroll, &anime_page_.scroll}) active |= s->Step(dt);
+    for (SpringValue* s : {&reveal_, &tab_x_, &tab_w_, &ai_page_.scroll, &anime_page_.scroll,
+                           &notes_page_.scroll, &calc_page_.scroll, &clips_page_.scroll, &timer_page_.scroll}) {
+        active |= s->Step(dt);
+    }
     if (!width_moving && IsVisible()) ApplyHitRegion();
     if (!open_ && reveal_.value <= 0.001f && IsVisible()) {
         Hide();
@@ -193,8 +259,30 @@ bool SidebarLeft::OnTick(float dt) {
     return active;
 }
 
+void SidebarLeft::OnTimer(UINT_PTR id) {
+    if (id != kToolTimerTick || !timer_running_) return;
+    if (TimerRemainingMs() <= 0) {
+        timer_running_ = false;
+        timer_left_ms_ = 0;
+        KillTimer(Hwnd(), kToolTimerTick);
+        PreviewSound(TonePath("bell"));
+    }
+    if (IsVisible() && tab_ == Tab::Timer) RequestFrame();
+}
+
 bool SidebarLeft::OnMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {
     switch (msg) {
+        case WM_CLIPBOARDUPDATE:
+            CaptureClipboard();
+            if (IsVisible() && tab_ == Tab::Clips) RequestFrame();
+            result = 0;
+            return true;
+        case WM_DESTROY:
+            if (clipboard_listening_) {
+                RemoveClipboardFormatListener(Hwnd());
+                clipboard_listening_ = false;
+            }
+            return false;
         case WM_CLOSE:
             // Alt+F4 on a panel closes the panel; destroying the window would lose it for good.
             Dismiss();
@@ -615,7 +703,7 @@ void SidebarLeft::Submit() {
     if (tab_ == Tab::Ai) {
         if (text[0] == L'/') AiCommand(text);
         else if (!stream_) AiSend(text);
-    } else {
+    } else if (tab_ == Tab::Anime) {
         if (text[0] == L'/') {
             BooruCommand(text);
         } else {
@@ -623,6 +711,18 @@ void SidebarLeft::Submit() {
             const std::wstring last_tags = booru_.empty() ? L"" : booru_.back()->tags;
             if (number) BooruSearch(last_tags, std::max(1, _wtoi(text.c_str())));
             else BooruSearch(text, 1);
+        }
+    } else if (tab_ == Tab::Notes) {
+        notes_.insert(notes_.begin(), text);
+        if (notes_.size() > 60) notes_.resize(60);
+        SaveNotes();
+        notes_page_.scroll.SetTarget(0.0f);
+    } else if (tab_ == Tab::Calc) {
+        if (const auto val = loom::core::EvaluateExpression(text)) {
+            const std::wstring res = loom::core::FormatNumber(*val);
+            calc_history_.insert(calc_history_.begin(), {text, res});
+            if (calc_history_.size() > kMaxCalcHistory) calc_history_.resize(kMaxCalcHistory);
+            calc_page_.scroll.SetTarget(0.0f);
         }
     }
     RequestFrame();
@@ -656,8 +756,12 @@ void SidebarLeft::OnChar(wchar_t ch) {
 void SidebarLeft::OnKeyDown(UINT vk) {
     if (!open_) return;
     const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-    if (ctrl && (vk == VK_NEXT || vk == VK_PRIOR)) {
-        tab_ = tab_ == Tab::Ai ? Tab::Anime : Tab::Ai;
+    if (ctrl && (vk == VK_NEXT || vk == VK_PRIOR) && !tab_order_.empty()) {
+        auto it = std::find(tab_order_.begin(), tab_order_.end(), tab_);
+        size_t pos = it == tab_order_.end() ? 0 : static_cast<size_t>(it - tab_order_.begin());
+        const size_t n = tab_order_.size();
+        pos = vk == VK_NEXT ? (pos + 1) % n : (pos + n - 1) % n;
+        tab_ = tab_order_[pos];
         UpdateSuggestions();
         RequestFrame();
         return;
@@ -756,6 +860,96 @@ void SidebarLeft::OnPointerUp(PointerButton button, float x, float y) {
             tab_ = static_cast<Tab>(hot->a);
             UpdateSuggestions();
             break;
+        case HotId::TabEditToggle:
+            edit_tabs_ = !edit_tabs_;
+            break;
+        case HotId::TabMoveLeft:
+            if (hot->a > 0 && static_cast<size_t>(hot->a) < tab_order_.size()) {
+                std::swap(tab_order_[static_cast<size_t>(hot->a)], tab_order_[static_cast<size_t>(hot->a - 1)]);
+                tab_w_.Snap(0.0f);
+                EmitTabOrder();
+            }
+            break;
+        case HotId::TabMoveRight:
+            if (hot->a >= 0 && static_cast<size_t>(hot->a + 1) < tab_order_.size()) {
+                std::swap(tab_order_[static_cast<size_t>(hot->a)], tab_order_[static_cast<size_t>(hot->a + 1)]);
+                tab_w_.Snap(0.0f);
+                EmitTabOrder();
+            }
+            break;
+        case HotId::TabResetOrder:
+            tab_order_ = {Tab::Ai, Tab::Anime, Tab::Notes, Tab::Calc, Tab::Clips, Tab::Timer};
+            tab_w_.Snap(0.0f);
+            EmitTabOrder();
+            break;
+        case HotId::NoteCopy:
+            if (hot->a >= 0 && static_cast<size_t>(hot->a) < notes_.size()) SetClipboardText(notes_[static_cast<size_t>(hot->a)], Hwnd());
+            break;
+        case HotId::NoteDelete:
+            if (hot->a >= 0 && static_cast<size_t>(hot->a) < notes_.size()) {
+                notes_.erase(notes_.begin() + hot->a);
+                SaveNotes();
+            }
+            break;
+        case HotId::NoteClear:
+            notes_.clear();
+            SaveNotes();
+            break;
+        case HotId::CalcCopy:
+            if (hot->a >= 0 && static_cast<size_t>(hot->a) < calc_history_.size()) {
+                SetClipboardText(calc_history_[static_cast<size_t>(hot->a)].result, Hwnd());
+            }
+            break;
+        case HotId::CalcChip: {
+            static constexpr const wchar_t* kExprs[] = {L"sqrt(", L"pi", L"%", L"^2", L"(", L")"};
+            if (hot->a >= 0 && hot->a < 6) {
+                calc_page_.field.SetText(calc_page_.field.Text() + kExprs[hot->a]);
+            }
+            break;
+        }
+        case HotId::CalcClear:
+            calc_history_.clear();
+            calc_page_.field.SetText(L"");
+            break;
+        case HotId::ClipCopy:
+            if (hot->a >= 0 && static_cast<size_t>(hot->a) < clips_.size()) {
+                SetClipboardText(clips_[static_cast<size_t>(hot->a)], Hwnd());
+            }
+            break;
+        case HotId::ClipDelete:
+            if (hot->a >= 0 && static_cast<size_t>(hot->a) < clips_.size()) {
+                clips_.erase(clips_.begin() + hot->a);
+            }
+            break;
+        case HotId::ClipClear:
+            clips_.clear();
+            break;
+        case HotId::TimerPreset: {
+            static constexpr int kPresetMin[] = {1, 5, 15, 25};
+            const int mins = kPresetMin[std::clamp(hot->a, 0, 3)];
+            timer_running_ = false;
+            KillTimer(Hwnd(), kToolTimerTick);
+            timer_total_ms_ = mins * 60 * 1000;
+            timer_left_ms_ = timer_total_ms_;
+            break;
+        }
+        case HotId::TimerToggle:
+            if (timer_running_) {
+                timer_left_ms_ = TimerRemainingMs();
+                timer_running_ = false;
+                KillTimer(Hwnd(), kToolTimerTick);
+            } else {
+                if (timer_left_ms_ <= 0) timer_left_ms_ = timer_total_ms_;
+                timer_end_ = GetTickCount64() + static_cast<ULONGLONG>(timer_left_ms_);
+                timer_running_ = true;
+                SetTimer(Hwnd(), kToolTimerTick, 250, nullptr);
+            }
+            break;
+        case HotId::TimerReset:
+            timer_running_ = false;
+            KillTimer(Hwnd(), kToolTimerTick);
+            timer_left_ms_ = timer_total_ms_;
+            break;
         case HotId::Send:
             if (tab_ == Tab::Ai && stream_) stream_->Cancel();
             else Submit();
@@ -835,82 +1029,451 @@ void SidebarLeft::OnRender(ID2D1DeviceContext5* ctx, float, float h) {
         p.GlassPanel(panel, rad, colors_.layer0, dark_, 0.90f, true);
     } else {
         p.Shadow(panel, rad, ColorRgba{0, 0, 0, 0.45f});
-        p.FillRoundRect(panel, rad, colors_.layer0);
+        p.FillRoundRect(panel, rad, SurfaceFill(colors_.layer0));
         p.StrokeRoundRect(panel, rad, colors_.layer0_border, 1.0f);
     }
 
     const D2D1_RECT_F inner = Inset(panel, kSidebarPad, kSidebarPad);
     DrawToolbar(p, D2D1::RectF(inner.left, inner.top, inner.right, inner.top + kToolbarH));
-    const D2D1_RECT_F page = D2D1::RectF(inner.left, inner.top + kToolbarH + kSidebarPad, inner.right, inner.bottom);
+    float page_top = inner.top + kToolbarH + kSidebarPad;
+    if (edit_tabs_) {
+        const float ed_h = 108.0f;
+        DrawTabOrderEditor(p, D2D1::RectF(inner.left, page_top, inner.right, page_top + ed_h));
+        page_top += ed_h + kSidebarPad;
+    }
+    const D2D1_RECT_F page = D2D1::RectF(inner.left, page_top, inner.right, inner.bottom);
     if (macos_mode_) {
-        p.FillRoundRect(page, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.06f : 0.45f});
+        p.FillRoundRect(page, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, (dark_ ? 0.06f : 0.45f) * SurfaceOpacity()});
         p.StrokeRoundRect(page, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.11f : 0.65f}, 1.0f);
     } else {
-        p.FillRoundRect(page, iis::rounding::kNormal, colors_.layer1);
+        p.FillRoundRect(page, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
     }
-    if (tab_ == Tab::Ai) DrawAiPage(p, page);
-    else DrawAnimePage(p, page);
+    field_rect_ = D2D1::RectF(0, 0, 0, 0);
+    switch (tab_) {
+        case Tab::Ai: DrawAiPage(p, page); break;
+        case Tab::Anime: DrawAnimePage(p, page); break;
+        case Tab::Notes: DrawNotesPage(p, page); break;
+        case Tab::Calc: DrawCalcPage(p, page); break;
+        case Tab::Clips: DrawClipsPage(p, page); break;
+        case Tab::Timer: DrawTimerPage(p, page); break;
+    }
     p.PopLayer();
 }
 
 void SidebarLeft::DrawToolbar(Painter& p, D2D1_RECT_F r) {
-    struct TabSpec { const wchar_t* icon; const wchar_t* label; };
-    const TabSpec tabs[] = {{L"neurology", T(L"Intelligence", L"Inteligencia")}, {L"photo_library", T(L"Images", L"Imágenes")}};
-    const float avail = r.right - r.left;
-    const bool tight = avail < 320.0f;
-    const FontSpec label_font = Font(tight ? 12.5f : iis::font_size::kSmall, 500.0f);
-    const float pad_l = tight ? 10.0f : 14.0f;
-    const float pad_r = tight ? 11.0f : 16.0f;
-    const float ic_sz = tight ? 19.0f : 22.0f;
-    float widths[2]{};
-    float total = 0.0f;
-    for (int i = 0; i < 2; ++i) {
-        widths[i] = pad_l + ic_sz + 6.0f + Painter::TextWidth(tabs[i].label, label_font) + pad_r;
-        total += widths[i];
+    const int n = static_cast<int>(tab_order_.size());
+    if (n == 0) return;
+
+    // Right-aligned edit-order pencil button
+    const float edit_sz = 36.0f;
+    const D2D1_RECT_F edit_r = D2D1::RectF(r.right - edit_sz, Center(r) - edit_sz * 0.5f, r.right, Center(r) + edit_sz * 0.5f);
+    p.FillRoundRect(edit_r, iis::rounding::kFull,
+                    edit_tabs_ ? colors_.primary : (IsHover(HotId::TabEditToggle) ? colors_.layer1_hover : SurfaceFill(colors_.layer1)));
+    p.Icon(edit_tabs_ ? L"check" : L"tune", (edit_r.left + edit_r.right) * 0.5f, Center(edit_r), 18.0f,
+           edit_tabs_ ? colors_.on_primary : colors_.on_layer1);
+    AddHot(edit_r, HotId::TabEditToggle);
+
+    const float avail = std::max(140.0f, edit_r.left - 8.0f - r.left);
+    const FontSpec label_font = Font(12.0f, 600.0f);
+    constexpr float kGap = 3.0f;
+    constexpr float kIconOnlyW = 36.0f;
+    std::vector<float> widths(static_cast<size_t>(n), kIconOnlyW);
+    float total = kGap * static_cast<float>(n - 1);
+    int active_slot = 0;
+    for (int i = 0; i < n; ++i) {
+        const Tab t = tab_order_[static_cast<size_t>(i)];
+        if (t == tab_) {
+            active_slot = i;
+            const auto& m = kLeftTabMeta[static_cast<int>(t)];
+            widths[static_cast<size_t>(i)] = 10.0f + 19.0f + 5.0f + Painter::TextWidth(T(m.en, m.es), label_font) + 12.0f;
+        }
+        total += widths[static_cast<size_t>(i)];
     }
-    total += 4.0f;
-    float bar_w = total + 2 * kToolbarPad;
+    float bar_w = total + 2.0f * kToolbarPad;
     if (bar_w > avail) {
-        const float ratio = std::max(0.6f, (avail - 2 * kToolbarPad - 4.0f) / (widths[0] + widths[1]));
-        widths[0] *= ratio;
-        widths[1] *= ratio;
+        const float usable = std::max(80.0f, avail - 2.0f * kToolbarPad - kGap * static_cast<float>(n - 1));
+        const float sum_w = total - kGap * static_cast<float>(n - 1);
+        const float ratio = usable / std::max(1.0f, sum_w);
+        for (float& w : widths) w *= ratio;
         bar_w = avail;
     }
-    const float cx = (r.left + r.right) * 0.5f;
-    const D2D1_RECT_F bar = D2D1::RectF(cx - bar_w * 0.5f, r.top, cx + bar_w * 0.5f, r.bottom);
-    p.FillRoundRect(bar, iis::rounding::kFull, colors_.layer1);
+    const float cx = (r.left + edit_r.left - 8.0f) * 0.5f;
+    const D2D1_RECT_F bar = D2D1::RectF(cx - bar_w * 0.5f, r.top + 3.0f, cx + bar_w * 0.5f, r.bottom - 3.0f);
+    p.FillRoundRect(bar, iis::rounding::kFull, SurfaceFill(colors_.layer1));
 
     float x = bar.left + kToolbarPad;
-    const float top = Center(bar) - kTabH * 0.5f;
+    const float top = Center(bar) - kTabH * 0.5f + 2.0f;
+    const float th = kTabH - 4.0f;
     float active_x = x, active_w = widths[0];
-    for (int i = 0; i < 2; ++i) {
-        if (static_cast<int>(tab_) == i) {
+    for (int i = 0; i < n; ++i) {
+        if (i == active_slot) {
             active_x = x;
-            active_w = widths[i];
+            active_w = widths[static_cast<size_t>(i)];
         }
-        x += widths[i] + 4.0f;
+        x += widths[static_cast<size_t>(i)] + kGap;
     }
-    // Sliding indicator (ii's ToolbarTabBar), first frame snaps into place.
     if (tab_w_.value <= 0.0f) {
         tab_x_.Snap(active_x - bar.left);
         tab_w_.Snap(active_w);
     }
     tab_x_.SetTarget(active_x - bar.left);
     tab_w_.SetTarget(active_w);
-    p.FillRoundRect(D2D1::RectF(bar.left + tab_x_.value, top, bar.left + tab_x_.value + tab_w_.value, top + kTabH),
+    p.FillRoundRect(D2D1::RectF(bar.left + tab_x_.value, top, bar.left + tab_x_.value + tab_w_.value, top + th),
                     iis::rounding::kFull, colors_.secondary_container);
 
     x = bar.left + kToolbarPad;
-    for (int i = 0; i < 2; ++i) {
-        const D2D1_RECT_F tr = D2D1::RectF(x, top, x + widths[i], top + kTabH);
-        const bool current = static_cast<int>(tab_) == i;
-        if (!current && IsHover(HotId::Tab, i)) p.FillRoundRect(tr, iis::rounding::kFull, colors_.layer1_hover);
+    for (int i = 0; i < n; ++i) {
+        const Tab t = tab_order_[static_cast<size_t>(i)];
+        const auto& m = kLeftTabMeta[static_cast<int>(t)];
+        const float tw = widths[static_cast<size_t>(i)];
+        const D2D1_RECT_F tr = D2D1::RectF(x, top, x + tw, top + th);
+        const bool current = (i == active_slot);
+        if (!current && IsHover(HotId::Tab, static_cast<int>(t))) p.FillRoundRect(tr, iis::rounding::kFull, colors_.layer1_hover);
         const ColorRgba fg = current ? colors_.on_secondary_container : colors_.on_layer1;
-        p.Icon(tabs[i].icon, tr.left + pad_l + ic_sz * 0.5f, Center(tr), ic_sz, fg, current ? 1.0f : 0.0f);
-        p.Text(tabs[i].label, D2D1::RectF(tr.left + pad_l + ic_sz + 6.0f, tr.top, tr.right - 6.0f, tr.bottom), fg, label_font);
-        AddHot(tr, HotId::Tab, i);
-        x += widths[i] + 4.0f;
+        if (current && tw > 52.0f) {
+            p.Icon(m.icon, tr.left + 19.0f, Center(tr), 19.0f, fg, 1.0f);
+            p.Text(T(m.en, m.es), D2D1::RectF(tr.left + 32.0f, tr.top, tr.right - 6.0f, tr.bottom), fg, label_font);
+        } else {
+            p.Icon(m.icon, (tr.left + tr.right) * 0.5f, Center(tr), 19.5f, fg, current ? 1.0f : 0.0f);
+        }
+        AddHot(tr, HotId::Tab, static_cast<int>(t));
+        x += tw + kGap;
     }
+}
+
+void SidebarLeft::DrawTabOrderEditor(Painter& p, D2D1_RECT_F r) {
+    p.FillRoundRect(r, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
+    p.StrokeRoundRect(r, iis::rounding::kNormal, colors_.primary.WithAlpha(0.45f), 1.0f);
+    p.Text(T(L"Tool order (click arrows to reorder)", L"Orden de herramientas (pulsa las flechas)"),
+           D2D1::RectF(r.left + 12.0f, r.top + 8.0f, r.right - 98.0f, r.top + 28.0f), colors_.on_layer1, Font(11.5f, 600.0f));
+    const D2D1_RECT_F reset_r = D2D1::RectF(r.right - 92.0f, r.top + 6.0f, r.right - 10.0f, r.top + 28.0f);
+    p.FillRoundRect(reset_r, iis::rounding::kFull, IsHover(HotId::TabResetOrder) ? colors_.layer2_hover : colors_.layer2);
+    p.Text(T(L"Reset", L"Restablecer"), reset_r, colors_.on_layer2, Font(11.0f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    AddHot(reset_r, HotId::TabResetOrder);
+
+    // 2 rows x 3 cols compact reorder cards so it fits cleanly even at 80% sidebar width.
+    const int n = static_cast<int>(tab_order_.size());
+    const float gap = 6.0f;
+    const float cw = (r.right - r.left - 20.0f - gap * 2.0f) / 3.0f;
+    const float ch = 31.0f;
+    for (int i = 0; i < n; ++i) {
+        const int row = i / 3;
+        const int col = i % 3;
+        const float cx0 = r.left + 10.0f + col * (cw + gap);
+        const float cy0 = r.top + 34.0f + row * (ch + 6.0f);
+        const D2D1_RECT_F card = D2D1::RectF(cx0, cy0, cx0 + cw, cy0 + ch);
+        const auto& m = kLeftTabMeta[static_cast<int>(tab_order_[static_cast<size_t>(i)])];
+        p.FillRoundRect(card, 10.0f, colors_.layer2);
+        const D2D1_RECT_F left_b = D2D1::RectF(card.left + 2.0f, card.top + 3.0f, card.left + 22.0f, card.bottom - 3.0f);
+        const D2D1_RECT_F right_b = D2D1::RectF(card.right - 22.0f, card.top + 3.0f, card.right - 2.0f, card.bottom - 3.0f);
+        if (i > 0) {
+            if (IsHover(HotId::TabMoveLeft, i)) p.FillRoundRect(left_b, 8.0f, colors_.layer2_hover);
+            p.Icon(L"chevron_left", (left_b.left + left_b.right) * 0.5f, Center(left_b), 16.0f, colors_.primary);
+            AddHot(left_b, HotId::TabMoveLeft, i);
+        }
+        if (i + 1 < n) {
+            if (IsHover(HotId::TabMoveRight, i)) p.FillRoundRect(right_b, 8.0f, colors_.layer2_hover);
+            p.Icon(L"chevron_right", (right_b.left + right_b.right) * 0.5f, Center(right_b), 16.0f, colors_.primary);
+            AddHot(right_b, HotId::TabMoveRight, i);
+        }
+        p.Text(T(m.en, m.es), D2D1::RectF(left_b.right, card.top, right_b.left, card.bottom),
+               colors_.on_layer2, Font(11.0f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+}
+
+// ======================================================================================
+// Quick tools (Notes, Calculator, Clipboard, Focus Timer)
+
+void SidebarLeft::LoadNotes() {
+    notes_.clear();
+    const Json arr = Json::Parse(core::ToUtf8(sys::ReadTextFile(sys::LoomDataPath(L"notes.json"))));
+    for (const Json& it : arr.items()) {
+        const std::wstring t = it.wstr();
+        if (!t.empty()) notes_.push_back(t);
+    }
+}
+
+void SidebarLeft::SaveNotes() const {
+    std::string out = "[";
+    for (size_t i = 0; i < notes_.size(); ++i) {
+        if (i) out += ",";
+        out += "\n  " + JsonQuote(notes_[i]);
+    }
+    out += "\n]\n";
+    sys::WriteTextFile(sys::LoomDataPath(L"notes.json"), core::FromUtf8(out));
+}
+
+void SidebarLeft::CaptureClipboard() {
+    if (!IsClipboardFormatAvailable(CF_UNICODETEXT)) return;
+    if (!OpenClipboard(Hwnd())) return;
+    std::wstring text;
+    if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
+        if (const auto* s = static_cast<const wchar_t*>(GlobalLock(h))) {
+            text = s;
+            GlobalUnlock(h);
+        }
+    }
+    CloseClipboard();
+    text = Trim(text);
+    if (text.empty()) return;
+    if (text.size() > 600) text.resize(600);
+    if (!clips_.empty() && clips_.front() == text) return;
+    clips_.erase(std::remove(clips_.begin(), clips_.end(), text), clips_.end());
+    clips_.insert(clips_.begin(), std::move(text));
+    if (clips_.size() > kMaxClips) clips_.resize(kMaxClips);
+}
+
+int SidebarLeft::TimerRemainingMs() const {
+    if (!timer_running_) return timer_left_ms_;
+    const ULONGLONG now = GetTickCount64();
+    return now >= timer_end_ ? 0 : static_cast<int>(timer_end_ - now);
+}
+
+void SidebarLeft::DrawNotesPage(Painter& p, D2D1_RECT_F r) {
+    const D2D1_RECT_F in = Inset(r, kPagePad, kPagePad);
+    // Header
+    const D2D1_RECT_F head = D2D1::RectF(in.left + 4.0f, in.top, in.right - 4.0f, in.top + 32.0f);
+    p.Text(T(L"Quick notes", L"Notas rápidas"), D2D1::RectF(head.left, head.top, head.right - 72.0f, head.bottom),
+           colors_.on_layer1, Font(14.0f, 700.0f));
+    if (!notes_.empty()) {
+        const D2D1_RECT_F clr = D2D1::RectF(head.right - 70.0f, head.top + 3.0f, head.right, head.bottom - 3.0f);
+        p.FillRoundRect(clr, iis::rounding::kFull, IsHover(HotId::NoteClear) ? colors_.layer2_hover : colors_.layer2);
+        p.Text(T(L"Clear", L"Borrar"), clr, colors_.subtext, Font(11.5f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        AddHot(clr, HotId::NoteClear);
+    }
+
+    // Input bar at bottom
+    const float input_h = 46.0f;
+    const D2D1_RECT_F input_r = D2D1::RectF(in.left, in.bottom - input_h, in.right, in.bottom);
+    p.FillRoundRect(input_r, 14.0f, colors_.layer2);
+    p.StrokeRoundRect(input_r, 14.0f, colors_.outline_variant.WithAlpha(0.55f), 1.0f);
+    const D2D1_RECT_F send_r = D2D1::RectF(input_r.right - 40.0f, input_r.top + 5.0f, input_r.right - 4.0f, input_r.bottom - 5.0f);
+    field_rect_ = D2D1::RectF(input_r.left + 12.0f, input_r.top + 10.0f, send_r.left - 8.0f, input_r.bottom - 10.0f);
+    notes_page_.field.Render(p, field_rect_, colors_.on_layer2, colors_.subtext, colors_.primary.WithAlpha(0.32f), colors_.primary,
+                             T(L"Write a note and press Enter…", L"Escribe una nota y pulsa Enter…"), true);
+    AddHot(field_rect_, HotId::Field);
+    p.FillRoundRect(send_r, iis::rounding::kFull, IsHover(HotId::Send) ? colors_.primary.Mix(colors_.on_primary, 0.88f) : colors_.primary);
+    p.Icon(L"add", (send_r.left + send_r.right) * 0.5f, Center(send_r), 20.0f, colors_.on_primary);
+    AddHot(send_r, HotId::Send);
+
+    const D2D1_RECT_F list = D2D1::RectF(in.left, head.bottom + 8.0f, in.right, input_r.top - 8.0f);
+    notes_page_.view_h = std::max(1.0f, list.bottom - list.top);
+    if (notes_.empty()) {
+        notes_page_.content_h = 0.0f;
+        DrawPlaceholder(p, list, L"sticky_note_2", T(L"Quick notes", L"Notas rápidas"),
+                        T(L"Saved automatically. Click any note to copy it to your clipboard.",
+                          L"Se guardan solas. Haz clic en cualquier nota para copiarla al portapapeles."));
+        return;
+    }
+
+    p.PushRoundMask(list, 10.0f);
+    float y = list.top - notes_page_.scroll.value;
+    float total_h = 0.0f;
+    const float card_w = list.right - list.left;
+    for (size_t i = 0; i < notes_.size(); ++i) {
+        auto lay = TypeEngine::Get().WrapLayout(notes_[i], Font(13.0f), std::max(80.0f, card_w - 54.0f));
+        DWRITE_TEXT_METRICS tm{};
+        if (lay) lay->GetMetrics(&tm);
+        const float ch = std::max(44.0f, tm.height + 22.0f);
+        const D2D1_RECT_F card = D2D1::RectF(list.left, y, list.right, y + ch);
+        if (card.bottom >= list.top - 20.0f && card.top <= list.bottom + 20.0f) {
+            const bool hov = IsHover(HotId::NoteCopy, static_cast<int>(i));
+            p.FillRoundRect(card, 12.0f, hov ? colors_.layer2_hover : colors_.layer2);
+            if (lay) p.DrawLayout(lay.Get(), card.left + 12.0f, card.top + 11.0f, colors_.on_layer2);
+            const D2D1_RECT_F del = D2D1::RectF(card.right - 34.0f, card.top + 7.0f, card.right - 6.0f, card.top + 35.0f);
+            AddHot(D2D1::RectF(card.left, card.top, del.left - 2.0f, card.bottom), HotId::NoteCopy, static_cast<int>(i));
+            if (IsHover(HotId::NoteDelete, static_cast<int>(i))) p.FillRoundRect(del, iis::rounding::kFull, colors_.error.WithAlpha(0.18f));
+            p.Icon(L"delete", (del.left + del.right) * 0.5f, Center(del), 16.5f,
+                   IsHover(HotId::NoteDelete, static_cast<int>(i)) ? colors_.error : colors_.subtext);
+            AddHot(del, HotId::NoteDelete, static_cast<int>(i));
+        }
+        y += ch + 8.0f;
+        total_h += ch + 8.0f;
+    }
+    notes_page_.content_h = total_h;
+    p.PopLayer();
+}
+
+void SidebarLeft::DrawCalcPage(Painter& p, D2D1_RECT_F r) {
+    const D2D1_RECT_F in = Inset(r, kPagePad, kPagePad);
+    const D2D1_RECT_F head = D2D1::RectF(in.left + 4.0f, in.top, in.right - 4.0f, in.top + 32.0f);
+    p.Text(T(L"Calculator", L"Calculadora"), D2D1::RectF(head.left, head.top, head.right - 72.0f, head.bottom),
+           colors_.on_layer1, Font(14.0f, 700.0f));
+    if (!calc_history_.empty() || !calc_page_.field.Text().empty()) {
+        const D2D1_RECT_F clr = D2D1::RectF(head.right - 70.0f, head.top + 3.0f, head.right, head.bottom - 3.0f);
+        p.FillRoundRect(clr, iis::rounding::kFull, IsHover(HotId::CalcClear) ? colors_.layer2_hover : colors_.layer2);
+        p.Text(T(L"Clear", L"Limpiar"), clr, colors_.subtext, Font(11.5f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        AddHot(clr, HotId::CalcClear);
+    }
+
+    // Expression field + live result preview
+    const D2D1_RECT_F box = D2D1::RectF(in.left, head.bottom + 6.0f, in.right, head.bottom + 94.0f);
+    p.FillRoundRect(box, 16.0f, colors_.layer2);
+    p.StrokeRoundRect(box, 16.0f, colors_.primary.WithAlpha(0.35f), 1.0f);
+    field_rect_ = D2D1::RectF(box.left + 14.0f, box.top + 10.0f, box.right - 14.0f, box.top + 40.0f);
+    calc_page_.field.Render(p, field_rect_, colors_.on_layer2, colors_.subtext, colors_.primary.WithAlpha(0.32f), colors_.primary,
+                            T(L"250 * 1.19 + sqrt(144)", L"250 * 1.19 + sqrt(144)"), true);
+    AddHot(field_rect_, HotId::Field);
+    const std::wstring raw = Trim(calc_page_.field.Text());
+    std::wstring live = L"= 0";
+    if (!raw.empty()) {
+        if (const auto val = loom::core::EvaluateExpression(raw)) {
+            live = L"= " + loom::core::FormatNumber(*val);
+        } else {
+            live = T(L"…", L"…");
+        }
+    }
+    p.Text(live, D2D1::RectF(box.left + 14.0f, box.top + 44.0f, box.right - 14.0f, box.bottom - 8.0f),
+           colors_.primary, Font(22.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+
+    // Quick function chips
+    static constexpr const wchar_t* kChips[6] = {L"sqrt(", L"pi", L"%", L"^2", L"(", L")"};
+    const float chip_y = box.bottom + 8.0f;
+    const float chip_gap = 5.0f;
+    const float chip_w = (in.right - in.left - chip_gap * 5.0f) / 6.0f;
+    for (int i = 0; i < 6; ++i) {
+        const D2D1_RECT_F cr = D2D1::RectF(in.left + i * (chip_w + chip_gap), chip_y, in.left + i * (chip_w + chip_gap) + chip_w, chip_y + 30.0f);
+        p.FillRoundRect(cr, 10.0f, IsHover(HotId::CalcChip, i) ? colors_.secondary_container_hover : colors_.secondary_container);
+        p.Text(kChips[i], cr, colors_.on_secondary_container, Font(12.0f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        AddHot(cr, HotId::CalcChip, i);
+    }
+
+    const D2D1_RECT_F list = D2D1::RectF(in.left, chip_y + 40.0f, in.right, in.bottom);
+    calc_page_.view_h = std::max(1.0f, list.bottom - list.top);
+    if (calc_history_.empty()) {
+        calc_page_.content_h = 0.0f;
+        p.Text(T(L"Press Enter to save to history · Click any result to copy",
+                 L"Pulsa Enter para guardar en historial · Clic en un resultado para copiar"),
+               D2D1::RectF(list.left + 8.0f, list.top + 12.0f, list.right - 8.0f, list.top + 48.0f),
+               colors_.subtext, Font(12.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        return;
+    }
+    p.PushRoundMask(list, 10.0f);
+    float y = list.top - calc_page_.scroll.value;
+    float total_h = 0.0f;
+    for (size_t i = 0; i < calc_history_.size(); ++i) {
+        const D2D1_RECT_F row = D2D1::RectF(list.left, y, list.right, y + 48.0f);
+        if (row.bottom >= list.top - 10.0f && row.top <= list.bottom + 10.0f) {
+            const bool hov = IsHover(HotId::CalcCopy, static_cast<int>(i));
+            p.FillRoundRect(row, 12.0f, hov ? colors_.layer2_hover : colors_.layer2);
+            p.Text(calc_history_[i].expr, D2D1::RectF(row.left + 12.0f, row.top + 4.0f, row.right - 12.0f, row.top + 22.0f),
+                   colors_.subtext, Font(11.5f));
+            p.Text(L"= " + calc_history_[i].result, D2D1::RectF(row.left + 12.0f, row.top + 22.0f, row.right - 12.0f, row.bottom - 4.0f),
+                   colors_.on_layer2, Font(15.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            AddHot(row, HotId::CalcCopy, static_cast<int>(i));
+        }
+        y += 54.0f;
+        total_h += 54.0f;
+    }
+    calc_page_.content_h = total_h;
+    p.PopLayer();
+}
+
+void SidebarLeft::DrawClipsPage(Painter& p, D2D1_RECT_F r) {
+    const D2D1_RECT_F in = Inset(r, kPagePad, kPagePad);
+    const D2D1_RECT_F head = D2D1::RectF(in.left + 4.0f, in.top, in.right - 4.0f, in.top + 32.0f);
+    p.Text(T(L"Clipboard history", L"Historial de portapapeles"), D2D1::RectF(head.left, head.top, head.right - 72.0f, head.bottom),
+           colors_.on_layer1, Font(14.0f, 700.0f));
+    if (!clips_.empty()) {
+        const D2D1_RECT_F clr = D2D1::RectF(head.right - 70.0f, head.top + 3.0f, head.right, head.bottom - 3.0f);
+        p.FillRoundRect(clr, iis::rounding::kFull, IsHover(HotId::ClipClear) ? colors_.layer2_hover : colors_.layer2);
+        p.Text(T(L"Clear", L"Vaciar"), clr, colors_.subtext, Font(11.5f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        AddHot(clr, HotId::ClipClear);
+    }
+
+    const D2D1_RECT_F list = D2D1::RectF(in.left, head.bottom + 8.0f, in.right, in.bottom);
+    clips_page_.view_h = std::max(1.0f, list.bottom - list.top);
+    if (clips_.empty()) {
+        clips_page_.content_h = 0.0f;
+        DrawPlaceholder(p, list, L"content_paste", T(L"Clipboard history", L"Portapapeles"),
+                        T(L"Text you copy appears here automatically. Click any item to copy it again.",
+                          L"El texto que copies aparecerá aquí automáticamente. Haz clic en uno para volver a copiarlo."));
+        return;
+    }
+    p.PushRoundMask(list, 10.0f);
+    float y = list.top - clips_page_.scroll.value;
+    float total_h = 0.0f;
+    const float cw = list.right - list.left;
+    for (size_t i = 0; i < clips_.size(); ++i) {
+        std::wstring preview = clips_[i];
+        if (preview.size() > 140) preview = preview.substr(0, 140) + L"…";
+        auto lay = TypeEngine::Get().WrapLayout(preview, Font(12.5f), std::max(80.0f, cw - 54.0f));
+        DWRITE_TEXT_METRICS tm{};
+        if (lay) lay->GetMetrics(&tm);
+        const float ch = std::clamp(tm.height + 20.0f, 44.0f, 92.0f);
+        const D2D1_RECT_F card = D2D1::RectF(list.left, y, list.right, y + ch);
+        if (card.bottom >= list.top - 20.0f && card.top <= list.bottom + 20.0f) {
+            const bool hov = IsHover(HotId::ClipCopy, static_cast<int>(i));
+            p.FillRoundRect(card, 12.0f, hov ? colors_.layer2_hover : colors_.layer2);
+            if (i == 0) p.StrokeRoundRect(card, 12.0f, colors_.primary.WithAlpha(0.45f), 1.0f);
+            p.PushRoundMask(card, 12.0f);
+            if (lay) p.DrawLayout(lay.Get(), card.left + 12.0f, card.top + 10.0f, colors_.on_layer2);
+            p.PopLayer();
+            const D2D1_RECT_F del = D2D1::RectF(card.right - 34.0f, card.top + 7.0f, card.right - 6.0f, card.top + 35.0f);
+            AddHot(D2D1::RectF(card.left, card.top, del.left - 2.0f, card.bottom), HotId::ClipCopy, static_cast<int>(i));
+            if (IsHover(HotId::ClipDelete, static_cast<int>(i))) p.FillRoundRect(del, iis::rounding::kFull, colors_.error.WithAlpha(0.18f));
+            p.Icon(L"close", (del.left + del.right) * 0.5f, Center(del), 16.0f,
+                   IsHover(HotId::ClipDelete, static_cast<int>(i)) ? colors_.error : colors_.subtext);
+            AddHot(del, HotId::ClipDelete, static_cast<int>(i));
+        }
+        y += ch + 8.0f;
+        total_h += ch + 8.0f;
+    }
+    clips_page_.content_h = total_h;
+    p.PopLayer();
+}
+
+void SidebarLeft::DrawTimerPage(Painter& p, D2D1_RECT_F r) {
+    const D2D1_RECT_F in = Inset(r, kPagePad, kPagePad);
+    p.Text(T(L"Focus timer", L"Temporizador de enfoque"),
+           D2D1::RectF(in.left + 4.0f, in.top, in.right - 4.0f, in.top + 32.0f), colors_.on_layer1, Font(14.0f, 700.0f));
+
+    const int rem = TimerRemainingMs();
+    const int sec = (rem + 999) / 1000;
+    wchar_t tbuf[16]{};
+    swprintf_s(tbuf, L"%02d:%02d", sec / 60, sec % 60);
+    const float frac = timer_total_ms_ > 0 ? std::clamp(static_cast<float>(rem) / static_cast<float>(timer_total_ms_), 0.0f, 1.0f) : 0.0f;
+
+    const float cx = (in.left + in.right) * 0.5f;
+    const float cy = in.top + 152.0f;
+    const float ring_r = 84.0f;
+    p.Arc(cx, cy, ring_r, 1.0f, colors_.secondary_container, 8.0f);
+    if (frac > 0.002f) p.Arc(cx, cy, ring_r, frac, colors_.primary, 8.0f);
+    p.Text(tbuf, D2D1::RectF(cx - 80.0f, cy - 26.0f, cx + 80.0f, cy + 16.0f), colors_.on_layer1,
+           Font(38.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    p.Text(timer_running_ ? T(L"Running", L"En curso") : (rem == 0 ? T(L"Done!", L"¡Listo!") : T(L"Paused", L"En pausa")),
+           D2D1::RectF(cx - 70.0f, cy + 18.0f, cx + 70.0f, cy + 40.0f), colors_.subtext,
+           Font(12.0f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+
+    // Preset pills: 1m, 5m, 15m, 25m
+    static constexpr int kPresetMin[4] = {1, 5, 15, 25};
+    const float py = cy + ring_r + 24.0f;
+    const float pgap = 8.0f;
+    const float pw = (in.right - in.left - pgap * 3.0f) / 4.0f;
+    for (int i = 0; i < 4; ++i) {
+        const D2D1_RECT_F pr = D2D1::RectF(in.left + i * (pw + pgap), py, in.left + i * (pw + pgap) + pw, py + 34.0f);
+        const bool sel = timer_total_ms_ == kPresetMin[i] * 60 * 1000;
+        p.FillRoundRect(pr, iis::rounding::kFull,
+                        sel ? colors_.secondary_container : (IsHover(HotId::TimerPreset, i) ? colors_.layer2_hover : colors_.layer2));
+        p.Text(std::to_wstring(kPresetMin[i]) + L"m", pr, sel ? colors_.on_secondary_container : colors_.on_layer2,
+               Font(12.5f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        AddHot(pr, HotId::TimerPreset, i);
+    }
+
+    // Start / Pause + Reset buttons
+    const float by = py + 50.0f;
+    const float bw = (in.right - in.left - 10.0f) * 0.5f;
+    const D2D1_RECT_F start_r = D2D1::RectF(in.left, by, in.left + bw, by + 42.0f);
+    const D2D1_RECT_F reset_r = D2D1::RectF(start_r.right + 10.0f, by, in.right, by + 42.0f);
+    p.FillRoundRect(start_r, iis::rounding::kFull,
+                    IsHover(HotId::TimerToggle) ? colors_.primary.Mix(colors_.on_primary, 0.88f) : colors_.primary);
+    p.Text(timer_running_ ? T(L"Pause", L"Pausar") : T(L"Start", L"Iniciar"), start_r, colors_.on_primary,
+           Font(13.5f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    AddHot(start_r, HotId::TimerToggle);
+
+    p.FillRoundRect(reset_r, iis::rounding::kFull, IsHover(HotId::TimerReset) ? colors_.layer2_hover : colors_.layer2);
+    p.Text(T(L"Reset", L"Reiniciar"), reset_r, colors_.on_layer2, Font(13.5f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    AddHot(reset_r, HotId::TimerReset);
 }
 
 void SidebarLeft::DrawPlaceholder(Painter& p, D2D1_RECT_F r, const wchar_t* icon, std::wstring_view title,

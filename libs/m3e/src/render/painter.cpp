@@ -255,9 +255,10 @@ void Painter::GlassPanel(D2D1_RECT_F r, float radius, const ColorRgba& base, boo
     if (shadow) {
         Shadow(r, rad, ColorRgba{0.0f, 0.0f, 0.0f, dark ? 0.54f : 0.24f}, 14.0f, 5.0f);
     }
+    const float eff = std::clamp(alpha * SurfaceOpacity(), 0.16f, 0.96f);
     const ColorRgba tint = dark
-        ? ColorRgba::Lerp(base, ColorRgba{0.07f, 0.08f, 0.11f, 1.0f}, 0.42f).WithAlpha(std::clamp(alpha, 0.22f, 0.96f))
-        : ColorRgba::Lerp(base, ColorRgba{0.97f, 0.98f, 1.0f, 1.0f}, 0.55f).WithAlpha(std::clamp(alpha, 0.35f, 0.96f));
+        ? ColorRgba::Lerp(base, ColorRgba{0.07f, 0.08f, 0.11f, 1.0f}, 0.42f).WithAlpha(eff)
+        : ColorRgba::Lerp(base, ColorRgba{0.97f, 0.98f, 1.0f, 1.0f}, 0.55f).WithAlpha(std::max(eff, 0.24f));
     FillRoundRect(r, rad, tint);
 
     // Subtle Apple Liquid Glass vertical specular sheen inside the rounded bounds.

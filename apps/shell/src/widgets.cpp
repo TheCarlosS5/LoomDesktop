@@ -296,8 +296,17 @@ void WidgetWindow::OnPointerMove(float x, float y) {
     if (dragging_) {
         POINT pt;
         GetCursorPos(&pt);
-        SetWindowPos(Hwnd(), nullptr, origin_.x + pt.x - drag_start_.x, origin_.y + pt.y - drag_start_.y, 0, 0,
-                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        int nx = origin_.x + pt.x - drag_start_.x;
+        int ny = origin_.y + pt.y - drag_start_.y;
+        if (owner_.WidgetGrid()) {
+            const int m = static_cast<int>(std::lround(kMargin * DpiScale()));
+            const int grid = std::max(8, static_cast<int>(std::lround(24.0f * DpiScale())));
+            const int cx = static_cast<int>(std::lround(static_cast<double>(nx + m) / grid)) * grid;
+            const int cy = static_cast<int>(std::lround(static_cast<double>(ny + m) / grid)) * grid;
+            nx = cx - m;
+            ny = cy - m;
+        }
+        SetWindowPos(Hwnd(), nullptr, nx, ny, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         return;
     }
     const Hot h = HitTest(x, y);
@@ -351,10 +360,15 @@ void WidgetWindow::OnPointerUp(PointerButton button, float x, float y) {
         RECT r;
         GetWindowRect(Hwnd(), &r);
         const int m = static_cast<int>(std::lround(kMargin * DpiScale()));
-        const int grid = std::max(1, static_cast<int>(std::lround(8 * DpiScale())));
-        // Snap the content's corner to an 8-DIP grid, so rows of widgets line up easily.
-        config.x = static_cast<int>(std::lround(static_cast<double>(r.left + m) / grid)) * grid;
-        config.y = static_cast<int>(std::lround(static_cast<double>(r.top + m) / grid)) * grid;
+        if (owner_.WidgetGrid()) {
+            const int grid = std::max(8, static_cast<int>(std::lround(24.0f * DpiScale())));
+            // Snap the content's corner cleanly to the 24-DIP alignment grid.
+            config.x = static_cast<int>(std::lround(static_cast<double>(r.left + m) / grid)) * grid;
+            config.y = static_cast<int>(std::lround(static_cast<double>(r.top + m) / grid)) * grid;
+        } else {
+            config.x = r.left + m;
+            config.y = r.top + m;
+        }
         Place();
         owner_.Save();
         return;
@@ -617,10 +631,35 @@ bool DesktopWidgets::Init(const iis::Colors& colors, bool dark) {
     colors_ = colors;
     dark_ = dark;
     dpi_ = PrimaryDpi();
+    grid_ = std::make_unique<WidgetGridOverlay>(*this);
+    grid_->Init(dpi_);
     editor_ = std::make_unique<WidgetEditor>(*this);
     if (!editor_->Init(dpi_)) return false;
     Load();
     return true;
+}
+
+void DesktopWidgets::SetWidgetShadow(int level) {
+    const int next = std::clamp(level, 0, 3);
+    if (next == widget_shadow_) return;
+    widget_shadow_ = next;
+    RedrawAll();
+}
+
+void DesktopWidgets::SetWidgetGrid(bool on) {
+    if (on == widget_grid_) return;
+    widget_grid_ = on;
+    if (editing_ && grid_) {
+        if (widget_grid_) grid_->ShowGrid();
+        else grid_->HideGrid();
+    }
+    if (editor_ && editor_->IsVisible()) editor_->RequestFrame();
+}
+
+void DesktopWidgets::RedrawAll() {
+    for (auto& w : widgets_) w->Redraw();
+    if (grid_ && grid_->IsVisible()) grid_->RequestFrame();
+    if (editor_ && editor_->IsVisible()) editor_->RequestFrame();
 }
 
 void DesktopWidgets::Load() {
@@ -755,6 +794,7 @@ void DesktopWidgets::OnForeground(const sys::ActiveWindowInfo& info) {
 void DesktopWidgets::OpenEditor() {
     if (!editing_) {
         editing_ = true;
+        if (grid_ && widget_grid_) grid_->ShowGrid();
         for (auto& w : widgets_) w->SetEditing(true);
     }
     if (editor_) editor_->Open();
@@ -763,6 +803,7 @@ void DesktopWidgets::OpenEditor() {
 void DesktopWidgets::CloseEditor() {
     if (!editing_) return;
     editing_ = false;
+    if (grid_) grid_->HideGrid();
     for (auto& w : widgets_) w->SetEditing(false);
     if (editor_) editor_->Close();
     Save();
@@ -966,6 +1007,60 @@ void DesktopWidgets::UnregisterDesktopMenu() {
 }
 
 // ======================================================================================
+// WidgetGridOverlay
+
+bool WidgetGridOverlay::Init(UINT dpi) {
+    WindowOptions opts;
+    opts.click_through = true;
+    opts.no_activate = true;
+    opts.topmost = true;
+    return Create(L"LoomDesktop Widget Grid", 0, 0, 1, 1, dpi, opts);
+}
+
+void WidgetGridOverlay::ShowGrid() {
+    if (!Hwnd()) return;
+    HMONITOR mon = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi{sizeof(mi)};
+    if (GetMonitorInfoW(mon, &mi)) {
+        // monitor_h - 1 avoids triggering ABN_FULLSCREENAPP.
+        SetBounds(mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
+                  std::max<LONG>(1, mi.rcMonitor.bottom - mi.rcMonitor.top - 1));
+    }
+    Show();
+    RequestFrame();
+}
+
+void WidgetGridOverlay::HideGrid() {
+    if (!Hwnd() || !IsVisible()) return;
+    Hide();
+    ReleaseGpuSurface();
+}
+
+void WidgetGridOverlay::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
+    Painter p(ctx);
+    const iis::Colors& c = owner_.Colors();
+    const float step = 24.0f;
+    const ColorRgba minor = c.primary.WithAlpha(0.11f);
+    const ColorRgba major = c.primary.WithAlpha(0.24f);
+    const ColorRgba dot = c.primary.WithAlpha(0.32f);
+    for (int ix = 1; ix * step < w; ++ix) {
+        const float x = ix * step;
+        const bool is_major = (ix % 4) == 0;
+        p.FillRect(D2D1::RectF(x, 0.0f, x + 1.0f, h), is_major ? major : minor);
+    }
+    for (int iy = 1; iy * step < h; ++iy) {
+        const float y = iy * step;
+        const bool is_major = (iy % 4) == 0;
+        p.FillRect(D2D1::RectF(0.0f, y, w, y + 1.0f), is_major ? major : minor);
+    }
+    for (int ix = 4; ix * step < w; ix += 4) {
+        for (int iy = 4; iy * step < h; iy += 4) {
+            p.FillCircle(ix * step + 0.5f, iy * step + 0.5f, 2.2f, dot);
+        }
+    }
+}
+
+// ======================================================================================
 // WidgetEditor
 
 namespace {
@@ -1093,7 +1188,15 @@ void WidgetEditor::OnPointerUp(PointerButton button, float x, float y) {
     for (const auto& [r, id] : hots_) {
         if (!Contains(r, x, y)) continue;
         if (id == -1) owner_.CloseEditor();
-        else if (id == -3) SubmitCity();
+        else if (id == -5) {
+            owner_.SetWidgetGrid(!owner_.WidgetGrid());
+            if (owner_.on_prefs_changed) owner_.on_prefs_changed(owner_.WidgetShadow(), owner_.WidgetGrid());
+            RequestFrame();
+        } else if (id == -6) {
+            owner_.SetWidgetShadow((owner_.WidgetShadow() + 1) % 4);
+            if (owner_.on_prefs_changed) owner_.on_prefs_changed(owner_.WidgetShadow(), owner_.WidgetGrid());
+            RequestFrame();
+        } else if (id == -3) SubmitCity();
         else if (id == -4) {
             city_mode_ = false;
             RequestFrame();
@@ -1111,21 +1214,52 @@ void WidgetEditor::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     const float dy = (1.0f - v) * 40.0f;
     const D2D1_RECT_F card = D2D1::RectF(kEditorMargin, kEditorMargin + dy, w - kEditorMargin, h - kEditorMargin + dy);
     p.PushOpacity(v);
-    p.Shadow(card, 28.0f, ColorRgba{0, 0, 0, 0.45f});
-    p.FillRoundRect(card, 28.0f, c.layer0);
-    p.StrokeRoundRect(card, 28.0f, c.layer0_border, 1.0f);
+    if (owner_.MacOs()) {
+        p.GlassPanel(card, 24.0f, c.layer0, owner_.Dark(), 0.90f, true);
+    } else {
+        p.Shadow(card, 28.0f, ColorRgba{0, 0, 0, 0.45f});
+        p.FillRoundRect(card, 28.0f, SurfaceFill(c.layer0));
+        p.StrokeRoundRect(card, 28.0f, c.layer0_border, 1.0f);
+    }
 
     p.Icon(L"widgets", card.left + 34.0f, card.top + 34.0f, 24.0f, c.primary);
-    p.Text(T(L"Desktop widgets", L"Widgets del escritorio"), D2D1::RectF(card.left + 56.0f, card.top + 16.0f, card.right - 140.0f, card.top + 52.0f),
+    p.Text(T(L"Desktop widgets", L"Widgets del escritorio"), D2D1::RectF(card.left + 56.0f, card.top + 16.0f, card.right - 460.0f, card.top + 52.0f),
            c.on_layer0, Font(iis::font_size::kHuge, 600.0f));
-    p.Text(T(L"Drag widgets to move them · the palette changes the style · the corner resizes · × removes",
-             L"Arrastra los widgets para moverlos · la paleta cambia el estilo · la esquina cambia el tamaño · × los quita"),
+    p.Text(T(L"Drag widgets to move · palette changes style · corner resizes · × removes",
+             L"Arrastra para mover · paleta cambia estilo · esquina cambia tamaño · × quita"),
            D2D1::RectF(card.left + 24.0f, card.top + 52.0f, card.right - 24.0f, card.top + 76.0f), c.subtext, Font(iis::font_size::kSmall));
 
-    const D2D1_RECT_F done = D2D1::RectF(card.right - 124.0f, card.top + 18.0f, card.right - 20.0f, card.top + 52.0f);
+    const D2D1_RECT_F done = D2D1::RectF(card.right - 114.0f, card.top + 18.0f, card.right - 20.0f, card.top + 52.0f);
     p.FillRoundRect(done, iis::rounding::kFull, hover_ == -1 ? c.primary.Mix(c.on_primary, 0.88f) : c.primary);
     p.Text(T(L"Done", L"Listo"), done, c.on_primary, Font(iis::font_size::kSmall, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
     hots_.push_back({done, -1});
+
+    // Quick toolbar toggles: Snap Grid (id -5) and Shadow Strength (id -6).
+    const bool grid_on = owner_.WidgetGrid();
+    const D2D1_RECT_F grid_r = D2D1::RectF(done.left - 142.0f, card.top + 18.0f, done.left - 10.0f, card.top + 52.0f);
+    p.FillRoundRect(grid_r, iis::rounding::kFull,
+                    grid_on ? (hover_ == -5 ? c.secondary_container_hover : c.secondary_container)
+                            : (hover_ == -5 ? c.layer1_hover : c.layer1));
+    p.Icon(grid_on ? L"grid_on" : L"grid_off", grid_r.left + 20.0f, Center(grid_r), 17.0f,
+           grid_on ? c.on_secondary_container : c.subtext);
+    p.Text(grid_on ? T(L"Grid: On", L"Rejilla: Sí") : T(L"Grid: Off", L"Rejilla: No"),
+           D2D1::RectF(grid_r.left + 32.0f, grid_r.top, grid_r.right - 8.0f, grid_r.bottom),
+           grid_on ? c.on_secondary_container : c.on_layer1, Font(12.0f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    hots_.push_back({grid_r, -5});
+
+    const int sh = std::clamp(owner_.WidgetShadow(), 0, 3);
+    const wchar_t* sh_lbl = sh == 0 ? T(L"Shadow: Off", L"Sombra: No")
+                          : sh == 1 ? T(L"Shadow: Soft", L"Sombra: Suave")
+                          : sh == 2 ? T(L"Shadow: Med", L"Sombra: Media")
+                                    : T(L"Shadow: Deep", L"Sombra: Alta");
+    const D2D1_RECT_F sh_r = D2D1::RectF(grid_r.left - 156.0f, card.top + 18.0f, grid_r.left - 10.0f, card.top + 52.0f);
+    p.FillRoundRect(sh_r, iis::rounding::kFull,
+                    sh > 0 ? (hover_ == -6 ? c.secondary_container_hover : c.secondary_container)
+                           : (hover_ == -6 ? c.layer1_hover : c.layer1));
+    p.Icon(L"contrast", sh_r.left + 20.0f, Center(sh_r), 17.0f, sh > 0 ? c.on_secondary_container : c.subtext);
+    p.Text(sh_lbl, D2D1::RectF(sh_r.left + 32.0f, sh_r.top, sh_r.right - 8.0f, sh_r.bottom),
+           sh > 0 ? c.on_secondary_container : c.on_layer1, Font(12.0f, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    hots_.push_back({sh_r, -6});
 
     struct Kind {
         const wchar_t* icon;

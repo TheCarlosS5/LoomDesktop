@@ -10,6 +10,7 @@
 #include "loom/m3e/tokens/ii_theme.h"
 #include "loom/m3e/widgets/text_field.h"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -29,6 +30,9 @@ public:
     void SetMacOsMode(bool on, bool dark) { macos_mode_ = on; dark_ = dark; if (IsVisible()) RequestFrame(); }
     /// Panel width in % of ii's 460 DIP (Loom settings).
     void SetWidthPercent(int percent);
+    /// Custom tool tab order (comma-separated: "ai,images,notes,calc,clips,timer").
+    void SetTabOrder(const std::string& order_csv);
+    std::function<void(const std::string& order_csv)> on_tabs_changed;
     /// Reposition if open when the pinned dock's reserved band or width changes.
     void OnDockLayoutChanged();
     [[nodiscard]] bool IsOpen() const noexcept { return open_; }
@@ -43,11 +47,20 @@ protected:
     void OnWheel(float delta, float x, float y) override;
     void OnKeyDown(UINT vk) override;
     void OnChar(wchar_t ch) override;
+    void OnTimer(UINT_PTR id) override;
     bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
 
 private:
-    enum class Tab { Ai = 0, Anime = 1 };
-    enum class HotId { None, Tab, Send, Suggestion, ModelChip, ClearChip, CopyMessage, Image, NextPage, ToBottom, Field, NsfwChip, SiteChip, SetWallpaper };
+    enum class Tab { Ai = 0, Anime = 1, Notes = 2, Calc = 3, Clips = 4, Timer = 5 };
+    static constexpr int kTabCount = 6;
+    enum class HotId {
+        None, Tab, TabEditToggle, TabMoveLeft, TabMoveRight, TabResetOrder,
+        Send, Suggestion, ModelChip, ClearChip, CopyMessage, Image, NextPage, ToBottom, Field, NsfwChip, SiteChip, SetWallpaper,
+        NoteCopy, NoteDelete, NoteClear,
+        CalcCopy, CalcChip, CalcClear,
+        ClipCopy, ClipDelete, ClipClear,
+        TimerPreset, TimerToggle, TimerReset
+    };
     struct Hot {
         D2D1_RECT_F rect;
         HotId id;
@@ -103,7 +116,16 @@ private:
     int hit_right_px_ = 0;
     int hit_height_px_ = 0;
     [[nodiscard]] float ExtendedWidth() const { return base_width_ + 290.0f; }
-    Page& Current() { return tab_ == Tab::Ai ? ai_page_ : anime_page_; }
+    Page& Current() {
+        switch (tab_) {
+            case Tab::Ai: return ai_page_;
+            case Tab::Anime: return anime_page_;
+            case Tab::Notes: return notes_page_;
+            case Tab::Calc: return calc_page_;
+            case Tab::Clips: return clips_page_;
+            default: return timer_page_;
+        }
+    }
 
     // input
     void Submit();
@@ -130,8 +152,21 @@ private:
 
     // drawing
     void DrawToolbar(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawTabOrderEditor(m3e::Painter& p, D2D1_RECT_F r);
     void DrawAiPage(m3e::Painter& p, D2D1_RECT_F r);
     void DrawAnimePage(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawNotesPage(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawCalcPage(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawClipsPage(m3e::Painter& p, D2D1_RECT_F r);
+    void DrawTimerPage(m3e::Painter& p, D2D1_RECT_F r);
+
+    // tools helpers
+    void LoadNotes();
+    void SaveNotes() const;
+    void CaptureClipboard();
+    [[nodiscard]] int TimerRemainingMs() const;
+    [[nodiscard]] std::string SerializeTabOrder() const;
+    void EmitTabOrder();
     float DrawInput(m3e::Painter& p, D2D1_RECT_F area, Page& page, std::wstring_view placeholder, bool ai);
     void DrawPlaceholder(m3e::Painter& p, D2D1_RECT_F r, const wchar_t* icon, std::wstring_view title,
                          std::wstring_view description);
@@ -146,6 +181,8 @@ private:
     bool open_ = false;
     bool extended_ = false;
     Tab tab_ = Tab::Ai;
+    std::vector<Tab> tab_order_{Tab::Ai, Tab::Anime, Tab::Notes, Tab::Calc, Tab::Clips, Tab::Timer};
+    bool edit_tabs_ = false;
     m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMove, 0.002f};
     m3e::SpringValue width_{460.0f, m3e::ii::motion::kElementMove, 0.3f};
     m3e::SpringValue tab_x_{0.0f, m3e::ii::motion::kElementMoveFast, 0.1f};
@@ -158,6 +195,21 @@ private:
 
     Page ai_page_;
     Page anime_page_;
+    Page notes_page_;
+    Page calc_page_;
+    Page clips_page_;
+    Page timer_page_;
+
+    // Quick tools state
+    std::vector<std::wstring> notes_;
+    struct CalcEntry { std::wstring expr; std::wstring result; };
+    std::vector<CalcEntry> calc_history_;
+    std::vector<std::wstring> clips_;
+    bool clipboard_listening_ = false;
+    int timer_total_ms_ = 25 * 60 * 1000;
+    int timer_left_ms_ = 25 * 60 * 1000;
+    bool timer_running_ = false;
+    ULONGLONG timer_end_ = 0;
 
     // AI state
     std::vector<std::unique_ptr<AiMessage>> messages_;

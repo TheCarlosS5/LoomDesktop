@@ -36,6 +36,14 @@ Más detalle en [[Compilar, probar y empaquetar]].
 - Un clic simulado de verdad hace cosas: abre apps desde el dock, por ejemplo. Para solo mover el
   ratón, no hagas clic.
 
+## Regla obligatoria: conectar toda integración con toda la personalización
+Cada vez que se cree o modifique **cualquier** ventana, panel, widget, menú contextual, píldora, superposición o efecto en LoomDesktop, **debe conectarse obligatoriamente con todo el sistema de personalización**:
+1. **Paleta dinámica HCT y modo oscuro/claro (`colors_`, `dark`):** usar siempre tokens `iis::Colors` (nunca colores fijos sin respetar modo claro/oscuro) y responder a `bar.on_theme`.
+2. **Preset visual (`ui_preset`: M3E / `macOS Liquid Glass`):** soportar `SetMacOsMode(on, dark)` (superficie `Painter::GlassPanel`, radios y acentos macOS cuando corresponde).
+3. **Transparencia global de superficies (`m3e::SetSurfaceTransparency` / `SurfaceFill` / `GlassPanel`):** usar `SurfaceFill(...)` en todos los fondos de superficie (`layer0` y tarjetas contenedoras `layer1`) y nunca desvanecer el texto o iconos; `GlassPanel` ya escala por `SurfaceOpacity()`.
+4. **Tipografía (`ui_font` / `fonts::kMain`) y escala UI (`LoomDpiForMonitor` / `LoomDpi`):** usar siempre `fonts::kMain` y actualizarse cuando cambie `ui_font`.
+5. **Modo Juego (`m3e::SetReducedMotion` / `game_mode`), temporada (`Christmas`) y pantalla completa:** pausar animaciones decorativas en Modo Juego y ocultar overlays/píldoras en pantalla completa (tanto exclusiva como ventana sin bordes). Las capas click-through a pantalla completa deben medir `monitor_h - 1` para no disparar `ABN_FULLSCREENAPP`.
+
 ## Documentar (obligatorio en cada hito)
 - `docs/BITACORA.md`: una entrada nueva arriba, en español (pedido, qué se hizo, causa de cada fallo,
   cómo se comprobó).

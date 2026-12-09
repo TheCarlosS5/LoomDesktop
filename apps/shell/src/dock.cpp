@@ -58,6 +58,12 @@ constexpr UINT_PTR kHideTimer = 1;
 constexpr UINT_PTR kPreviewTimer = 2;
 constexpr UINT_PTR kEdgeTimer = 3;
 
+bool DockSpanish() {
+    static const bool es = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
+    return es;
+}
+const wchar_t* DT(const wchar_t* en, const wchar_t* es) { return DockSpanish() ? es : en; }
+
 std::wstring PinsPath() {
     PWSTR base = nullptr;
     std::wstring path;
@@ -333,7 +339,7 @@ void DockPreview::OnRender(ID2D1DeviceContext5* ctx, float, float) {
         p.GlassPanel(bg, 16.0f, colors_.layer0, dark_, 0.78f, true);
     } else {
         p.Shadow(bg, iis::rounding::kNormal, ColorRgba{0, 0, 0, 0.45f});
-        p.FillRoundRect(bg, iis::rounding::kNormal, colors_.layer2);
+        p.FillRoundRect(bg, iis::rounding::kNormal, SurfaceFill(colors_.layer2));
     }
 
     for (size_t i = 0; i < thumbs_.size(); ++i) {
@@ -355,6 +361,248 @@ void DockPreview::OnRender(ID2D1DeviceContext5* ctx, float, float) {
     }
     p.PopLayer();
     PushThumbProperties();
+}
+
+// ======================================================================================
+// DockContextMenu
+
+void DockContextMenu::SetColors(const iis::Colors& c) {
+    colors_ = c;
+    if (IsVisible()) RequestFrame();
+}
+
+void DockContextMenu::Present(const sys::AppEntry& app, int anchor_x, int bottom_y, const RECT& work_area) {
+    app_ = app;
+    rows_.clear();
+    hover_ = -1;
+    pressed_ = -1;
+
+    const bool running = !app_.windows.empty();
+    rows_.push_back({Action::Launch, L"open_in_new",
+                     running ? DT(L"New window", L"Nueva ventana") : DT(L"Open", L"Abrir"), false, {}});
+    rows_.push_back({Action::TogglePin, app_.pinned ? L"keep_off" : L"keep",
+                     app_.pinned ? DT(L"Unpin from dock", L"Desfijar del dock") : DT(L"Pin to dock", L"Fijar en el dock"),
+                     false, {}});
+    if (running) {
+        const HWND fg = GetForegroundWindow();
+        const bool is_front = std::any_of(app_.windows.begin(), app_.windows.end(),
+                                          [fg](const sys::TrackedWindow& w) { return w.hwnd == fg; });
+        rows_.push_back({Action::MinimizeOrFocus, is_front ? L"minimize" : L"open_in_full",
+                         is_front ? DT(L"Minimize", L"Minimizar") : DT(L"Bring to front", L"Traer al frente"),
+                         false, {}});
+    }
+    if (!app_.exe_path.empty()) {
+        rows_.push_back({Action::OpenLocation, L"folder_open",
+                         DT(L"Open file location", L"Abrir ubicación"), false, {}});
+    }
+    if (running) {
+        const std::wstring close_lbl = app_.windows.size() > 1
+            ? (std::wstring(DT(L"Close all (", L"Cerrar todas (")) + std::to_wstring(app_.windows.size()) + L")")
+            : std::wstring(DT(L"Close window", L"Cerrar ventana"));
+        rows_.push_back({Action::CloseAll, L"close", close_lbl, true, {}});
+    }
+
+    constexpr float kMenuW = 224.0f;
+    constexpr float kHeadH = 30.0f;
+    constexpr float kRowH = 34.0f;
+    constexpr float kPadM = 8.0f;
+    content_w_ = kMenuW;
+    content_h_ = kPadM + kHeadH + 4.0f + static_cast<float>(rows_.size()) * kRowH + kPadM;
+    float y = kElev + kPadM + kHeadH + 4.0f;
+    for (Row& row : rows_) {
+        row.rect = D2D1::RectF(kElev + kPadM, y, kElev + content_w_ - kPadM, y + kRowH - 2.0f);
+        y += kRowH;
+    }
+
+    if (!Hwnd()) {
+        HMONITOR mon = MonitorFromPoint(POINT{anchor_x, bottom_y}, MONITOR_DEFAULTTONEAREST);
+        WindowOptions opts;
+        opts.no_activate = false;
+        opts.topmost = true;
+        if (!Create(L"LoomDesktop Dock Menu", 0, 0, 1, 1, loom::m3e::LoomDpiForMonitor(mon), opts)) return;
+    }
+    const float scale = DpiScale();
+    const int w = static_cast<int>(std::lround((content_w_ + 2.0f * kElev) * scale));
+    const int h = static_cast<int>(std::lround((content_h_ + 2.0f * kElev) * scale));
+    const int x = std::clamp(anchor_x - w / 2, static_cast<int>(work_area.left),
+                             std::max(static_cast<int>(work_area.left), static_cast<int>(work_area.right) - w));
+    const int top_y = std::max(static_cast<int>(work_area.top), bottom_y - h);
+    SetBounds(x, top_y, w, h);
+    open_ = true;
+    alpha_.Snap(0.18f);
+    alpha_.SetTarget(1.0f);
+    ShowActivated();
+    SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    RequestFrame();
+}
+
+void DockContextMenu::Dismiss() {
+    if (!open_) return;
+    open_ = false;
+    hover_ = -1;
+    pressed_ = -1;
+    alpha_.SetTarget(0.0f);
+    RequestFrame();
+    dock_.OnMenuClosed();
+}
+
+bool DockContextMenu::OnTick(float dt) {
+    const bool active = alpha_.Step(dt);
+    if (!open_ && !active && alpha_.value <= 0.01f && IsVisible()) {
+        Hide();
+        ReleaseGpuSurface();
+        return false;
+    }
+    return active;
+}
+
+void DockContextMenu::OnPointerMove(float x, float y) {
+    int h = -1;
+    for (size_t i = 0; i < rows_.size(); ++i) {
+        if (Contains(rows_[i].rect, x, y)) {
+            h = static_cast<int>(i);
+            break;
+        }
+    }
+    if (h != hover_) {
+        hover_ = h;
+        RequestFrame();
+    }
+}
+
+void DockContextMenu::OnPointerLeave() {
+    if (hover_ != -1) {
+        hover_ = -1;
+        RequestFrame();
+    }
+}
+
+void DockContextMenu::OnPointerDown(PointerButton button, float x, float y) {
+    if (button != PointerButton::Left) return;
+    pressed_ = -1;
+    for (size_t i = 0; i < rows_.size(); ++i) {
+        if (Contains(rows_[i].rect, x, y)) {
+            pressed_ = static_cast<int>(i);
+            break;
+        }
+    }
+    RequestFrame();
+}
+
+void DockContextMenu::OnPointerUp(PointerButton button, float x, float y) {
+    if (button != PointerButton::Left) return;
+    const int was = pressed_;
+    pressed_ = -1;
+    int hit = -1;
+    for (size_t i = 0; i < rows_.size(); ++i) {
+        if (Contains(rows_[i].rect, x, y)) {
+            hit = static_cast<int>(i);
+            break;
+        }
+    }
+    if (hit < 0 || hit != was) {
+        RequestFrame();
+        return;
+    }
+    const Action act = rows_[static_cast<size_t>(hit)].action;
+    const sys::AppEntry app = app_;
+    Dismiss();
+    switch (act) {
+        case Action::Launch:
+            if (!app.launch.empty()) sys::LaunchShell(app.launch.c_str());
+            else if (!app.exe_path.empty()) sys::LaunchShell(app.exe_path.c_str());
+            break;
+        case Action::TogglePin:
+            dock_.TogglePinById(app.id);
+            break;
+        case Action::MinimizeOrFocus:
+            if (!app.windows.empty()) {
+                const HWND fg = GetForegroundWindow();
+                const bool is_front = std::any_of(app.windows.begin(), app.windows.end(),
+                                                  [fg](const sys::TrackedWindow& w) { return w.hwnd == fg; });
+                if (is_front) {
+                    for (const auto& w : app.windows) ShowWindowAsync(w.hwnd, SW_MINIMIZE);
+                } else {
+                    sys::ActivateWindow(app.windows.back().hwnd);
+                }
+            }
+            break;
+        case Action::OpenLocation:
+            if (!app.exe_path.empty()) {
+                const std::wstring arg = L"/select,\"" + app.exe_path + L"\"";
+                ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+            }
+            break;
+        case Action::CloseAll:
+            for (const auto& w : app.windows) sys::RequestClose(w.hwnd);
+            break;
+    }
+}
+
+void DockContextMenu::OnKeyDown(UINT vk) {
+    if (vk == VK_ESCAPE) Dismiss();
+}
+
+bool DockContextMenu::OnMessage(UINT msg, WPARAM wp, LPARAM, LRESULT&) {
+    if (msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE && open_) {
+        Dismiss();
+    }
+    return false;
+}
+
+void DockContextMenu::OnRender(ID2D1DeviceContext5* ctx, float, float) {
+    Painter p(ctx);
+    const float v = std::clamp(alpha_.value, 0.0f, 1.0f);
+    const D2D1_RECT_F bg = D2D1::RectF(kElev, kElev, kElev + content_w_, kElev + content_h_);
+    const float rad = macos_mode_ ? 16.0f : iis::rounding::kNormal;
+    const float dy = (1.0f - v) * 8.0f;
+    ctx->SetTransform(D2D1::Matrix3x2F::Translation(0.0f, dy));
+    p.PushOpacity(v);
+    if (macos_mode_) {
+        p.GlassPanel(bg, rad, colors_.layer0, dark_, 0.90f, true);
+    } else {
+        p.Shadow(bg, rad, ColorRgba{0, 0, 0, 0.48f}, 10.0f, 3.0f);
+        p.FillRoundRect(bg, rad, SurfaceFill(colors_.layer0));
+        p.StrokeRoundRect(bg, rad, colors_.layer0_border, 1.0f);
+    }
+
+    // App name header + subtle status badge
+    const D2D1_RECT_F head = D2D1::RectF(bg.left + 12.0f, bg.top + 8.0f, bg.right - 12.0f, bg.top + 34.0f);
+    const std::wstring title = app_.name.empty() ? DT(L"Application", L"Aplicación") : app_.name;
+    p.Text(title, D2D1::RectF(head.left, head.top, head.right - 56.0f, head.bottom),
+           colors_.on_layer0, FontSpec{fonts::kMain, 12.5f, 700.0f, -1.0f});
+    const std::wstring sub = !app_.windows.empty()
+        ? (std::to_wstring(app_.windows.size()) + (app_.windows.size() == 1 ? DT(L" win", L" vent.") : DT(L" wins", L" vents.")))
+        : (app_.pinned ? DT(L"Pinned", L"Fijada") : L"");
+    if (!sub.empty()) {
+        p.Text(sub, D2D1::RectF(head.right - 56.0f, head.top, head.right, head.bottom),
+               colors_.subtext, FontSpec{fonts::kMain, 11.0f, 500.0f, -1.0f}, DWRITE_TEXT_ALIGNMENT_TRAILING);
+    }
+    p.FillRect(D2D1::RectF(bg.left + 10.0f, bg.top + 37.0f, bg.right - 10.0f, bg.top + 38.0f),
+               colors_.outline_variant.WithAlpha(0.45f));
+
+    for (size_t i = 0; i < rows_.size(); ++i) {
+        const Row& row = rows_[i];
+        const bool hov = static_cast<int>(i) == hover_;
+        const bool prs = static_cast<int>(i) == pressed_;
+        if (hov || prs) {
+            const ColorRgba hbg = row.destructive
+                ? colors_.error.WithAlpha(prs ? 0.24f : 0.16f)
+                : (macos_mode_ ? ColorRgba{0.04f, 0.52f, 1.0f, prs ? 0.85f : 0.72f}
+                               : (prs ? colors_.layer1_active : colors_.layer1_hover));
+            p.FillRoundRect(row.rect, macos_mode_ ? 8.0f : iis::rounding::kSmall, hbg);
+        }
+        const ColorRgba fg = row.destructive
+            ? (hov ? colors_.error : colors_.on_layer0)
+            : ((hov && macos_mode_) ? ColorRgba{1.0f, 1.0f, 1.0f, 1.0f} : colors_.on_layer0);
+        const float rcy = (row.rect.top + row.rect.bottom) * 0.5f;
+        p.Icon(row.icon, row.rect.left + 16.0f, rcy, 17.5f, fg, 0.0f);
+        p.Text(row.label, D2D1::RectF(row.rect.left + 32.0f, row.rect.top, row.rect.right - 8.0f, row.rect.bottom),
+               fg, FontSpec{fonts::kMain, 12.5f, 500.0f, -1.0f});
+    }
+
+    p.PopLayer();
+    ctx->SetTransform(D2D1::Matrix3x2F::Identity());
 }
 
 // ======================================================================================
@@ -391,6 +639,8 @@ bool Dock::Init(const ii::Colors& colors, bool taskbar_hidden) {
 
     preview_ = std::make_unique<DockPreview>(*this);
     preview_->SetColors(colors_);
+    menu_ = std::make_unique<DockContextMenu>(*this);
+    menu_->SetColors(colors_);
 
     // An auto-hiding bottom taskbar reveals itself from that edge: leave it alone.
     bool auto_hide = false;
@@ -418,6 +668,7 @@ void Dock::OnCreated() {
 void Dock::SetColors(const ii::Colors& colors) {
     colors_ = colors;
     if (preview_) preview_->SetColors(colors);
+    if (menu_) menu_->SetColors(colors);
     if (IsVisible()) RequestFrame();
 }
 
@@ -425,6 +676,7 @@ void Dock::SetForeground(const sys::ActiveWindowInfo& info) {
     if (info.shell_overlay != shell_overlay_) {
         shell_overlay_ = info.shell_overlay;
         if (shell_overlay_ && preview_) preview_->Dismiss();
+        if (shell_overlay_ && menu_) menu_->Dismiss();
     }
     if (shell_overlay_) {
         // Start opens where the taskbar would be, right over the dock: slide away until it closes.
@@ -448,6 +700,7 @@ void Dock::ApplySuppression() {
     const bool hide_now = !enabled_ || (fullscreen_hidden_ && !start_open_);
     if (hide_now) {
         if (preview_) preview_->Dismiss();
+        if (menu_) menu_->Dismiss();
         reveal_.Snap(0.0f);
         Hide();
         if (edge_) edge_->Hide();
@@ -526,6 +779,7 @@ void Dock::SetMacOsMode(bool on, bool dark) {
     macos_mode_ = on;
     dark_ = dark;
     if (preview_) preview_->SetMacOsMode(on, dark);
+    if (menu_) menu_->SetMacOsMode(on, dark);
     const SpringSpec spec = on ? SpringSpec{460.0f, 0.72f} : iis::motion::kElementMoveFast;
     apps_mag_.spec = spec;
     for (auto& it : items_) it.mag.spec = spec;
@@ -584,7 +838,8 @@ void Dock::UpdateMagnify() {
 }
 
 bool Dock::WantShown() const {
-    return pinned_ || hovered_ || preview_hovered_ || edge_hovered_ || desktop_focused_ || start_open_ || (preview_ && preview_->IsOpen());
+    return pinned_ || hovered_ || preview_hovered_ || edge_hovered_ || desktop_focused_ || start_open_ ||
+           drag_active_ || (preview_ && preview_->IsOpen()) || (menu_ && menu_->IsOpen());
 }
 
 void Dock::SetStartIcon(const std::string& id) {
@@ -625,6 +880,54 @@ void Dock::OnEdgeHover() {
 void Dock::ActivateFromPreview(HWND hwnd) {
     if (preview_) preview_->Dismiss();
     sys::ActivateWindow(hwnd);
+}
+
+void Dock::OnMenuClosed() {
+    UpdateReveal();
+}
+
+void Dock::TogglePinById(const std::wstring& id) {
+    for (size_t i = 0; i < items_.size(); ++i) {
+        if (!items_[i].gone && items_[i].app.id == id) {
+            TogglePin(i);
+            return;
+        }
+    }
+    auto it = std::find_if(pins_.begin(), pins_.end(), [&](const sys::PinnedApp& p) { return p.id == id; });
+    if (it != pins_.end()) {
+        pins_.erase(it);
+        SavePins();
+        tracker_.SetPins(pins_);
+    }
+}
+
+void Dock::RebuildPinsFromItems() {
+    std::vector<sys::PinnedApp> next;
+    for (const Item& it : items_) {
+        if (it.gone || !it.app.pinned) continue;
+        auto existing = std::find_if(pins_.begin(), pins_.end(), [&](const sys::PinnedApp& p) { return p.id == it.app.id; });
+        if (existing != pins_.end()) {
+            next.push_back(*existing);
+        } else {
+            next.push_back({it.app.id, it.app.launch, it.app.name, it.app.exe_path});
+        }
+    }
+    pins_ = std::move(next);
+    SavePins();
+    tracker_.SetPins(pins_);
+}
+
+void Dock::OpenContextMenu(size_t index) {
+    if (!menu_ || index >= items_.size() || items_[index].gone) return;
+    if (preview_) preview_->Dismiss();
+    RECT r{};
+    GetWindowRect(Hwnd(), &r);
+    const float scale = U();
+    const Item& it = items_[index];
+    const int anchor = r.left + static_cast<int>(std::lround((it.rect.left + it.rect.right) * 0.5f * scale));
+    const int bottom = r.top + static_cast<int>(std::lround((std::min(it.rect.top, apps_rect_.top) - 4.0f) * scale));
+    menu_->Present(it.app, anchor, bottom, work_);
+    UpdateReveal();
 }
 
 // ---------------------------------------------------------------------------- placement
@@ -1000,6 +1303,49 @@ void Dock::OnPointerMove(float x, float y) {
     if (!hovered_ && magnify_) Grow(true);
     hovered_ = true;
     pointer_x_ = x;
+    if (drag_index_ != static_cast<size_t>(-1) && drag_index_ < items_.size()) {
+        if (!drag_active_ && std::fabs(x - drag_start_x_) > 7.0f) {
+            drag_active_ = true;
+            if (preview_) preview_->Dismiss();
+            if (menu_) menu_->Dismiss();
+        }
+        if (drag_active_) {
+            drag_x_ = x;
+            // Live swap with adjacent item when dragged across its horizontal center.
+            const bool cur_pinned = items_[drag_index_].app.pinned;
+            size_t swap_to = drag_index_;
+            if (drag_index_ > 0) {
+                const Item& left = items_[drag_index_ - 1];
+                if (!left.gone && left.app.pinned == cur_pinned && x < (left.rect.left + left.rect.right) * 0.5f) {
+                    swap_to = drag_index_ - 1;
+                }
+            }
+            if (swap_to == drag_index_ && drag_index_ + 1 < items_.size()) {
+                const Item& right = items_[drag_index_ + 1];
+                if (!right.gone && right.app.pinned == cur_pinned && x > (right.rect.left + right.rect.right) * 0.5f) {
+                    swap_to = drag_index_ + 1;
+                }
+            }
+            // Dragging an unpinned running app left into the pinned group auto-pins it right there!
+            if (swap_to == drag_index_ && !cur_pinned && drag_index_ > 0) {
+                const Item& left = items_[drag_index_ - 1];
+                if (!left.gone && left.app.pinned && x < (left.rect.left + left.rect.right) * 0.5f) {
+                    items_[drag_index_].app.pinned = true;
+                    swap_to = drag_index_ - 1;
+                    drag_reordered_ = true;
+                }
+            }
+            if (swap_to != drag_index_) {
+                std::swap(items_[drag_index_], items_[swap_to]);
+                drag_index_ = swap_to;
+                pressed_index_ = swap_to;
+                hover_index_ = swap_to;
+                drag_reordered_ = true;
+            }
+            RequestFrame();
+            return;
+        }
+    }
     UpdateMagnify();
     size_t index = 0;
     const Hit hit = HitTest(x, y, &index);
@@ -1017,6 +1363,7 @@ void Dock::OnPointerMove(float x, float y) {
 }
 
 void Dock::OnPointerLeave() {
+    if (drag_active_) return;
     hovered_ = false;
     pointer_x_ = -1.0f;
     UpdateMagnify();
@@ -1029,12 +1376,38 @@ void Dock::OnPointerLeave() {
     RequestFrame();
 }
 
-void Dock::OnPointerDown(PointerButton, float x, float y) {
-    pressed_hit_ = HitTest(x / eff_scale_, y / eff_scale_, &pressed_index_);
+void Dock::OnPointerDown(PointerButton button, float x, float y) {
+    const float ux = x / eff_scale_;
+    const float uy = y / eff_scale_;
+    pressed_hit_ = HitTest(ux, uy, &pressed_index_);
+    if (button == PointerButton::Left && pressed_hit_ == Hit::App && pressed_index_ < items_.size() && !items_[pressed_index_].gone) {
+        drag_index_ = pressed_index_;
+        drag_start_x_ = ux;
+        drag_x_ = ux;
+        drag_active_ = false;
+        drag_reordered_ = false;
+        SetCapture(Hwnd());
+    }
     RequestFrame();
 }
 
 void Dock::OnPointerUp(PointerButton button, float x, float y) {
+    const bool was_dragging = drag_active_;
+    const bool was_reordered = drag_reordered_;
+    if (drag_index_ != static_cast<size_t>(-1)) {
+        drag_index_ = static_cast<size_t>(-1);
+        drag_active_ = false;
+        drag_reordered_ = false;
+        if (GetCapture() == Hwnd()) ReleaseCapture();
+    }
+    if (was_dragging) {
+        pressed_hit_ = Hit::None;
+        if (was_reordered) RebuildPinsFromItems();
+        UpdateReveal();
+        RequestFrame();
+        return;
+    }
+
     size_t index = 0;
     const Hit hit = HitTest(x / eff_scale_, y / eff_scale_, &index);
     const Hit pressed = pressed_hit_;
@@ -1050,7 +1423,7 @@ void Dock::OnPointerUp(PointerButton button, float x, float y) {
         case Hit::App:
             if (button == PointerButton::Left) ClickApp(index);
             else if (button == PointerButton::Middle) sys::LaunchShell(items_[index].app.launch.c_str());
-            else if (button == PointerButton::Right) TogglePin(index);
+            else if (button == PointerButton::Right) OpenContextMenu(index);
             break;
         case Hit::Apps:
             if (on_apps) on_apps();
@@ -1092,6 +1465,18 @@ bool Dock::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
             Reposition();
             result = 0;
             return true;
+        case WM_CAPTURECHANGED:
+            if (drag_index_ != static_cast<size_t>(-1)) {
+                const bool reordered = drag_reordered_;
+                drag_index_ = static_cast<size_t>(-1);
+                drag_active_ = false;
+                drag_reordered_ = false;
+                pressed_hit_ = Hit::None;
+                if (reordered) RebuildPinsFromItems();
+                UpdateReveal();
+                RequestFrame();
+            }
+            return false;
         case WM_DESTROY:
             DeregisterShellHookWindow(Hwnd());
             appbar_.Unregister();
@@ -1209,7 +1594,7 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w_dip, float h_dip) {
         p.GlassPanel(bg, dock_rad, colors_.layer0, dark_, 0.64f, true);
     } else {
         p.Shadow(bg, dock_rad, ColorRgba{0, 0, 0, 0.40f});
-        p.FillRoundRect(bg, dock_rad, colors_.layer0);
+        p.FillRoundRect(bg, dock_rad, SurfaceFill(colors_.layer0));
         p.StrokeRoundRect(bg, dock_rad, colors_.layer0_border, 1.0f);
     }
 
@@ -1287,17 +1672,26 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w_dip, float h_dip) {
         it.base_cx = bx + kButton * pv * 0.5f;
         it.rect = D2D1::RectF(x, line - side, x + bw, line);
         if (pv > 0.01f) {
-            const float bounce_y = std::clamp(it.bounce.value, -16.0f, 5.0f);
-            const D2D1_RECT_F clip_r = D2D1::RectF(it.rect.left - 4.0f, it.rect.top + std::min(0.0f, bounce_y) - 4.0f,
-                                                   it.rect.right + 4.0f, it.rect.bottom + 4.0f);
+            const bool dragging_this = drag_active_ && idx == drag_index_;
+            const float drag_dx = dragging_this ? std::clamp(drag_x_ - (x + bw * 0.5f), -26.0f, 26.0f) : 0.0f;
+            const float drag_lift = dragging_this ? -6.0f : 0.0f;
+            const float bounce_y = std::clamp(it.bounce.value, -16.0f, 5.0f) + drag_lift;
+            const D2D1_RECT_F clip_r = D2D1::RectF(it.rect.left - 30.0f, it.rect.top + std::min(0.0f, bounce_y) - 6.0f,
+                                                   it.rect.right + 30.0f, it.rect.bottom + 4.0f);
             p.Ctx()->PushAxisAlignedClip(clip_r, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
             p.PushOpacity(pv);
-            const D2D1_RECT_F full = D2D1::RectF(x + (bw - side) * 0.5f, it.rect.top, x + (bw + side) * 0.5f, it.rect.bottom);
+            const D2D1_RECT_F full = D2D1::RectF(x + (bw - side) * 0.5f + drag_dx, it.rect.top,
+                                                 x + (bw + side) * 0.5f + drag_dx, it.rect.bottom);
             const bool pressed = pressed_hit_ == Hit::App && idx == pressed_index_;
-            p.FillRoundRect(full, iis::rounding::kNormal * m, pressed ? colors_.layer1_active : Over(colors_.layer1_hover, it.hover.value));
+            if (dragging_this) {
+                p.FillRoundRect(full, iis::rounding::kNormal * m, colors_.primary_container.WithAlpha(0.52f));
+                p.StrokeRoundRect(full, iis::rounding::kNormal * m, colors_.primary.WithAlpha(0.75f), 1.4f);
+            } else {
+                p.FillRoundRect(full, iis::rounding::kNormal * m, pressed ? colors_.layer1_active : Over(colors_.layer1_hover, it.hover.value));
+            }
 
             // The dots stay on the line; the icon grows above them and jumps smoothly on arrival/launch.
-            const float icon = kIconSize * m;
+            const float icon = kIconSize * m * (dragging_this ? 1.08f : 1.0f);
             const float stretch = std::clamp(-bounce_y / 14.0f, -0.18f, 0.35f);
             const float iw = icon * (1.0f - stretch * 0.14f);
             const float ih = icon * (1.0f + stretch * 0.16f);

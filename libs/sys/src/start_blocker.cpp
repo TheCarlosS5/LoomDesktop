@@ -11,7 +11,7 @@ namespace {
 
 constexpr ULONG_PTR kTag = 0x4C4F4F4D;  // 'LOOM': our own injected keys pass untouched
 
-enum class EmitKind { StartTrigger, PowerTrigger, SearchTrigger, AltTabTrigger, ComboStart, SingleKey };
+enum class EmitKind { StartTrigger, PowerTrigger, SearchTrigger, AltTabTrigger, LangTrigger, ComboStart, SingleKey };
 
 struct EmitTask {
     EmitKind kind = EmitKind::StartTrigger;
@@ -180,6 +180,8 @@ void StartBlocker::EmitLoop() {
             EmitTap(StartBlocker::kSearchTriggerVk);
         } else if (task.kind == EmitKind::AltTabTrigger) {
             EmitTap(StartBlocker::kAltTabTriggerVk);
+        } else if (task.kind == EmitKind::LangTrigger) {
+            EmitTap(StartBlocker::kLangTriggerVk);
         } else if (task.kind == EmitKind::ComboStart) {
             INPUT in[] = {
                 Key(task.win_vk, false),
@@ -385,6 +387,12 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
             s.win_consumed_by_loom = true;
             s.search_swallowed_vk = vk;
             QueueEmit(EmitTask{EmitKind::SearchTrigger});
+            return 1;
+        }
+        if (!s.win_forwarded && vk == VK_SPACE && !Held(VK_CONTROL) && !Held(VK_MENU) && !Held(VK_SHIFT)) {
+            s.win_consumed_by_loom = true;
+            s.search_swallowed_vk = vk;
+            QueueEmit(EmitTask{EmitKind::LangTrigger});
             return 1;
         }
         s.last_combo = GetTickCount64();

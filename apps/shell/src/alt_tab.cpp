@@ -388,7 +388,7 @@ void AltTabSwitcher::OnRender(ID2D1DeviceContext5* ctx, float, float) {
         p.GlassPanel(panel_, rad, colors_.layer0, dark_, 0.90f, true);
     } else {
         p.Shadow(panel_, rad, ColorRgba{0, 0, 0, 0.52f}, 14.0f, 4.0f);
-        p.FillRoundRect(panel_, rad, colors_.layer0);
+        p.FillRoundRect(panel_, rad, SurfaceFill(colors_.layer0));
         p.StrokeRoundRect(panel_, rad, colors_.layer0_border, 1.0f);
     }
 

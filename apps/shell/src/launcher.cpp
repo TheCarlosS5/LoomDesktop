@@ -559,7 +559,7 @@ void Launcher::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
         p.GlassPanel(content_, rad, colors_.layer0, dark_, 0.92f, true);
     } else {
         p.Shadow(content_, rad, ColorRgba{0, 0, 0, 0.45f});
-        p.FillRoundRect(content_, rad, colors_.layer2);
+        p.FillRoundRect(content_, rad, SurfaceFill(colors_.layer2));
     }
     p.PushRoundMask(content_, rad);
 

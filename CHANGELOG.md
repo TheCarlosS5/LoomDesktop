@@ -20,6 +20,21 @@ Nuevos efectos de ventanas **Android** (recogida y lanzamiento en squircle desde
 - **Solución definitiva de `Alt + Tab` en Windows 11 (`StartBlocker` + `AltTabSwitcher`)**:
   - `AltTabSwitcher` ahora opera como ventana `WS_EX_NOACTIVATE` mientras navegas con `Alt` mantenido, y el disparador `WM_HOTKEY (0x9A)` de permisos de foco se emite únicamente al soltar `Alt` (`CommitSession`). Esto elimina de raíz la carrera de foco de DWM/Windows 11 que pausaba `WH_KEYBOARD_LL` ~250 ms y dejaba escapar `Conmutación de tareas` (`XamlExplorerHostIslandWindow`).
   - Eliminado `GetWindowTextW` y el falso positivo sobre `XamlExplorerHostIslandWindow` en `IsWindowsAltTabForeground()`.
+- **Transparencia global de superficies (`m3e::SetSurfaceTransparency` / `SurfaceFill`)**:
+  - La transparencia (`0%–70%`) ahora se aplica en vivo a **todas** las superficies de Loom (barra superior, Hub superior, Dock, menús y miniaturas del Dock, paneles izquierdo y derecho, widgets de escritorio, editor de widgets, menú Inicio, buscador, `Alt + Tab`, píldora de esquina, OSD y ajustes) manteniendo texto e iconos al 100% de nitidez.
+- **Dock pulido con arrastre y menú contextual nativo (`Dock` + `DockContextMenu`)**:
+  - Arrastra cualquier icono horizontalmente en el Dock para reordenar apps fijadas y abiertas (arrastrar una app abierta hacia la zona fijada la fija automáticamente en esa posición).
+  - Clic derecho sobre cualquier icono abre un menú contextual nativo M3E / macOS Glass con **Abrir / Nueva ventana**, **Fijar / Desfijar del dock**, **Minimizar / Traer al frente**, **Abrir ubicación** y **Cerrar ventana(s)**.
+- **Selector de idioma de teclado `Win + Espacio` en Loom + ocultado en pantalla completa sin bordes (`CornerPill` + `StartBlocker`)**:
+  - `Win + Espacio` ahora es interceptado por Loom (`kLangTriggerVk = 0x9B`) para alternar la distribución de teclado mostrando la píldora OSD animada de Loom (`Español (Colombia) · ESO`, `English · ENU`, etc.) sin abrir el panel de Windows.
+  - `CornerPill` ahora detecta también apps y juegos en **modo ventana sin bordes a pantalla completa** para ocultarse siempre.
+- **Widgets con sombreado personalizable y rejilla de alineación activable (`DesktopWidgets` + `WidgetGridOverlay`)**:
+  - Sombreado configurable en 4 niveles (`Ninguno / Suave / Medio / Alto`) desde el editor de widgets y `Configuración → Extras`.
+  - Nueva rejilla translúcida click-through de **24 DIP** activable/desactivable (`Rejilla: Sí / No`) con ajuste magnético en tiempo real al arrastrar widgets para alinearlos parejos.
+- **Panel izquierdo ampliado con 6 herramientas y orden personalizable (`SidebarLeft`)**:
+  - Nuevas herramientas nativas junto a **IA** e **Imágenes**: **Notas rápidas** (persistentes), **Calculadora científica** (con vista previa en vivo e historial copiable), **Historial de portapapeles** en vivo y **Temporizador de enfoque** con aviso sonoro.
+  - Botón de edición en la barra superior del panel izquierdo para reordenar las herramientas a gusto (guardado en `settings.json`).
+- **Documentación**: añadida la regla obligatoria de conectar cada nueva integración con todo el sistema de personalización en `docs/vault/Para agentes.md` y `docs/ARCHITECTURE.md`.
 
 ## [1.4.2] — 2026-12-09
 

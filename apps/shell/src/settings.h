@@ -56,6 +56,9 @@ struct LoomSettings {
 
     // Desktop widgets / media
     bool lyrics = false;              // synced lyrics from lrclib.net (sends the song's title and artist)
+    int widget_shadow = 2;            // 0 none, 1 soft, 2 medium, 3 deep
+    bool widget_grid = true;          // snap-to-grid + visible alignment grid while editing widgets
+    std::string left_tabs = "ai,images,notes,calc,clips,timer";  // Left sidebar tool order (comma-separated ids)
 
     // System
     bool hide_taskbar = true;         // applies at the next start

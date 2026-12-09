@@ -1111,15 +1111,15 @@ void IiBar::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     layout_ = ComputeLayout(w, h);
     Painter p(ctx);
 
-    const float base_alpha = std::clamp(1.0f - static_cast<float>(bar_transparency_) / 100.0f, 0.18f, 1.0f);
+    const float base_alpha = SurfaceOpacity();
     const ColorRgba bar_bg = colors_.layer0.WithAlpha(base_alpha);
     const ColorRgba rim = macos_mode_ ? ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.20f : 0.65f}
                                       : colors_.layer0_border.WithAlpha(std::max(0.35f, base_alpha));
-    const ColorRgba sub_bg = colors_.layer1.WithAlpha(bar_style_ == 2 ? 0.0f : (macos_mode_ ? 0.34f : std::min(1.0f, base_alpha + 0.08f)));
+    const ColorRgba sub_bg = colors_.layer1.WithAlpha(bar_style_ == 2 ? 0.0f : (macos_mode_ ? 0.34f * base_alpha : std::min(1.0f, base_alpha + 0.06f)));
 
     if (bar_style_ == 0) {
         if (macos_mode_) {
-            p.GlassPanel(D2D1::RectF(-1.0f, -1.0f, w + 1.0f, h), 0.0f, colors_.layer0, dark_, base_alpha, false);
+            p.GlassPanel(D2D1::RectF(-1.0f, -1.0f, w + 1.0f, h), 0.0f, colors_.layer0, dark_, 0.94f, false);
         } else {
             p.FillRect(D2D1::RectF(0, 0, w, h), bar_bg);
             if (bar_transparency_ > 0) {
@@ -1128,7 +1128,7 @@ void IiBar::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         }
     } else if (bar_style_ == 1) {
         if (macos_mode_) {
-            p.GlassPanel(layout_.bar_frame, iis::rounding::kFull, colors_.layer0, dark_, base_alpha, false);
+            p.GlassPanel(layout_.bar_frame, iis::rounding::kFull, colors_.layer0, dark_, 0.94f, false);
         } else {
             p.FillRoundRect(layout_.bar_frame, iis::rounding::kFull, bar_bg);
             p.StrokeRoundRect(layout_.bar_frame, iis::rounding::kFull, rim, 1.0f);
@@ -1146,7 +1146,7 @@ void IiBar::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
 
         if (bar_style_ == 2) {
             if (macos_mode_) {
-                p.GlassPanel(r, iis::rounding::kFull, colors_.layer0, dark_, base_alpha, false);
+                p.GlassPanel(r, iis::rounding::kFull, colors_.layer0, dark_, 0.94f, false);
             } else {
                 p.FillRoundRect(r, iis::rounding::kFull, bar_bg);
                 p.StrokeRoundRect(r, iis::rounding::kFull, rim, 1.0f);
