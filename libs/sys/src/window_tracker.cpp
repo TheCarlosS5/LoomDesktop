@@ -220,6 +220,15 @@ void WindowTracker::SetPins(std::vector<PinnedApp> pins) {
     });
 }
 
+void WindowTracker::SetOrder(std::vector<PinnedApp> pins, std::vector<std::wstring> running_order) {
+    if (!thread_) return;
+    thread_->Post([this, pins = std::move(pins), running_order = std::move(running_order)]() mutable {
+        pins_ = std::move(pins);
+        order_ = std::move(running_order);
+        Refresh();
+    });
+}
+
 std::wstring WindowTracker::NameFor(const std::wstring& id, const std::wstring& exe) {
     if (auto it = names_.find(id); it != names_.end()) return it->second;
     std::wstring name;

@@ -39,9 +39,9 @@ constexpr float kSwatch = 30.0f;
 // Control keys
 constexpr int kChoiceMode = 1, kChoiceSource = 2, kChoiceVariant = 3, kChoiceContrast = 4, kChoiceTone = 5;
 constexpr int kChoiceUiScale = 6, kChoiceLeftW = 7, kChoiceRightW = 8, kChoiceDockSize = 9, kChoiceSeason = 70;
-constexpr int kChoicePreset = 71, kChoiceBarStyle = 72, kChoiceBarTransp = 73, kChoiceBarCenter = 74, kChoiceWindowFx = 75, kChoiceWidgetShadow = 76;
+constexpr int kChoicePreset = 71, kChoiceBarStyle = 72, kChoiceBarTransp = 73, kChoiceBarCenter = 74, kChoiceWindowFx = 75, kChoiceWidgetShadow = 76, kChoiceNotifPos = 77;
 constexpr int kSwClock = 10, kSwCorners = 11, kSwUtil = 12, kSwTray = 13, kSwTrayMono = 14, kSwEdge = 15, kSwLyrics = 16, kSwSnow = 17;
-constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22, kSwDockStartLeft = 23, kSwDockMagnify = 24, kSwCornerPill = 25, kSwWidgetGrid = 26;
+constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22, kSwDockStartLeft = 23, kSwDockMagnify = 24, kSwCornerPill = 25, kSwWidgetGrid = 26, kSwNotif = 27;
 
 // Percent steps offered for sizes & bar transparency.
 constexpr int kUiScales[] = {80, 90, 100, 110, 125, 150};
@@ -61,7 +61,7 @@ int IndexOf(const int (&steps)[N], int value) {
 }
 
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32, kSwGameMode = 33, kSwAltTab = 34;
-constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80, kLinkBar = 90, kLinkSticker = 95;
+constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80, kLinkBar = 90, kLinkSticker = 95, kLinkNotifTest = 98;
 
 bool StartAllBackDetected() {
     static const bool found = [] {
@@ -331,6 +331,7 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kSwDockMagnify: s.dock_magnify = !s.dock_magnify; break;
                     case kSwCornerPill: s.corner_pill = !s.corner_pill; break;
                     case kSwWidgetGrid: s.widget_grid = !s.widget_grid; break;
+                    case kSwNotif: s.notifications_enabled = !s.notifications_enabled; break;
                     case kSwSnow: s.snow = !s.snow; break;
                     default: break;
                 }
@@ -384,6 +385,7 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kChoiceBarCenter: s.bar_center_mode = std::clamp(index, 0, 1); break;
                     case kChoiceWindowFx: s.window_fx = kWindowFxIds[std::clamp(index, 0, 4)]; break;
                     case kChoiceWidgetShadow: s.widget_shadow = std::clamp(index, 0, 3); break;
+                    case kChoiceNotifPos: s.notifications_pos = std::clamp(index, 0, 2); break;
                     default: break;
                 }
             });
@@ -470,6 +472,9 @@ void SettingsWindow::RunLink(int key) {
                 Close();
                 on_open_widgets();
             }
+            break;
+        case kLinkNotifTest + 0:
+            if (on_test_notification) on_test_notification();
             break;
         case kLinkWallpaper + 0: {
             Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
@@ -1032,6 +1037,19 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
                     L"Android recoge las apps dentro de su icono del Dock con salto físico; macOS usa el efecto Genie de 72 tiras con brillo de cristal. Se pausan en Modo Juego y pantalla completa."),
                   colors_.subtext, iis::font_size::kSmaller);
 
+    y = Section(p, y + 10.0f, L"notifications", T(L"Loom notifications (Pixel style)", L"Notificaciones de Loom (estilo Pixel)"));
+    y = SwitchRow(p, y, kSwNotif, T(L"Show floating Pixel / Glass notifications", L"Mostrar notificaciones flotantes de Loom"),
+                  T(L"Animated Material 3 Expressive or macOS Glass banners with swipe-to-dismiss and hover-to-pause",
+                    L"Tarjetas animadas estilo Pixel M3E o macOS Glass con deslizar para descartar y pausa al pasar el ratón"),
+                  settings_.notifications_enabled);
+    y = Paragraph(p, y, T(L"Notification position", L"Posición de notificaciones"), colors_.on_layer1, iis::font_size::kSmallie);
+    y = Choices(p, y + 2.0f, kChoiceNotifPos,
+                {{L"north_east", T(L"Top right", L"Arriba derecha")},
+                 {L"vertical_align_top", T(L"Top center (Pixel)", L"Arriba centro (Pixel)")},
+                 {L"south_east", T(L"Bottom right", L"Abajo derecha")}},
+                std::clamp(settings_.notifications_pos, 0, 2));
+    y = Links(p, y, {{L"notifications_active", T(L"Test notification", L"Probar notificación")}}, kLinkNotifTest);
+
     y = Section(p, y + 10.0f, L"notifications_active", T(L"Notification sound", L"Sonido de notificaciones"));
     std::vector<Option> tones = {{L"window", T(L"Windows", L"Windows")}};
     int selected = 0;
@@ -1161,7 +1179,7 @@ void SettingsWindow::DrawAbout(Painter& p, float& y) {
     p.Icon(L"auto_awesome", body_.left + 28.0f, y + 28.0f, 30.0f, colors_.on_primary_container, 1.0f);
     p.Text(L"LoomDesktop", D2D1::RectF(body_.left + 70.0f, y + 4.0f, body_.right, y + 32.0f), colors_.on_layer1,
            Font(iis::font_size::kHuge, 700.0f));
-    p.Text(T(L"Version 1.5.0", L"Versión 1.5.0"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
+    p.Text(T(L"Version 1.6.0", L"Versión 1.6.0"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
            Font(iis::font_size::kSmall));
     y += 72.0f;
     y = Paragraph(p, y,
