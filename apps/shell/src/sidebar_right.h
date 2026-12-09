@@ -166,6 +166,8 @@ private:
     void DrawBluetoothList(m3e::Painter& p, D2D1_RECT_F body, float& y);
     void DrawSwitch(m3e::Painter& p, D2D1_RECT_F r, bool on, bool hover);
     void DrawTile(m3e::Painter& p, D2D1_RECT_F tr, const QsTile& tile, int index, bool editing);
+    void ToggleNightLight();
+    void RestoreNightLight();
     // the panel's sticker: an animated GIF the user picks (sticker.gif in Loom's data folder)
     void LoadSticker();
     void PickSticker();
@@ -197,6 +199,9 @@ private:
     std::map<std::wstring, MixerBitmap> mixer_bitmaps_;
     bool keep_awake_ = false;
     bool game_mode_ = false;
+    bool night_light_ = false;
+    bool has_orig_gamma_ = false;
+    WORD orig_gamma_[3][256]{};
 
     bool open_ = false;
     m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMove, 0.002f};

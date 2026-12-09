@@ -16,9 +16,11 @@ El proceso visible de Loom, en `apps/shell/src/`. [[shell-main]] lo arma y conec
   - [[edge_sliders]]: deslizadores de los bordes.
 - **Dock e Inicio:**
   - [[dock]]: dock con ampliación opcional, interacción con nieve, miniaturas y botón de inicio ([[start_icons]]).
+  - [[corner_pill]]: píldora flotante inferior derecha con idioma/teclado y Mostrar escritorio.
   - [[start_menu]]: Inicio propio.
   - [[power_overlay]]: pantalla centrada de opciones de energía (botón de apagado y `Alt+F4` en escritorio).
-  - [[launcher]]: buscador (Alt+Espacio).
+  - [[alt_tab]]: selector nativo `Alt+Tab` con miniaturas GPU DWM en vivo.
+  - [[launcher]]: buscador (`Alt+Espacio`, `Win+Q`, `Win+S`).
 - **Paneles:**
   - [[top_hub]]: hub superior centrado M3E (Resumen, Música, Rendimiento) al hacer clic en reloj, fecha, música o recursos.
   - [[sidebar_left]]: IA ([[gemini]]) e imágenes ([[booru]]).

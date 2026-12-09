@@ -1,6 +1,5 @@
 #include "settings_window.h"
 #include "start_icons.h"
-#include "stickers.h"
 #include "tones.h"
 
 #include "loom/m3e/render/gpu.h"
@@ -40,9 +39,9 @@ constexpr float kSwatch = 30.0f;
 // Control keys
 constexpr int kChoiceMode = 1, kChoiceSource = 2, kChoiceVariant = 3, kChoiceContrast = 4, kChoiceTone = 5;
 constexpr int kChoiceUiScale = 6, kChoiceLeftW = 7, kChoiceRightW = 8, kChoiceDockSize = 9, kChoiceSeason = 70;
-constexpr int kChoicePreset = 71, kChoiceBarStyle = 72, kChoiceBarTransp = 73;
+constexpr int kChoicePreset = 71, kChoiceBarStyle = 72, kChoiceBarTransp = 73, kChoiceBarCenter = 74;
 constexpr int kSwClock = 10, kSwCorners = 11, kSwUtil = 12, kSwTray = 13, kSwTrayMono = 14, kSwEdge = 15, kSwLyrics = 16, kSwSnow = 17;
-constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22, kSwDockStartLeft = 23, kSwDockMagnify = 24;
+constexpr int kSwDock = 20, kSwDockMono = 21, kSwDockPin = 22, kSwDockStartLeft = 23, kSwDockMagnify = 24, kSwCornerPill = 25;
 
 // Percent steps offered for sizes & bar transparency.
 constexpr int kUiScales[] = {80, 90, 100, 110, 125, 150};
@@ -60,8 +59,8 @@ int IndexOf(const int (&steps)[N], int value) {
     return best;
 }
 
-constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32, kSwGameMode = 33;
-constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80, kLinkBar = 90;
+constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32, kSwGameMode = 33, kSwAltTab = 34;
+constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80, kLinkBar = 90, kLinkSticker = 95;
 
 bool StartAllBackDetected() {
     static const bool found = [] {
@@ -326,8 +325,10 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kSwTaskbar: s.hide_taskbar = !s.hide_taskbar; break;
                     case kSwHotkey: s.launcher_hotkey = !s.launcher_hotkey; break;
                     case kSwStart: s.replace_start = !s.replace_start; break;
+                    case kSwAltTab: s.replace_alt_tab = !s.replace_alt_tab; break;
                     case kSwGameMode: s.game_mode = !s.game_mode; break;
                     case kSwDockMagnify: s.dock_magnify = !s.dock_magnify; break;
+                    case kSwCornerPill: s.corner_pill = !s.corner_pill; break;
                     case kSwSnow: s.snow = !s.snow; break;
                     default: break;
                 }
@@ -376,6 +377,7 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                         break;
                     case kChoiceBarStyle: s.bar_style = std::clamp(index, 0, 2); break;
                     case kChoiceBarTransp: s.bar_transparency = kBarTransps[std::clamp(index, 0, 4)]; break;
+                    case kChoiceBarCenter: s.bar_center_mode = std::clamp(index, 0, 1); break;
                     default: break;
                 }
             });
@@ -495,6 +497,12 @@ void SettingsWindow::RunLink(int key) {
                 s.bar_order = "left,media,workspaces,clock,right";
                 s.bar_hidden.clear();
             });
+            break;
+        case kLinkSticker + 0:
+            ChooseSticker(1);
+            break;
+        case kLinkSticker + 1:
+            ChooseSticker(0);
             break;
         default: break;
     }
@@ -669,7 +677,7 @@ float SettingsWindow::Links(Painter& p, float y, const std::vector<Option>& link
     float x = body_.left;
     for (size_t i = 0; i < links.size(); ++i) {
         const Option& o = links[i];
-        const float w = 24.0f + 22.0f + Painter::TextWidth(o.label, f);
+        const float w = 34.0f + 16.0f + 6.0f + Painter::TextWidth(o.label, f);
         if (x > body_.left && x + w > body_.right) {
             x = body_.left;
             y += kChoiceH + 5.0f;
@@ -805,6 +813,11 @@ void SettingsWindow::DrawBar(Painter& p, float& y) {
         y = Paragraph(p, y, T(L"Transparency", L"Transparencia"), colors_.on_layer1, iis::font_size::kSmallie);
         y = Choices(p, y + 2.0f, kChoiceBarTransp, topts, IndexOf(kBarTransps, settings_.bar_transparency));
     }
+    y = Paragraph(p, y, T(L"Center module", L"Módulo central"), colors_.on_layer1, iis::font_size::kSmallie);
+    y = Choices(p, y + 2.0f, kChoiceBarCenter,
+                {{L"bolt", T(L"Quick actions", L"Accesos rápidos")},
+                 {L"workspaces", T(L"Virtual desktops", L"Escritorios virtuales")}},
+                std::clamp(settings_.bar_center_mode, 0, 1));
     y = Links(p, y,
               {{L"drag_indicator", T(L"Edit bar order & modules", L"Editar orden y módulos de la barra")},
                {L"restart_alt", T(L"Reset", L"Restablecer")}},
@@ -856,14 +869,19 @@ void SettingsWindow::DrawDock(Painter& p, float& y) {
                   T(L"As in ii; turn off for full-color icons", L"Como en ii; desactívalo para ver los iconos a color"), settings_.dock_monochrome,
                   settings_.dock_enabled);
     y = SwitchRow(p, y, kSwDockPin, T(L"Keep the dock pinned", L"Fijar el dock"),
-                  T(L"Always visible; windows make room for it", L"Siempre visible; las ventanas le dejan su espacio"), settings_.dock_pinned,
-                  settings_.dock_enabled);
+                  T(L"Always visible; windows make room for it (configured here instead of on the dock)",
+                    L"Siempre visible; las ventanas le dejan su espacio (ahora se configura desde aquí)"),
+                  settings_.dock_pinned, settings_.dock_enabled);
     y = SwitchRow(p, y, kSwDockStartLeft, T(L"Start button on the left", L"Botón de inicio a la izquierda"),
                   T(L"First in the dock, as in Windows; off: last, as in ii", L"El primero del dock, como en Windows; desactivado: el último, como en ii"),
                   settings_.dock_start_left, settings_.dock_enabled);
     y = SwitchRow(p, y, kSwDockMagnify, T(L"Magnify under the pointer", L"Ampliar al pasar el ratón"),
                   T(L"The icons grow as the pointer passes, as on macOS", L"Los iconos crecen al pasar el ratón, como en macOS"), settings_.dock_magnify,
                   settings_.dock_enabled);
+    y = SwitchRow(p, y, kSwCornerPill, T(L"Show Desktop & keyboard pill", L"Píldora de idioma y Mostrar escritorio"),
+                  T(L"Floating pill in the bottom-right corner to switch keyboard layout and minimize all windows",
+                    L"Píldora flotante en la esquina inferior derecha para cambiar de idioma/teclado e ir al escritorio"),
+                  settings_.corner_pill);
     y = Section(p, y + 12.0f, L"straighten", T(L"Dock size", L"Tamaño del dock"));
     {
         std::vector<Option> opts;
@@ -903,99 +921,18 @@ std::wstring ExpandEnv(const std::wstring& s) {
 
 } // namespace
 
-ID2D1Bitmap1* SettingsWindow::StickerThumb(ID2D1DeviceContext5* ctx, const std::string& id) {
-    Thumb& t = thumbs_[id];
-    if (!t.image) {
-        if (!StickerCached(id)) return nullptr;
-        t.image = sys::DecodeAnimation(StickerCachePath(id), 120, 120, 1);
-        if (!t.image || t.image->frames.empty()) return nullptr;
-    }
-    const uint64_t gen = GpuContext::Get().Generation();
-    if (!t.bitmap || t.generation != gen) {
-        t.bitmap.Reset();
-        t.generation = gen;
-        const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
-                                                   D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-        ctx->CreateBitmap(D2D1::SizeU(static_cast<UINT32>(t.image->width), static_cast<UINT32>(t.image->height)), t.image->frames[0].data(),
-                          static_cast<UINT32>(t.image->width) * 4, props, &t.bitmap);
-    }
-    return t.bitmap.Get();
-}
-
-float SettingsWindow::StickerTiles(Painter& p, float y) {
-    constexpr float kTileW = 78.0f, kTileH = 90.0f, kGap = 6.0f;
-    const auto& catalog = StickerCatalog();
-    const bool has_file = GetFileAttributesW(sys::LoomDataPath(L"sticker.gif").c_str()) != INVALID_FILE_ATTRIBUTES;
-    const std::string current = has_file ? (settings_.sticker.empty() ? std::string("custom") : settings_.sticker) : std::string();
-    const FontSpec f = Font(iis::font_size::kSmaller, 500.0f);
-    // 0: none, 1..n: gallery, n+1: a file of your own.
-    const int count = static_cast<int>(catalog.size()) + 2;
-    float x = body_.left;
-    for (int i = 0; i < count; ++i) {
-        if (x > body_.left && x + kTileW > body_.right) {
-            x = body_.left;
-            y += kTileH + kGap;
-        }
-        const D2D1_RECT_F r = D2D1::RectF(x, y, x + kTileW, y + kTileH);
-        const bool gallery = i >= 1 && i <= static_cast<int>(catalog.size());
-        const std::string id = gallery ? catalog[static_cast<size_t>(i - 1)].id : (i == 0 ? "" : "custom");
-        const bool sel = id == current;
-        const bool hover = IsHover(HotId::Sticker, 0, i);
-        p.FillRoundRect(r, sel ? iis::rounding::kSmall : iis::rounding::kNormal,
-                        sel ? colors_.primary : hover ? colors_.secondary_container_hover : colors_.secondary_container);
-        const ColorRgba fg = sel ? colors_.on_primary : colors_.on_secondary_container;
-        const D2D1_RECT_F art = D2D1::RectF(r.left + 8.0f, r.top + 8.0f, r.right - 8.0f, r.bottom - 30.0f);
-        std::wstring label;
-        if (gallery) {
-            label = catalog[static_cast<size_t>(i - 1)].name;
-            if (ID2D1Bitmap1* bmp = StickerThumb(p.Ctx(), id)) {
-                const auto& img = thumbs_[id].image;
-                const float s = std::min((art.right - art.left) / img->width, (art.bottom - art.top) / img->height);
-                const float w = img->width * s, h = img->height * s;
-                const float cx = (art.left + art.right) * 0.5f, cy = (art.top + art.bottom) * 0.5f;
-                p.PushRoundMask(art, iis::rounding::kSmall);
-                p.DrawBitmap(bmp, D2D1::RectF(cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f));
-                p.PopLayer();
-            } else {
-                p.Icon(fetching_.count(id) ? L"downloading" : L"cloud_download", (art.left + art.right) * 0.5f, (art.top + art.bottom) * 0.5f,
-                       28.0f, fg);
-            }
-        } else {
-            label = i == 0 ? T(L"None", L"Ninguno") : T(L"Your file…", L"Tu archivo…");
-            p.Icon(i == 0 ? L"block" : L"folder_open", (art.left + art.right) * 0.5f, (art.top + art.bottom) * 0.5f, 30.0f, fg);
-        }
-        p.Text(label, D2D1::RectF(r.left + 4.0f, r.bottom - 28.0f, r.right - 4.0f, r.bottom - 6.0f), fg, f, DWRITE_TEXT_ALIGNMENT_CENTER);
-        hots_.push_back({r, HotId::Sticker, 0, i});
-        x += kTileW + kGap;
-    }
-    return y + kTileH + 10.0f;
-}
-
 void SettingsWindow::ChooseSticker(int index) {
-    const auto& catalog = StickerCatalog();
     auto applied = [this](const std::string& id) {
         Change([id](LoomSettings& s) { s.sticker = id; });
         if (on_sticker_changed) on_sticker_changed();
         RequestFrame();
     };
     if (index == 0) {
-        ApplySticker("");
+        DeleteFileW(sys::LoomDataPath(L"sticker.gif").c_str());
         applied("");
-    } else if (index <= static_cast<int>(catalog.size())) {
-        const std::string id = catalog[static_cast<size_t>(index - 1)].id;
-        if (StickerCached(id)) {
-            if (ApplySticker(id)) applied(id);
-        } else if (!fetching_.count(id)) {
-            fetching_.insert(id);
-            FetchSticker(id, Hwnd(), [this, id, applied](bool ok) {
-                fetching_.erase(id);
-                if (ok && ApplySticker(id)) applied(id);
-                RequestFrame();
-            });
-        }
     } else {
         std::wstring path;
-        if (PickFile(Hwnd(), T(L"Choose the panel's sticker", L"Elige el sticker del panel"), T(L"Images", L"Imágenes"),
+        if (PickFile(Hwnd(), T(L"Choose a custom GIF or image", L"Elige tu propio GIF o imagen"), T(L"Images", L"Imágenes"),
                      L"*.gif;*.png;*.webp", path) &&
             sys::DecodeAnimation(path, 64, 64, 1) && CopyFileW(path.c_str(), sys::LoomDataPath(L"sticker.gif").c_str(), FALSE)) {
             applied("custom");
@@ -1038,25 +975,16 @@ void SettingsWindow::ChooseTone(int index) {
 }
 
 void SettingsWindow::DrawExtras(Painter& p, float& y) {
-    if (!prefetched_) {
-        // Thumbnails for the gallery: fetched once, the first time this page is shown.
-        prefetched_ = true;
-        for (const StickerDef& d : StickerCatalog()) {
-            if (StickerCached(d.id) || fetching_.count(d.id)) continue;
-            fetching_.insert(d.id);
-            const std::string id = d.id;
-            FetchSticker(id, Hwnd(), [this, id](bool) {
-                fetching_.erase(id);
-                thumbs_.erase(id);
-                RequestFrame();
-            });
-        }
-    }
-    y = Section(p, y, L"mood", T(L"Right panel sticker", L"Sticker del panel derecho"));
-    y = StickerTiles(p, y);
+    y = Section(p, y, L"mood", T(L"Custom GIF / sticker", L"GIF o sticker personalizado"));
+    const bool has_file = GetFileAttributesW(sys::LoomDataPath(L"sticker.gif").c_str()) != INVALID_FILE_ATTRIBUTES;
+    std::vector<Option> sticker_opts = {
+        {L"folder_open", has_file ? T(L"Change GIF / image…", L"Cambiar GIF / imagen…") : T(L"Choose GIF / image…", L"Elegir GIF / imagen…")},
+    };
+    if (has_file) sticker_opts.push_back({L"delete", T(L"Remove", L"Quitar")});
+    y = Links(p, y, sticker_opts, kLinkSticker);
     y = Paragraph(p, y,
-                  T(L"Fan-art GIFs from GIPHY and Tenor, downloaded to Loom's folder on this computer. Shown under the notifications.",
-                    L"GIF de fan art de GIPHY y Tenor, descargados a la carpeta de Loom en este equipo. Se ven bajo las notificaciones."),
+                  T(L"Add your own animated GIF or transparent image (GIF, PNG, WebP) for the right panel and top hub.",
+                    L"Agrega tu propio GIF animado o imagen transparente (GIF, PNG, WebP) para el panel derecho y el hub superior."),
                   colors_.subtext, iis::font_size::kSmaller);
 
     y = Section(p, y + 10.0f, L"notifications_active", T(L"Notification sound", L"Sonido de notificaciones"));
@@ -1121,11 +1049,15 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
                     L"Se aplica al volver a iniciar Loom; siempre vuelve al salir de Loom"),
                   settings_.hide_taskbar);
     const bool start_taken = settings_.replace_start && shortcut_taken && shortcut_taken(kHotkeyStartWin);
-    y = SwitchRow(p, y, kSwStart, T(L"Use Loom's Start instead of Windows'", L"Usar el Inicio de Loom en lugar del de Windows"),
+    y = SwitchRow(p, y, kSwStart, T(L"Use Loom's Start & Search (Win, Win+Q, Win+S)", L"Usar Inicio y Buscador de Loom (Win, Win+Q, Win+S)"),
                   start_taken ? T(L"Could not take the Win key; Windows' Start stays", L"No se pudo tomar la tecla Windows; sigue el Inicio de Windows")
-                              : T(L"Win and Ctrl+Esc open Loom's; Win+key shortcuts keep working. Windows' returns when Loom exits",
-                                  L"Win y Ctrl+Esc abren el de Loom; los atajos Win+tecla siguen igual. El de Windows vuelve al cerrar Loom"),
+                              : T(L"Win opens Loom's Start; Win+Q and Win+S open Loom's Search instead of Windows Search",
+                                  L"Win abre el Inicio de Loom; Win+Q y Win+S abren el Buscador de Loom en lugar de la búsqueda de Windows"),
                   settings_.replace_start);
+    y = SwitchRow(p, y, kSwAltTab, T(L"Use Loom's Alt+Tab window switcher", L"Usar selector Alt+Tab de Loom"),
+                  T(L"Live GPU thumbnails of your open windows in M3E or macOS Glass style",
+                    L"Miniaturas en vivo de tus ventanas abiertas con estilo M3E o macOS Glass"),
+                  settings_.replace_alt_tab);
     const bool taken = settings_.launcher_hotkey && shortcut_taken && shortcut_taken(kHotkeyLauncher);
     y = SwitchRow(p, y, kSwHotkey, T(L"Open the search with Alt+Space", L"Abrir el buscador con Alt+Espacio"),
                   taken ? T(L"Another app already uses Alt+Space; the search opens from the dock",
@@ -1141,7 +1073,13 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
                     L"Loom añaden Alt."),
                   colors_.subtext, iis::font_size::kSmaller);
     const auto taken_id = [this](int id) { return shortcut_taken && shortcut_taken(id); };
-    if (settings_.replace_start) y = ShortcutRow(p, y, L"Win · Ctrl+Esc", T(L"Loom's Start", L"Inicio de Loom"), false);
+    if (settings_.replace_start) {
+        y = ShortcutRow(p, y, L"Win · Ctrl+Esc", T(L"Loom's Start", L"Inicio de Loom"), false);
+        y = ShortcutRow(p, y, L"Win+Q · Win+S", T(L"Loom's Search (replaces Windows Search)", L"Buscador de Loom (cubre búsqueda de Windows)"), false);
+    }
+    if (settings_.replace_alt_tab) {
+        y = ShortcutRow(p, y, L"Alt+Tab", T(L"Loom window switcher (live thumbnails)", L"Selector de ventanas de Loom (vista en vivo)"), false);
+    }
     y = ShortcutRow(p, y, T(L"Alt+Space", L"Alt+Espacio"), T(L"Search", L"Buscador"),
                     settings_.launcher_hotkey && taken_id(kHotkeyLauncher));
     y = ShortcutRow(p, y, L"Win+Alt+A", T(L"Left sidebar (AI, images)", L"Barra izquierda (IA, imágenes)"), taken_id(kHotkeyLeftSidebar));
@@ -1166,7 +1104,7 @@ void SettingsWindow::DrawAbout(Painter& p, float& y) {
     p.Icon(L"auto_awesome", body_.left + 28.0f, y + 28.0f, 30.0f, colors_.on_primary_container, 1.0f);
     p.Text(L"LoomDesktop", D2D1::RectF(body_.left + 70.0f, y + 4.0f, body_.right, y + 32.0f), colors_.on_layer1,
            Font(iis::font_size::kHuge, 700.0f));
-    p.Text(T(L"Version 1.2.0", L"Versión 1.2.0"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
+    p.Text(T(L"Version 1.3.0", L"Versión 1.3.0"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
            Font(iis::font_size::kSmall));
     y += 72.0f;
     y = Paragraph(p, y,

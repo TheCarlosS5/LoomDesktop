@@ -72,6 +72,9 @@ public:
     /// the centered M3E Top Hub (tab: 0 dashboard, 1 media, 2 performance).
     std::function<void()> on_right_sidebar;
     std::function<void()> on_open_settings;
+    std::function<void()> on_open_search;
+    std::function<void()> on_open_wallpapers;
+    std::function<void()> on_show_desktop;
     std::function<void(int tab)> on_top_hub;
     /// Latest audio/network/battery snapshots (the bar consumes the mailboxes / WM_POWERBROADCAST).
     std::function<void(const sys::AudioState&)> on_audio;
@@ -208,6 +211,7 @@ private:
     bool macos_mode_ = false;
     int bar_style_ = 0;          // 0 continuous, 1 floating, 2 split islands
     int bar_transparency_ = 0;   // 0..80 %
+    int bar_center_mode_ = 0;    // 0 quick actions, 1 virtual desktops
     std::array<BarMod, 5> bar_order_{BarMod::Left, BarMod::Media, BarMod::Workspaces, BarMod::Clock, BarMod::Right};
     std::array<bool, 5> bar_hidden_{false, false, false, false, false};
     bool edit_mode_ = false;

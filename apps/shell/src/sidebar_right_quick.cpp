@@ -46,10 +46,13 @@ struct TileSpec {
     const char* id;
     bool wide;  // default size
 };
-// The catalog, in the order "Add" offers them. The first six are the defaults.
+// The catalog, in the order "Add" offers them. The first eight are the defaults (Windows 11 Quick Settings + essentials).
 constexpr TileSpec kCatalog[] = {
-    {"wifi", true}, {"bluetooth", true}, {"sound", false}, {"mic", false},
-    {"awake", false}, {"dark", false}, {"game", false}, {"screenshot", false}, {"picker", false}, {"clipboard", false},
+    {"wifi", true}, {"bluetooth", true}, {"sound", false}, {"night_light", false},
+    {"battery_saver", false}, {"airplane", false}, {"project", false}, {"dark", false},
+    {"mic", false}, {"game", false}, {"cast", false}, {"hotspot", false},
+    {"nearby", false}, {"accessibility", false}, {"awake", false}, {"screenshot", false},
+    {"picker", false}, {"clipboard", false},
 };
 
 bool Known(const std::string& id) {
@@ -96,7 +99,7 @@ void SidebarRight::LoadTiles() {
         tiles_.push_back({key, size == L"wide"});
     }
     if (!any_line) {
-        for (size_t i = 0; i < 6; ++i) tiles_.push_back({kCatalog[i].id, kCatalog[i].wide});
+        for (size_t i = 0; i < 8; ++i) tiles_.push_back({kCatalog[i].id, kCatalog[i].wide});
     }
 }
 
@@ -166,6 +169,43 @@ SidebarRight::TileView SidebarRight::ViewOf(const std::string& id) const {
         v.title = T(L"Game mode", L"Modo juego");
         v.status = on_off(game_mode_);
         v.on = game_mode_;
+    } else if (id == "night_light") {
+        v.icon = L"nightlight";
+        v.title = T(L"Night light", L"Luz nocturna");
+        v.status = on_off(night_light_);
+        v.on = night_light_;
+    } else if (id == "battery_saver") {
+        const auto& bat = bar_.Battery();
+        v.icon = bat.charging ? L"battery_charging_full" : L"battery_saver";
+        v.title = T(L"Battery", L"Ahorro batería");
+        v.status = bat.present ? (std::to_wstring(bat.percent) + L"% · " + (bat.saver ? T(L"Saver", L"Ahorro") : (bat.plugged ? T(L"Plugged", L"Corriente") : T(L"Normal", L"Normal"))))
+                               : T(L"Power settings", L"Energía");
+        v.on = bat.present && bat.saver;
+    } else if (id == "airplane") {
+        v.icon = L"airplanemode_active";
+        v.title = T(L"Airplane", L"Modo avión");
+        v.status = (!radio_.wifi_on && !radio_.bluetooth_on) ? T(L"Radios off", L"Sin radios") : T(L"Settings", L"Ajustes");
+        v.on = radio_.wifi_present && !radio_.wifi_on && (!radio_.bluetooth_present || !radio_.bluetooth_on);
+    } else if (id == "project") {
+        v.icon = L"present_to_all";
+        v.title = T(L"Project", L"Proyectar");
+        v.status = T(L"Displays (Win+P)", L"Pantallas (Win+P)");
+    } else if (id == "cast") {
+        v.icon = L"cast";
+        v.title = T(L"Cast", L"Transmitir");
+        v.status = T(L"Wireless display", L"Pantalla inalámbrica");
+    } else if (id == "hotspot") {
+        v.icon = L"wifi_tethering";
+        v.title = T(L"Hotspot", L"Zona Wi-Fi");
+        v.status = T(L"Mobile hotspot", L"Compartir red");
+    } else if (id == "nearby") {
+        v.icon = L"share";
+        v.title = T(L"Nearby share", L"Compartir cerca");
+        v.status = T(L"Windows share", L"Uso compartido");
+    } else if (id == "accessibility") {
+        v.icon = L"accessibility_new";
+        v.title = T(L"Accessibility", L"Accesibilidad");
+        v.status = T(L"Ease of access", L"Accesibilidad");
     } else if (id == "picker") {
         v.icon = L"colorize";
         v.title = T(L"Color picker", L"Selector de color");
@@ -208,8 +248,9 @@ float SidebarRight::TogglesHeight(float width) const {
     if (tiles_.empty() && !edit_mode_) h = kTileGap * 2 + 40.0f;
     if (edit_mode_) {
         const size_t spare = SpareTiles().size();
+        const float cols = (width - kTileGap * 2 < 340.0f) ? 3.0f : 4.0f;
         h += kHintH + (tiles_.empty() ? 40.0f : 0.0f) + kSectionH;
-        h += spare ? std::ceil(spare / 4.0f) * (kSpareH + kTileGap) : 30.0f;
+        h += spare ? std::ceil(spare / cols) * (kSpareH + kTileGap) : 30.0f;
         h += kSectionH + 44.0f;  // the sticker row
     }
     return h;
@@ -275,6 +316,34 @@ void SidebarRight::ActivateTile(const std::string& id, bool right_click) {
     } else if (id == "game") {
         game_mode_ = !game_mode_;
         if (on_game_mode) on_game_mode(game_mode_);
+    } else if (id == "night_light") {
+        if (right_click) {
+            Dismiss();
+            sys::LaunchShell(L"ms-settings:nightlight");
+        } else {
+            ToggleNightLight();
+        }
+    } else if (id == "battery_saver") {
+        Dismiss();
+        sys::LaunchShell(L"ms-settings:powersleep");
+    } else if (id == "airplane") {
+        Dismiss();
+        sys::LaunchShell(L"ms-settings:network-airplanemode");
+    } else if (id == "project") {
+        Dismiss();
+        sys::LaunchShell(L"DisplaySwitch.exe");
+    } else if (id == "cast") {
+        Dismiss();
+        sys::LaunchShell(L"ms-settings:connecteddevices");
+    } else if (id == "hotspot") {
+        Dismiss();
+        sys::LaunchShell(L"ms-settings:network-mobilehotspot");
+    } else if (id == "nearby") {
+        Dismiss();
+        sys::LaunchShell(L"ms-settings:crossdevice");
+    } else if (id == "accessibility") {
+        Dismiss();
+        sys::LaunchShell(L"ms-settings:easeofaccess");
     } else if (id == "screenshot") {
         // The snip starts once the panel has slid away, so it isn't in the picture.
         Dismiss();
@@ -289,8 +358,52 @@ void SidebarRight::ActivateTile(const std::string& id, bool right_click) {
     RequestFrame();
 }
 
+void SidebarRight::ToggleNightLight() {
+    HDC dc = GetDC(nullptr);
+    if (!dc) return;
+    if (!night_light_) {
+        if (!has_orig_gamma_) {
+            has_orig_gamma_ = GetDeviceGammaRamp(dc, orig_gamma_) != FALSE;
+        }
+        WORD warm[3][256]{};
+        for (int i = 0; i < 256; ++i) {
+            const float base = has_orig_gamma_ ? static_cast<float>(orig_gamma_[0][i]) : static_cast<float>(i * 257);
+            const float base_g = has_orig_gamma_ ? static_cast<float>(orig_gamma_[1][i]) : static_cast<float>(i * 257);
+            const float base_b = has_orig_gamma_ ? static_cast<float>(orig_gamma_[2][i]) : static_cast<float>(i * 257);
+            warm[0][i] = static_cast<WORD>(std::clamp(base * 1.00f, 0.0f, 65535.0f));
+            warm[1][i] = static_cast<WORD>(std::clamp(base_g * 0.85f, 0.0f, 65535.0f));
+            warm[2][i] = static_cast<WORD>(std::clamp(base_b * 0.66f, 0.0f, 65535.0f));
+        }
+        if (SetDeviceGammaRamp(dc, warm)) night_light_ = true;
+    } else {
+        RestoreNightLight();
+    }
+    ReleaseDC(nullptr, dc);
+}
+
+void SidebarRight::RestoreNightLight() {
+    if (!night_light_) return;
+    HDC dc = GetDC(nullptr);
+    if (dc) {
+        if (has_orig_gamma_) {
+            SetDeviceGammaRamp(dc, orig_gamma_);
+        } else {
+            WORD identity[3][256]{};
+            for (int i = 0; i < 256; ++i) {
+                const WORD v = static_cast<WORD>(i * 257);
+                identity[0][i] = identity[1][i] = identity[2][i] = v;
+            }
+            SetDeviceGammaRamp(dc, identity);
+        }
+        ReleaseDC(nullptr, dc);
+    }
+    night_light_ = false;
+}
+
 void SidebarRight::DrawTile(Painter& p, D2D1_RECT_F tr, const QsTile& tile, int index, bool editing) {
     const TileView v = ViewOf(tile.id);
+    const float tw = tr.right - tr.left;
+    const bool tight = tw < 185.0f;
     p.PushOpacity(v.enabled || editing ? 1.0f : 0.45f);
     const bool hover = !editing && IsHover(HotId::Tile, index);
     if (macos_mode_) {
@@ -303,19 +416,23 @@ void SidebarRight::DrawTile(Painter& p, D2D1_RECT_F tr, const QsTile& tile, int 
         p.StrokeRoundRect(tr, 15.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.12f : 0.65f}, 0.9f);
         if (tile.wide) {
             const bool chevron = v.detail && !editing;
-            p.FillCircle(tr.left + 26.0f, Center(tr), 16.0f, v.on ? ios_blue : ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.14f : 0.20f});
+            const float ic_cx = tr.left + (tight ? 22.0f : 26.0f);
+            const float ic_rad = tight ? 14.0f : 16.0f;
+            const float text_left = tr.left + (tight ? 41.0f : 48.0f);
+            const float chev_w = tight ? 28.0f : 34.0f;
+            p.FillCircle(ic_cx, Center(tr), ic_rad, v.on ? ios_blue : ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.14f : 0.20f});
             const ColorRgba ic_fg = v.on ? ColorRgba{1.0f, 1.0f, 1.0f, 1.0f} : colors_.on_layer0;
-            p.Icon(v.icon, tr.left + 26.0f, Center(tr), 19.0f, ic_fg, v.on ? 1.0f : 0.0f);
-            const float text_right = tr.right - (chevron ? 34.0f : 10.0f);
-            p.Text(v.title, D2D1::RectF(tr.left + 48.0f, tr.top + 9.0f, text_right, Center(tr) + 1.0f), colors_.on_layer0,
-                   Font(iis::font_size::kSmallie, 600.0f));
-            p.Text(v.status, D2D1::RectF(tr.left + 48.0f, Center(tr) - 1.0f, text_right, tr.bottom - 8.0f), colors_.subtext,
-                   Font(iis::font_size::kSmaller));
+            p.Icon(v.icon, ic_cx, Center(tr), tight ? 17.0f : 19.0f, ic_fg, v.on ? 1.0f : 0.0f);
+            const float text_right = std::max(text_left + 12.0f, tr.right - (chevron ? chev_w : 8.0f));
+            p.Text(v.title, D2D1::RectF(text_left, tr.top + 9.0f, text_right, Center(tr) + 1.0f), colors_.on_layer0,
+                   Font(tight ? 12.0f : iis::font_size::kSmallie, 600.0f));
+            p.Text(v.status, D2D1::RectF(text_left, Center(tr) - 1.0f, text_right, tr.bottom - 8.0f), colors_.subtext,
+                   Font(tight ? 10.5f : iis::font_size::kSmaller));
             if (index >= 0 && (v.enabled || editing)) AddHot(tr, HotId::Tile, index);
             if (chevron && index >= 0 && v.enabled) {
-                const D2D1_RECT_F more = D2D1::RectF(tr.right - 36.0f, tr.top + 8.0f, tr.right - 6.0f, tr.bottom - 8.0f);
+                const D2D1_RECT_F more = D2D1::RectF(tr.right - chev_w, tr.top + 8.0f, tr.right - 4.0f, tr.bottom - 8.0f);
                 if (IsHover(HotId::TileMore, index)) p.FillRoundRect(more, iis::rounding::kFull, colors_.on_layer0.WithAlpha(0.10f));
-                p.Icon(L"chevron_right", MidX(more), Center(more), 18.0f, colors_.subtext);
+                p.Icon(L"chevron_right", MidX(more), Center(more), tight ? 16.0f : 18.0f, colors_.subtext);
                 AddHot(more, HotId::TileMore, index);
             }
         } else {
@@ -337,17 +454,21 @@ void SidebarRight::DrawTile(Painter& p, D2D1_RECT_F tr, const QsTile& tile, int 
     p.FillRoundRect(tr, v.on ? iis::rounding::kNormal : iis::rounding::kFull, hover ? bg.Mix(fg, 0.9f) : bg);
     if (tile.wide) {
         const bool chevron = v.detail && !editing;
-        p.Icon(v.icon, tr.left + 26.0f, Center(tr), 22.0f, fg, v.on ? 1.0f : 0.0f);
-        const float text_right = tr.right - (chevron ? 34.0f : 10.0f);
-        p.Text(v.title, D2D1::RectF(tr.left + 46.0f, tr.top + 8.0f, text_right, Center(tr) + 1.0f), fg, Font(iis::font_size::kSmall, 600.0f));
-        p.Text(v.status, D2D1::RectF(tr.left + 46.0f, Center(tr) - 1.0f, text_right, tr.bottom - 8.0f), fg.WithAlpha(fg.a * 0.8f),
-               Font(iis::font_size::kSmaller));
+        const float ic_cx = tr.left + (tight ? 21.0f : 26.0f);
+        const float text_left = tr.left + (tight ? 38.0f : 46.0f);
+        const float chev_w = tight ? 28.0f : 34.0f;
+        p.Icon(v.icon, ic_cx, Center(tr), tight ? 19.0f : 22.0f, fg, v.on ? 1.0f : 0.0f);
+        const float text_right = std::max(text_left + 12.0f, tr.right - (chevron ? chev_w : 8.0f));
+        p.Text(v.title, D2D1::RectF(text_left, tr.top + 8.0f, text_right, Center(tr) + 1.0f), fg,
+               Font(tight ? 12.5f : iis::font_size::kSmall, 600.0f));
+        p.Text(v.status, D2D1::RectF(text_left, Center(tr) - 1.0f, text_right, tr.bottom - 8.0f), fg.WithAlpha(fg.a * 0.8f),
+               Font(tight ? 10.5f : iis::font_size::kSmaller));
         if (index >= 0 && (v.enabled || editing)) AddHot(tr, HotId::Tile, index);
         if (chevron && index >= 0 && v.enabled) {
             // Android: the chevron opens the tile's list (right click does too).
-            const D2D1_RECT_F more = D2D1::RectF(tr.right - 36.0f, tr.top + 8.0f, tr.right - 6.0f, tr.bottom - 8.0f);
+            const D2D1_RECT_F more = D2D1::RectF(tr.right - chev_w, tr.top + 8.0f, tr.right - 4.0f, tr.bottom - 8.0f);
             if (IsHover(HotId::TileMore, index)) p.FillRoundRect(more, iis::rounding::kFull, fg.WithAlpha(0.12f));
-            p.Icon(L"chevron_right", MidX(more), Center(more), 20.0f, fg);
+            p.Icon(L"chevron_right", MidX(more), Center(more), tight ? 18.0f : 20.0f, fg);
             AddHot(more, HotId::TileMore, index);
         }
     } else {
@@ -406,22 +527,23 @@ void SidebarRight::DrawToggles(Painter& p, D2D1_RECT_F r) {
                colors_.subtext, Font(iis::font_size::kSmaller));
         y += 30.0f;
     }
-    const float unit = (width - kTileGap * 3) / 4.0f;
+    const int cols = (width < 340.0f) ? 3 : 4;
+    const float unit = (width - kTileGap * static_cast<float>(cols - 1)) / static_cast<float>(cols);
     for (size_t i = 0; i < spare.size(); ++i) {
-        const float x = left + (i % 4) * (unit + kTileGap);
-        const float ty = y + (i / 4) * (kSpareH + kTileGap);
+        const float x = left + static_cast<float>(i % static_cast<size_t>(cols)) * (unit + kTileGap);
+        const float ty = y + static_cast<float>(i / static_cast<size_t>(cols)) * (kSpareH + kTileGap);
         const D2D1_RECT_F tr = D2D1::RectF(x, ty, x + unit, ty + kSpareH);
         const TileView v = ViewOf(spare[i]);
         const bool hover = IsHover(HotId::TileAdd, static_cast<int>(i));
         p.FillRoundRect(tr, iis::rounding::kNormal, hover ? colors_.layer2_hover : colors_.layer2);
         p.Icon(v.icon, MidX(tr), tr.top + 20.0f, 22.0f, colors_.on_layer2);
-        p.Text(v.title, D2D1::RectF(tr.left + 2.0f, tr.top + 34.0f, tr.right - 2.0f, tr.bottom - 4.0f), colors_.on_layer2,
-               Font(11.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        p.Text(v.title, D2D1::RectF(tr.left + 4.0f, tr.top + 34.0f, tr.right - 4.0f, tr.bottom - 4.0f), colors_.on_layer2,
+               Font(10.5f), DWRITE_TEXT_ALIGNMENT_CENTER);
         p.FillCircle(tr.right - 10.0f, tr.top + 10.0f, 8.0f, colors_.primary);
         p.Icon(L"add", tr.right - 10.0f, tr.top + 10.0f, 13.0f, colors_.on_primary);
         AddHot(tr, HotId::TileAdd, static_cast<int>(i));
     }
-    if (!spare.empty()) y += std::ceil(spare.size() / 4.0f) * (kSpareH + kTileGap);
+    if (!spare.empty()) y += std::ceil(spare.size() / static_cast<float>(cols)) * (kSpareH + kTileGap);
 
     // The sticker: an animated GIF that keeps the panel company.
     p.Text(T(L"Panel sticker (GIF)", L"Sticker del panel (GIF)"), D2D1::RectF(left + 6.0f, y, r.right - 10.0f, y + kSectionH - 4.0f),
@@ -778,7 +900,9 @@ void SidebarRight::DrawBluetoothList(Painter& p, D2D1_RECT_F body, float& y) {
         else if (d.can_connect && IsHover(HotId::DetailRow, static_cast<int>(i))) p.FillRoundRect(row, iis::rounding::kSmall, colors_.layer1_hover);
         const ColorRgba fg = d.connected ? colors_.on_secondary_container : colors_.on_layer1;
         p.Icon(DeviceIcon(d.kind), row.left + 24.0f, Center(row), 22.0f, fg, d.connected ? 1.0f : 0.0f);
-        const float text_right = row.right - (d.can_connect ? 120.0f : 10.0f);
+        const bool narrow_list = (body.right - body.left) < 340.0f;
+        const float btn_w = narrow_list ? 92.0f : 102.0f;
+        const float text_right = row.right - (d.can_connect ? (btn_w + 18.0f) : 10.0f);
         p.Text(d.name, D2D1::RectF(row.left + 48.0f, row.top + 7.0f, text_right, Center(row) + 2.0f), fg,
                Font(iis::font_size::kSmall, d.connected ? 700.0f : 500.0f));
         const bool busy = bt_busy_ == d.id;
@@ -789,7 +913,7 @@ void SidebarRight::DrawBluetoothList(Painter& p, D2D1_RECT_F body, float& y) {
                d.connected ? fg.WithAlpha(fg.a * 0.8f) : colors_.subtext, Font(iis::font_size::kSmaller));
         if (d.can_connect) {
             AddHot(row, HotId::DetailRow, static_cast<int>(i));
-            const D2D1_RECT_F b = D2D1::RectF(row.right - 112.0f, row.top + 10.0f, row.right - 10.0f, row.bottom - 10.0f);
+            const D2D1_RECT_F b = D2D1::RectF(row.right - btn_w - 8.0f, row.top + 10.0f, row.right - 8.0f, row.bottom - 10.0f);
             const bool hover = IsHover(HotId::DetailAction, static_cast<int>(i));
             p.PushOpacity(busy ? 0.5f : 1.0f);
             if (d.connected) p.FillRoundRect(b, iis::rounding::kFull, hover ? colors_.layer2_hover : colors_.layer2);

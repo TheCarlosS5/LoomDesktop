@@ -57,13 +57,13 @@ float Center(D2D1_RECT_F r) { return (r.top + r.bottom) * 0.5f; }
 float MidX(D2D1_RECT_F r) { return (r.left + r.right) * 0.5f; }
 ColorRgba Over(const ColorRgba& c, float amount) { return c.WithAlpha(c.a * std::clamp(amount, 0.0f, 1.0f)); }
 
-std::wstring Uptime() {
+std::wstring Uptime(bool compact = false) {
     const ULONGLONG minutes = GetTickCount64() / 60000ULL;
     const ULONGLONG days = minutes / 1440, hours = (minutes / 60) % 24, mins = minutes % 60;
-    std::wstring out = T(L"Up ", L"Encendido ");
-    if (days) out += std::to_wstring(days) + (Spanish() ? L" d " : L"d ");
-    if (days || hours) out += std::to_wstring(hours) + (Spanish() ? L" h " : L"h ");
-    out += std::to_wstring(mins) + (Spanish() ? L" min" : L"m");
+    std::wstring out = compact ? L"" : T(L"Up ", L"Encendido ");
+    if (days) out += std::to_wstring(days) + (Spanish() ? L"d " : L"d ");
+    if (days || hours) out += std::to_wstring(hours) + (compact ? L"h " : (Spanish() ? L" h " : L"h "));
+    out += std::to_wstring(mins) + (compact ? L"m" : (Spanish() ? L" min" : L"m"));
     return out;
 }
 
@@ -94,6 +94,7 @@ int WeekdayMondayFirst(int year, int month, int day) {
 SidebarRight::SidebarRight(Services& services, IiBar& bar) : services_(services), bar_(bar) {}
 
 SidebarRight::~SidebarRight() {
+    RestoreNightLight();
     brightness_.Stop();
     if (keep_awake_) SetThreadExecutionState(ES_CONTINUOUS);
 }
@@ -774,31 +775,51 @@ void SidebarRight::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
 }
 
 void SidebarRight::DrawSystemRow(Painter& p, D2D1_RECT_F r) {
-    const FontSpec f = Font(iis::font_size::kNormal);
-    const std::wstring up = Uptime();
-    const float pill_w = 12.0f + 22.0f + 8.0f + Painter::TextWidth(up, f) + 14.0f;
+    // Button group first so the uptime pill can never collide with it at 70%-90% widths.
+    const float row_w = r.right - r.left;
+    const bool narrow = row_w < 380.0f;
+    const float bgap = narrow ? 2.0f : 4.0f;
+    const float bsize = std::min(r.bottom - r.top - 8.0f, narrow ? 30.0f : 32.0f);
+    const float group_w = 4.0f + 4.0f * bsize + 3.0f * bgap + 4.0f;
+    const D2D1_RECT_F group = D2D1::RectF(r.right - group_w, r.top, r.right, r.bottom);
+
+    const float max_pill_w = std::max(56.0f, group.left - 8.0f - r.left);
+    const FontSpec f = Font(narrow ? iis::font_size::kSmall : iis::font_size::kNormal);
+    std::wstring label = Uptime(false);
+    const auto& bat = bar_.Battery();
+    if (bat.present) {
+        const std::wstring with_bat = Uptime(true) + L" · " + std::to_wstring(bat.percent) + L"%";
+        if (12.0f + 22.0f + 6.0f + Painter::TextWidth(with_bat, f) + 12.0f <= max_pill_w) {
+            label = with_bat;
+        } else {
+            label = std::to_wstring(bat.percent) + L"% · " + Uptime(true);
+        }
+    }
+    if (12.0f + 22.0f + 6.0f + Painter::TextWidth(label, f) + 12.0f > max_pill_w) {
+        label = Uptime(true);
+    }
+    const float desired_w = 10.0f + 22.0f + 6.0f + Painter::TextWidth(label, f) + 12.0f;
+    const float pill_w = std::min(desired_w, max_pill_w);
     const D2D1_RECT_F pill = D2D1::RectF(r.left, r.top, r.left + pill_w, r.bottom);
     p.FillRoundRect(pill, iis::rounding::kFull, colors_.layer1);
-    p.Icon(L"desktop_windows", pill.left + 12.0f + 11.0f, Center(pill), 22.0f, colors_.on_layer1);
-    p.Text(up, D2D1::RectF(pill.left + 12.0f + 22.0f + 8.0f, pill.top, pill.right - 6.0f, pill.bottom), colors_.on_layer1, f);
+    p.Icon(bat.present ? (bat.charging ? L"battery_charging_full" : L"battery_full") : L"desktop_windows",
+           pill.left + 10.0f + 10.0f, Center(pill), narrow ? 19.0f : 21.0f, colors_.on_layer1);
+    p.Text(label, D2D1::RectF(pill.left + 34.0f, pill.top, pill.right - 8.0f, pill.bottom), colors_.on_layer1, f);
 
-    // Button group (ii's ButtonGroup: colLayer1, padding 4)
-    const float bsize = r.bottom - r.top - 8.0f;
-    const float group_w = 4.0f + 4 * bsize + 3 * 4.0f + 4.0f;
-    const D2D1_RECT_F group = D2D1::RectF(r.right - group_w, r.top, r.right, r.bottom);
     p.FillRoundRect(group, iis::rounding::kFull, colors_.layer1);
     struct Btn { const wchar_t* icon; HotId id; bool on; };
     // Android's pencil (edit the quick tiles) sits with the system buttons.
     const Btn buttons[] = {{L"edit", HotId::Edit, edit_mode_}, {L"settings", HotId::Settings, false}, {L"lock", HotId::Lock, false},
                            {L"power_settings_new", HotId::Power, power_open_.target > 0.5f}};
     float x = group.left + 4.0f;
+    const float by = Center(group) - bsize * 0.5f;
     for (const Btn& b : buttons) {
-        const D2D1_RECT_F br = D2D1::RectF(x, r.top + 4.0f, x + bsize, r.bottom - 4.0f);
+        const D2D1_RECT_F br = D2D1::RectF(x, by, x + bsize, by + bsize);
         if (b.on) p.FillRoundRect(br, iis::rounding::kFull, colors_.primary);
         else if (IsHover(b.id)) p.FillRoundRect(br, iis::rounding::kFull, colors_.layer1_hover);
-        p.Icon(b.icon, MidX(br), Center(br), 20.0f, b.on ? colors_.on_primary : colors_.on_layer1, b.on ? 1.0f : 0.0f);
+        p.Icon(b.icon, MidX(br), Center(br), narrow ? 18.0f : 20.0f, b.on ? colors_.on_primary : colors_.on_layer1, b.on ? 1.0f : 0.0f);
         AddHot(br, b.id);
-        x += bsize + 4.0f;
+        x += bsize + bgap;
     }
 }
 
@@ -809,16 +830,23 @@ void SidebarRight::DrawPowerRow(Painter& p, D2D1_RECT_F r) {
                         {L"power_settings_new", L"Shut down", L"Apagar"}, {L"logout", L"Sign out", L"Salir"}};
     const float gap = 6.0f;
     const float bw = (r.right - r.left - 12.0f - gap * 3) / 4.0f;
+    const bool stacked = bw < 98.0f;
     float x = r.left + 6.0f;
-    const FontSpec f = Font(iis::font_size::kSmaller, 500.0f);
+    const FontSpec f = Font(stacked ? 10.0f : iis::font_size::kSmaller, 500.0f);
     for (int i = 0; i < 4; ++i) {
-        const D2D1_RECT_F br = D2D1::RectF(x, r.top + 6.0f, x + bw, r.bottom - 6.0f);
+        const D2D1_RECT_F br = D2D1::RectF(x, r.top + 5.0f, x + bw, r.bottom - 5.0f);
         const bool danger = i == 2;
         p.FillRoundRect(br, iis::rounding::kSmall,
                         IsHover(HotId::PowerAction, i) ? (danger ? colors_.error : colors_.layer2_hover) : colors_.layer2);
         const ColorRgba fg = IsHover(HotId::PowerAction, i) && danger ? colors_.on_error : colors_.on_layer2;
-        p.Icon(acts[i].icon, br.left + 18.0f, Center(br), 20.0f, fg);
-        p.Text(T(acts[i].en, acts[i].es), D2D1::RectF(br.left + 32.0f, br.top, br.right - 4.0f, br.bottom), fg, f);
+        if (stacked) {
+            p.Icon(acts[i].icon, MidX(br), br.top + 13.0f, 17.0f, fg);
+            p.Text(T(acts[i].en, acts[i].es), D2D1::RectF(br.left + 2.0f, br.top + 22.0f, br.right - 2.0f, br.bottom - 2.0f),
+                   fg, f, DWRITE_TEXT_ALIGNMENT_CENTER);
+        } else {
+            p.Icon(acts[i].icon, br.left + 18.0f, Center(br), 20.0f, fg);
+            p.Text(T(acts[i].en, acts[i].es), D2D1::RectF(br.left + 32.0f, br.top, br.right - 4.0f, br.bottom), fg, f);
+        }
         AddHot(br, HotId::PowerAction, i);
         x += bw + gap;
     }
@@ -980,12 +1008,12 @@ void SidebarRight::DrawBottom(Painter& p, D2D1_RECT_F r, bool collapsed) {
     }
 
     // Navigation rail (tabs + collapse), content on the right.
-    const float rail_w = 52.0f;
+    const float rail_w = (r.right - r.left < 370.0f) ? 42.0f : 52.0f;
     struct Tab { const wchar_t* icon; };
     const Tab tabs[] = {{L"calendar_month"}, {L"done_outline"}};
     float ty = r.top + 8.0f;
     for (int i = 0; i < 2; ++i) {
-        const D2D1_RECT_F b = D2D1::RectF(r.left + 6.0f, ty, r.left + rail_w - 6.0f, ty + 40.0f);
+        const D2D1_RECT_F b = D2D1::RectF(r.left + 5.0f, ty, r.left + rail_w - 5.0f, ty + 38.0f);
         const bool cur = bottom_tab_ == i;
         if (cur) p.FillRoundRect(b, iis::rounding::kFull, colors_.secondary_container);
         else if (IsHover(HotId::BottomTab, i)) p.FillRoundRect(b, iis::rounding::kFull, colors_.layer1_hover);
@@ -1019,11 +1047,12 @@ void SidebarRight::DrawCalendar(Painter& p, D2D1_RECT_F r) {
 
     // Header: "December 2026" (click returns to today) + prev/next.
     const float head_h = 36.0f;
-    const D2D1_RECT_F title = D2D1::RectF(r.left, r.top, r.right - 80.0f, r.top + head_h);
+    const D2D1_RECT_F title = D2D1::RectF(r.left, r.top, r.right - 78.0f, r.top + head_h);
     std::wstring month_name = FormatDate(first, L"MMMM yyyy");
     if (!month_name.empty()) month_name[0] = static_cast<wchar_t>(std::towupper(month_name[0]));
     if (IsHover(HotId::CalToday) && month_offset_ != 0) p.FillRoundRect(title, iis::rounding::kSmall, colors_.layer1_hover);
-    p.Text(month_name, Inset(title, 8.0f, 0.0f), colors_.on_layer1, Font(iis::font_size::kLarge, 600.0f));
+    const bool tight_cal = (title.right - title.left) < 170.0f;
+    p.Text(month_name, Inset(title, 6.0f, 0.0f), colors_.on_layer1, Font(tight_cal ? 14.0f : iis::font_size::kLarge, 600.0f));
     AddHot(title, HotId::CalToday);
     const D2D1_RECT_F prev = D2D1::RectF(r.right - 76.0f, r.top + 2.0f, r.right - 42.0f, r.top + head_h - 2.0f);
     const D2D1_RECT_F next = D2D1::RectF(r.right - 36.0f, r.top + 2.0f, r.right - 2.0f, r.top + head_h - 2.0f);
