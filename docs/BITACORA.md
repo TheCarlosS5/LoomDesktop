@@ -8,6 +8,16 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-09 · LoomDesktop v1.4.1: corrección de Alt+Tab con múltiples Tab y WindowFX sin ABN_FULLSCREENAPP
+
+**Pedido:** corregir el bloqueo en que mantener `Alt` y pulsar `Tab` varias veces hacía aparecer el `Alt + Tab` de Windows congelado.
+
+- **Causa 1 (`window_fx.cpp`):** el overlay a pantalla exacta (`1280×720`) disparaba `ABN_FULLSCREENAPP` en cada transición de ventana. Corregido a `monitor_h - 1` (igual que `Snowfall`), eliminado el falso positivo al 100%.
+- **Causa 2 (`start_blocker.*`, `alt_tab.*`):** auto-recuperación de `combo_queuing`/`win_down`, `ResetAltTab()` atómico, manejo de `WM_ACTIVATE`/`SC_KEYMENU`, `last_step_at_` por paso y detección `IsWindowsAltTabForeground()` para nunca congelar el selector de Windows si se abrió desde una ventana elevada.
+- **Verificación:** prueba de estrés en vivo con `Alt` mantenido + 7 `Tab` con auto-repeat de `Alt` + segunda sesión consecutiva de 3 `Tab` sin fugas ni `ABN_FULLSCREENAPP` en `loom-shell.log`.
+
+---
+
 ## 2026-12-09 · LoomDesktop v1.4.0: motor de efectos de ventanas GPU (WindowFX) y Alt+Tab determinista
 
 **Pedido:** corregir doble `Alt + Tab` (fallaba y dejaba salir el de Windows) e implementar efectos animados para abrir, minimizar, restaurar y maximizar/ampliar ventanas.
