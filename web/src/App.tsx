@@ -6,12 +6,13 @@ import { HctSeed, Lang, ThemePreset } from './data/content';
 import { useGithubRelease } from './hooks/useGithubRelease';
 import { Navbar } from './components/Navbar';
 import { InterlockingHero } from './components/InterlockingHero';
-import { SpecLedger } from './components/SpecLedger';
 import { PresetComparator } from './components/PresetComparator';
 import { SubsystemLedger } from './components/SubsystemLedger';
 import { GallerySection } from './components/GallerySection';
-import { ShortcutsSection } from './components/ShortcutsSection';
+import { SpecLedger } from './components/SpecLedger';
+import { FaqSection } from './components/FaqSection';
 import { DownloadCenter } from './components/DownloadCenter';
+import { DeveloperSection } from './components/DeveloperSection';
 import { Footer } from './components/Footer';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
@@ -28,7 +29,6 @@ export function App() {
     setupAsset,
     portableAsset,
     checksumAsset,
-    loading,
     isLive,
   } = useGithubRelease();
 
@@ -66,6 +66,7 @@ export function App() {
       />
 
       <main>
+        {/* 1. Presentación principal + sandbox interactivo */}
         <InterlockingHero
           lang={lang}
           theme={theme}
@@ -77,21 +78,36 @@ export function App() {
           isLive={isLive}
         />
 
-        <SpecLedger lang={lang} />
+        {/* 2. Comparador interactivo de estilos */}
         <PresetComparator lang={lang} />
-        <SubsystemLedger lang={lang} />
-        <GallerySection lang={lang} />
-        <ShortcutsSection lang={lang} />
 
+        {/* 3. Beneficios cotidianos y personalización */}
+        <SubsystemLedger lang={lang} />
+
+        {/* 4. Galería real de escritorios */}
+        <GallerySection lang={lang} />
+
+        {/* 5. Rendimiento ligero con contexto honesto */}
+        <SpecLedger lang={lang} />
+
+        {/* 6. Preguntas frecuentes y tranquilidad */}
+        <FaqSection lang={lang} />
+
+        {/* 7. Descarga sencilla para Windows 11 */}
         <DownloadCenter
           lang={lang}
           release={release}
-          recentReleases={recentReleases}
           setupAsset={setupAsset}
           portableAsset={portableAsset}
-          checksumAsset={checksumAsset}
-          loading={loading}
           isLive={isLive}
+        />
+
+        {/* 8. Información técnica, SHA-256, atajos y releases para devs */}
+        <DeveloperSection
+          lang={lang}
+          recentReleases={recentReleases}
+          setupAsset={setupAsset}
+          checksumAsset={checksumAsset}
         />
       </main>
 
