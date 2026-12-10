@@ -11,6 +11,7 @@
 #include <deque>
 #include <filesystem>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -174,6 +175,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
 
     // A verified update waiting from the last session (or an update that just finished).
     if (ApplyPendingUpdate(single, keep_args) == ApplyOutcome::Exit) return 0;
+    // Leftover downloads and *.old files: right after an update the installer that started this
+    // host is still running (its .exe is locked), so tidy up a little later, off the main thread.
+    std::thread([] {
+        Sleep(15000);  // the installer is gone by then; the shell's first check (and download) starts at 40 s
+        if (!upd::LoadPending()) upd::CleanupAfterUpdate(upd::ExeDirectory());
+    }).detach();
 
     if (is_startup) {
         loom::core::LogInfo(L"Startup mode: waiting for Explorer shell");

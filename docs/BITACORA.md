@@ -99,6 +99,20 @@ descargar cada versión. También: por qué GitHub enviaba correos de «Build fa
 
     Para inyectar clics hubo que minimizar antes el Administrador de tareas elevado: UIPI bloquea
     `SendInput` mientras una ventana elevada está en primer plano. Es la misma causa que las issues #23 y #25.
+  - **Actualización de punta a punta en el PC real**, con una 1.7.1 compilada solo en local (nunca
+    publicada) y `pending.json` como lo deja el actualizador tras descargar y verificar:
+    - **instalada:** 1.6.1 → 1.7.0 con el instalador silencioso (Loom volvió solo por
+      `--after-update`). Luego 1.7.0 → 1.7.1 aplicada por `loom-host` al arrancar: instalador en
+      silencio, Loom de vuelta en unos 3 s y aviso de resultado consumido;
+    - **portable:** copia 1.7.0 en una carpeta de prueba → 1.7.1 en menos de 0,5 s, con relanzamiento y
+      limpieza de `*.old` y del `.zip`.
+
+    Al final se reinstaló la 1.7.0 definitiva. Ajustes, widgets, apps fijadas y botones quedaron igual
+    (comparados por hash con una copia previa).
+  - **Fallo encontrado en esa prueba:** tras actualizar con el instalador, su `.exe` seguía en `updates\`.
+    La limpieza corría justo cuando el instalador, aún abierto, lo tenía bloqueado. Ahora `loom-host`
+    limpia otra vez 15 s después de arrancar, antes de la primera búsqueda del shell (40 s), para no
+    tocar una descarga en curso.
   - Desde la 1.6.1 (sin actualizador) hay que instalar la 1.7.0 a mano una vez; desde ahí, solo.
 
 ---
