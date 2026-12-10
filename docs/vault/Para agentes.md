@@ -16,7 +16,7 @@ tags: [loom/agentes]
 - **Entorno:** `vcvars64.bat`, y luego `C:\Program Files\LLVM\bin` al frente del PATH.
 - **Configurar:** `cmake --preset clang-release`.
 - **Compilar un objetivo:** `cmake --build --preset clang-release --target loom-shell`.
-- **Pruebas:** compila todo y ejecuta `ctest` (3 pruebas; ver [[Pruebas]]).
+- **Pruebas:** compila todo y ejecuta `ctest` (4 pruebas; ver [[Pruebas]]).
 - **Cierra Loom antes de enlazar.** Con `loom-shell.exe` abierto, el enlazado falla con «permission
   denied».
 
@@ -53,6 +53,15 @@ Cada vez que se cree o modifique **cualquier** ventana, panel, widget, menú con
 
 ## Commits
 - Mensaje en inglés que explica qué y por qué.
+
+## Publicar una versión (el actualizador depende de esto)
+- Sube la versión **solo** en `project(LoomDesktop VERSION …)` de `CMakeLists.txt` y en `AppVersion` de
+  `tools/installer/LoomDesktop.iss`. La CI falla si no coinciden.
+- `tools/installer/build-release.ps1` genera los artefactos. Publícalos con estos nombres exactos:
+  `LoomDesktop-Setup-X.Y.Z.exe`, `LoomDesktop-Portable-X.Y.Z.zip` y `SHA256SUMS.txt`.
+- Sin `SHA256SUMS.txt` (o sin el `digest` de GitHub), nadie recibe la versión: [[updater]] nunca
+  instala algo sin suma.
+- Una versión de prueba se marca como *pre-release*. Solo la reciben quienes activan «Versiones beta».
 
 ## Límites
 - **Código de terceros:** no copies código GPL/AGPL (dots-hyprland, Caelestia, Ambxst, xsnow,

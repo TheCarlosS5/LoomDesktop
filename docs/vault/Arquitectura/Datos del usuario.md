@@ -14,7 +14,10 @@ Todo está en `%LOCALAPPDATA%\LoomDesktop\`. [[secrets]] tiene los helpers `Loom
 | `widgets.json` | widgets del escritorio | [[widgets]] |
 | `dock-pins.tsv` / `start-pins.tsv` | apps fijadas | [[dock]], [[start_menu]] |
 | `tray-pins.tsv` | orden de la bandeja (barra o desplegable) | [[tray_popup]] |
-| `quick-tiles.txt` | botones rápidos del panel derecho | [[sidebar_right_quick]] |
+| `quick-tiles.txt` | botones rápidos del panel derecho (y `@sliders collapsed`) | [[sidebar_right_quick]] |
+| `notifications-hidden.txt` | notificaciones descartadas en el panel derecho | [[sidebar_right]] |
+| `updates\` | descarga verificada, `pending.json`, `result.json` | [[updater]] |
+| `fx-guard.txt` | ventanas ocultas por un efecto, para restaurarlas tras una caída | [[window_utils]] |
 | `todo.json` | tareas | [[sidebar_right]] |
 | `ai.json` | modelo, temperatura y prompt de Gemini | [[gemini]] |
 | `booru-provider.txt`, `booru-nsfw.txt` | sitio de imágenes y modo NSFW | [[booru]] |

@@ -15,5 +15,15 @@ Utilidades de ventanas:
 - La descripción del ejecutable.
 - La identidad para agrupar (AUMID).
 - Encontrar la `Shell_TrayWnd` de Explorer.
+- **Filtro de apps (`IsAppWindow`):** descarta ventanas `WS_CHILD` y las que no son su propia raíz
+  (`GA_ROOT`). Así las pestañas y emergentes de Chromium no cuentan como apps (issue #27).
+- **Activar y minimizar a través de UIPI:**
+  - `ActivateWindow` cae a `SwitchToThisWindow` si `ShowWindowAsync`/`SetForegroundWindow` fallan;
+  - `MinimizeWindow` cae a `WM_SYSCOMMAND/SC_MINIMIZE`.
+
+  Las ventanas elevadas, como el Administrador de tareas, rechazan las primeras (issues #23, #25).
+- **`SaveFxGuard` / `RestoreFxGuard`:** apunta en `fx-guard.txt` las ventanas que [[window_fx]] oculta
+  con alfa 0, y el valor original de la animación de minimizar. Si Loom muere, el siguiente arranque
+  (o [[loom-host]]) las devuelve.
 
 Lo usan [[window_tracker]], [[taskbar]] y [[tray_host]].

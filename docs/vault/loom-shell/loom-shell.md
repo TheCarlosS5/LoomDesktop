@@ -32,6 +32,7 @@ El proceso visible de Loom, en `apps/shell/src/`. [[shell-main]] lo arma y conec
   - [[snow]]: nieve; decoraciones de [[seasonal]].
 - **Herramientas:**
   - [[settings_window]]: ajustes de Loom.
+  - [[update_manager]]: actualizaciones automáticas (con [[updater]] y [[loom-host]]).
   - [[color_picker]]: cuentagotas.
 
 ## Soporte

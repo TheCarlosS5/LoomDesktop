@@ -15,12 +15,23 @@ Win+Alt+N.
 - **Cabecera:** tiempo encendido, editar botones (lápiz), ajustes de Loom, bloquear y apagar
   ([[power]]).
 - **Deslizadores:**
-  - Brillo ([[brightness]]).
   - Volumen, con el mezclador por app debajo ([[audio]]).
+  - Brillo ([[brightness]]).
   - Micrófono.
-- **Botones rápidos:** [[sidebar_right_quick]].
-- **Notificaciones:** marcador de posición, porque las de Windows necesitan identidad de paquete.
-  Muestra el sticker ([[stickers]]).
+
+  El botón ☰ (`SlidersToggle`) los **pliega en una sola fila**. `sliders_reveal_` anima la altura y las
+  filas plegadas se desvanecen y dejan de recibir clics. Se guarda como `@sliders collapsed` en
+  `quick-tiles.txt` (issue #28).
+- **Botones rápidos:** [[sidebar_right_quick]] (en páginas de dos filas).
+- **Notificaciones** ([[notifications]]): historial real de Windows, estilo Pixel (issue #28).
+  - Cada tarjeta se **arrastra de lado para descartarla**. `NotifAnim` lleva un resorte `dx` que sigue
+    al puntero y un resorte `height` que cierra el hueco. Si se suelta antes de un 30 % del ancho,
+    vuelve.
+  - `×` al pasar el ratón; «Limpiar» las barre todas con la misma animación.
+  - Rueda y barra de desplazamiento (`notif_scroll_`).
+  - Descartadas: `notifications-hidden.txt` (primera línea: «limpiado hasta el id»; luego un id por
+    línea).
+  - Sin notificaciones muestra el sticker ([[stickers]]).
 - **Grupo inferior:** calendario y tareas (`todo.json`).
 
 **Detalles:**

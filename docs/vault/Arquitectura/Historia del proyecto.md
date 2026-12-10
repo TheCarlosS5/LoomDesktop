@@ -72,6 +72,20 @@ Resumen de los hitos de `docs/BITACORA.md`; los detalles están allí.
       - Pestaña **Música** de [[top_hub]] rediseñada en dos columnas: reproductor compacto + **letra
         sincronizada en vivo** (LRCLIB) con ecualizador M3E de respaldo.
 
+13. **2026-12-09 (v1.3 → v1.6.1):**
+    - Efectos de ventanas ([[window_fx]]): Android, macOS Genie y rebote del [[dock]].
+    - Transparencia global, `Alt+Tab` definitivo y notificaciones nativas estilo Pixel
+      ([[notifications]]).
+    - Recorte de hitboxes con scroll.
+14. **2026-12-09 (v1.7.0):**
+    - **Actualizaciones automáticas** ([[updater]], [[update_manager]], [[loom-host]]): búsqueda,
+      descarga verificada con SHA-256, instalación silenciosa o portable, rescate ante caídas.
+    - Issues #23–#30: Dock y `Alt+Tab` con apps elevadas, animación fuera de las pestañas del navegador
+      y configurable, desplazamiento de 7 px, vigilante de cuelgues.
+    - Panel derecho estilo Pixel: notificaciones que se deslizan, deslizadores plegables, botones en
+      páginas.
+    - CI en `windows-2022`.
+
 **Meta a largo plazo (nivel crDroid):**
 - Personalización profunda tipo Custom ROM: más relojes, más widgets, tonos de notificación, barra
   superior configurable (activar/reordenar elementos) y **pantalla de apagado centrada estilo
@@ -79,5 +93,4 @@ Resumen de los hitos de `docs/BITACORA.md`; los detalles están allí.
 
 **Pendiente** (según `ARCHITECTURE.md`):
 - Varios monitores.
-- Notificaciones de Windows: necesitan identidad de paquete.
 - Iconos de apps por espacio de trabajo.
