@@ -10,24 +10,24 @@ export function Footer({ lang }: FooterProps) {
 
   return (
     <footer className="px-4 sm:px-6 lg:px-8 py-10 hairline-t">
-      <div className="max-w-[1220px] mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+      <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
         <div className="flex items-center gap-3">
           <img
             src="./media/logo.png"
             alt="LoomDesktop"
-            className="w-7 h-7 rounded-lg"
+            className="w-8 h-8 rounded-lg"
           />
           <div>
-            <div className="font-display font-bold text-sm text-[var(--text-primary)]">
+            <div className="font-display font-bold text-base text-[var(--text-primary)]">
               LoomDesktop
             </div>
-            <div className="font-mono text-[11px] text-[var(--text-muted)]">
+            <div className="text-xs text-[var(--text-muted)]">
               {t.tagline}
             </div>
           </div>
         </div>
 
-        <nav className="flex flex-wrap items-center gap-5 text-xs font-mono text-[var(--text-secondary)]">
+        <nav className="flex flex-wrap items-center gap-6 text-sm font-medium text-[var(--text-secondary)]">
           <a
             href={`${GITHUB_REPO_URL}/blob/main/docs/GUIA.md`}
             target="_blank"

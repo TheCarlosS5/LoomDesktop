@@ -16,7 +16,7 @@ export function FaqSection({ lang }: FaqSectionProps) {
       className="py-20 sm:py-28 hairline-b"
       style={{ backgroundColor: 'var(--bg-band)' }}
     >
-      <div className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
         <div className="lg:col-span-4 space-y-3 lg:sticky lg:top-24">
           <h2 className="font-display font-bold text-3xl sm:text-4xl leading-[1.06] tracking-[-0.03em] text-[var(--text-primary)]">
             {t.heading}
