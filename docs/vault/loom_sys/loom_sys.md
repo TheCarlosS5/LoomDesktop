@@ -11,7 +11,7 @@ con [[Hilos y StateMailbox]]. Por norma, todo lo que puede bloquear corre en un 
 
 | Área | Módulos |
 | --- | --- |
-| Infraestructura | [[service_thread]], [[http]], [[secrets]], [[image_decode]] |
+| Infraestructura | [[service_thread]], [[http]], [[secrets]], [[image_decode]], [[updater]] |
 | Convivencia con Explorer | [[appbar]], [[taskbar]], [[start_blocker]], [[tray_host]] |
 | Ventanas y apps | [[window_tracker]], [[window_utils]], [[foreground]], [[app_catalog]], [[vdesk]] |
 | Hardware y estado | [[audio]], [[brightness]], [[network]], [[wifi]], [[bluetooth]], [[radios]], [[system_info]], [[power]], [[display]] |

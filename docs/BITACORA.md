@@ -8,6 +8,115 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-09 · LoomDesktop v1.7.0: actualizaciones automáticas, issues #23–#30 y CI en verde
+
+**Pedido:** resolver las issues abiertas (#23–#30) puliendo todo lo que piden, y dejar lo mejor posible
+las **actualizaciones automáticas** (#26), para que quien use Loom no tenga que volver a GitHub a
+descargar cada versión. También: por qué GitHub enviaba correos de «Build failed».
+
+- **Motor de actualizaciones (#26) (`libs/sys/.../updater.*`, `apps/shell/src/update_manager.*`, `apps/host/src/main.cpp`, `settings_window.*`, `LoomDesktop.iss`):**
+  - **Una sola versión para todo:** `project(LoomDesktop VERSION 1.7.0)` en CMake genera `loom_version.h`
+    (`cmake/loom_version.h.in`), que usan el código, los `.rc` de los dos ejecutables y la página Acerca de.
+    `build-release.ps1` toma la versión de CMake y falla si el `.exe` dice otra; la CI comprueba que el
+    `.iss` y CMake coinciden.
+  - **Buscar:** API de GitHub (`/releases/latest`, o `/releases` con beta) por WinHTTP con el agente genérico
+    `LoomDesktop/0.1`. Comparación semver con pre-release. 404 = nada nuevo; 403/429 = límite de la API.
+  - **Descargar y verificar:** escoge `LoomDesktop-Setup-X.exe` (copia instalada, detectada por `unins*.exe`)
+    o `LoomDesktop-Portable-X.zip`; solo acepta URLs de `github.com/TheCarlosS5/LoomDesktop/releases/download/`.
+    Descarga a `.part`, calcula SHA-256 (BCrypt) mientras escribe, comprueba tamaño y hash contra el
+    `digest` del asset **y** `SHA256SUMS.txt` (si ambos existen deben coincidir). Una versión sin suma no se
+    instala nunca.
+  - **Shell (`UpdateManager`):** hilo de trabajo con cancelación; comprobación a los 40 s y cada 4 h; aviso
+    con toast de Loom; instalación al pulsar el botón, al siguiente arranque, o tras 20 min de inactividad
+    si no hay juego, pantalla completa ni música. Página **Configuración → Actualizar** con estado,
+    progreso, novedades (Markdown simplificado), omitir versión y canal beta, conectada a colores,
+    oscuro/claro, preset macOS, transparencia y fuente.
+  - **Aplicar (`loom-host`):** el shell guarda `updates\pending.json` y sale con el código `0x4C55`. El host
+    vuelve a verificar el hash y:
+    - **instalada:** lanza el instalador con `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOOMUPDATE=1`
+      fuera del job object (`CREATE_BREAKAWAY_FROM_JOB`) y suelta su mutex; el `.iss` vuelve a abrir
+      `loom-host --after-update` al terminar;
+    - **portable:** extrae con `tar.exe`, renombra cada archivo en uso a `*.old`, copia el nuevo y, si algo
+      falla, deshace todo.
+
+    `result.json` hace que el shell muestre «Loom se actualizó a X» al volver. Como mucho 3 intentos por
+    versión.
+  - **Rescate:** si el shell se cae 3 veces en 60 s, el host busca e instala una versión más nueva antes de
+    rendirse (si `updateAuto` no está apagado).
+  - **Fallo encontrado por el camino:** el job object del host (`KILL_ON_JOB_CLOSE`) mataba **también las
+    apps abiertas desde Loom** al reiniciar (se comprobó PowerToys dentro del job) y habría matado al
+    instalador. Ahora el job tiene `SILENT_BREAKAWAY_OK`. El `taskkill` del instalador ya no usa `/T`
+    (habría matado al propio instalador, hijo del host).
+- **Dock no mostraba CMD ni el Administrador de tareas (#23, #25):** se reprodujo en vivo. El
+  Administrador de tareas corre **elevado** y UIPI hace que `ShowWindowAsync`/`SetForegroundWindow` desde un
+  proceso normal fallen en silencio. Por eso solo respondía al clic central, que pasa por otro camino.
+  `ActivateWindow` ahora cae a `SwitchToThisWindow`, y el nuevo `MinimizeWindow` a
+  `WM_SYSCOMMAND/SC_MINIMIZE`, que sí cruzan UIPI. Lo mismo en `Alt+Tab`. Además, las consolas
+  (`ConsoleWindowClass`, `PseudoConsoleWindow`) ya no se ocultan durante el efecto.
+- **La animación saltaba con cada pestaña nueva de Brave (#27, #29):** Chromium crea ventanas hijas y
+  emergentes por pestaña que pasaban el filtro. `IsAppWindow` descarta `WS_CHILD` y toda ventana que no sea
+  su propia raíz (`GA_ROOT`). Además, interruptores separados en **Extras** (abrir/cerrar, minimizar,
+  ampliar) y lista `fxExclude` por `.exe`.
+- **La ventana acababa ~0,2 cm a la izquierda tras animar (#30):** `PrintWindow` captura el rectángulo de
+  `GetWindowRect`, que incluye los bordes invisibles de redimensionado (7 px), pero el dibujo usaba
+  `DWMWA_EXTENDED_FRAME_BOUNDS`. La imagen quedaba desplazada y el último fotograma no coincidía con la
+  ventana real. Ahora se captura entero y se recorta el desplazamiento exacto.
+- **«No responde» / congelaciones (#24):**
+  - WindowFX ya no oculta ni captura ventanas que no responden (`IsHungAppWindow` +
+    `SendMessageTimeout(WM_NULL, 80 ms)`). Antes, capturar con `PrintWindow` una app colgada bloqueaba el hilo
+    de la interfaz.
+  - Las ventanas que el efecto oculta con alfa 0 y la animación de minimizar de Windows se apuntan en
+    `fx-guard.txt`, y se restauran al arrancar si Loom se cerró de golpe.
+  - El host ahora vigila al shell: si su barra no responde durante ~35 s, lo reinicia (cuenta como caída).
+  - El renderizado ya caía a WARP sin GPU, y no se usan instrucciones específicas de CPU.
+- **Panel derecho (#28, #30):**
+  - **Notificaciones estilo Pixel:** arrastrar una tarjeta para descartarla (sigue al puntero, se
+    desvanece, el hueco se cierra con resorte; si no pasa de un tercio del ancho, vuelve). También hay `×`
+    al pasar el ratón, «Limpiar» que barre todas, desplazamiento con rueda y barra. Las descartadas se
+    recuerdan en `notifications-hidden.txt`.
+  - **Deslizadores plegables:** el botón ☰ pliega volumen, brillo y micrófono en una sola fila (el volumen
+    va primero, como en Pixel), con animación de altura y persistente.
+  - **Botones rápidos en páginas** como Android: dos filas por página, puntos (el actual en píldora), cambio
+    con arrastre lateral con resistencia en los extremos, rueda o clic en el punto. El modo lápiz sigue
+    mostrando todos.
+
+  Todo usa los colores del tema y respeta el preset macOS y la transparencia.
+- **CI roja («Build or run failed»):** el runner `windows-latest` pasó a Visual Studio 18, cuyo STL exige
+  Clang 22 (`STL1000`), y el LLVM del runner es más viejo. Se fija `windows-2022`. Se añade el paso que
+  comprueba la versión.
+- **Verificación:**
+  - `clang-release` compila; pruebas 4/4 en verde (`loom_update_test` nuevo: semver, pre-release, notas).
+  - Arnés en vivo contra GitHub: búsqueda (instalada y portable), descarga de la 1.6.1 con su `digest`,
+    `ApplyPortable` en una carpeta de prueba (con `*.old`) y rechazo de una suma alterada.
+  - En vivo, con el Administrador de tareas elevado: `ShowWindowAsync` falla y `SwitchToThisWindow` /
+    `WM_SYSCOMMAND` funcionan.
+  - Panel derecho en el escritorio real (compilación de prueba en lugar de la 1.6.1 instalada, que luego se
+    restauró):
+    - el botón ☰ pliega y despliega los deslizadores, y el estado sobrevive a un reinicio. Una primera
+      versión dejaba asomar 2 px del deslizador oculto; ahora las filas plegadas se desvanecen;
+    - los puntos cambian a la página 2 de botones;
+    - arrastrar una notificación la descarta, la siguiente sube, y sigue oculta tras reiniciar.
+
+    Para inyectar clics hubo que minimizar antes el Administrador de tareas elevado: UIPI bloquea
+    `SendInput` mientras una ventana elevada está en primer plano. Es la misma causa que las issues #23 y #25.
+  - **Actualización de punta a punta en el PC real**, con una 1.7.1 compilada solo en local (nunca
+    publicada) y `pending.json` como lo deja el actualizador tras descargar y verificar:
+    - **instalada:** 1.6.1 → 1.7.0 con el instalador silencioso (Loom volvió solo por
+      `--after-update`). Luego 1.7.0 → 1.7.1 aplicada por `loom-host` al arrancar: instalador en
+      silencio, Loom de vuelta en unos 3 s y aviso de resultado consumido;
+    - **portable:** copia 1.7.0 en una carpeta de prueba → 1.7.1 en menos de 0,5 s, con relanzamiento y
+      limpieza de `*.old` y del `.zip`.
+
+    Al final se reinstaló la 1.7.0 definitiva. Ajustes, widgets, apps fijadas y botones quedaron igual
+    (comparados por hash con una copia previa).
+  - **Fallo encontrado en esa prueba:** tras actualizar con el instalador, su `.exe` seguía en `updates\`.
+    La limpieza corría justo cuando el instalador, aún abierto, lo tenía bloqueado. Ahora `loom-host`
+    limpia otra vez 15 s después de arrancar, antes de la primera búsqueda del shell (40 s), para no
+    tocar una descarga en curso.
+  - Desde la 1.6.1 (sin actualizador) hay que instalar la 1.7.0 a mano una vez; desde ahí, solo.
+
+---
+
 ## 2026-12-09 · LoomDesktop v1.6.1: recorte de hitboxes en scroll (ambos paneles) y vistas previas compactas del Dock
 
 **Pedido:** corregir el fallo en el que al buscar imágenes (con o sin scroll) o al hacer scroll en el panel izquierdo/derecho, pulsar los botones superiores o `Página siguiente` abría una imagen o activaba elementos ocultos detrás; y reducir el tamaño de las vistas previas del Dock sin romperlas.

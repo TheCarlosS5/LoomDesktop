@@ -2,6 +2,37 @@
 
 Todos los cambios relevantes de **LoomDesktop** se documentan en este archivo.
 
+## [1.7.0] — 2026-12-09
+
+**Actualizaciones automáticas**: Loom busca, descarga, verifica e instala sus versiones nuevas por sí mismo. Además se corrigen las issues #23–#30.
+
+### Novedades principales
+- **Motor de actualizaciones (#26)** (`updater.*`, `update_manager.*`, `loom-host`, Configuración → **Actualizar**):
+  - Revisa GitHub 40 s después de arrancar y luego cada 4 h. Descarga en segundo plano el instalador o el `.zip` portable, según cómo esté instalado Loom.
+  - **Verifica SHA-256** contra el `digest` del asset y `SHA256SUMS.txt`; si no coincide, se descarta.
+  - Avisa con una notificación de Loom. Instala al pulsar **Reiniciar y actualizar ahora**, al siguiente inicio, o tras 20 min sin usar el PC (nunca en juegos, pantalla completa ni con música).
+  - Copia instalada: instalador silencioso por usuario, sin pedir administrador, y Loom vuelve a abrirse solo. Copia portable: cambia sus archivos de sitio guardando `*.old` y deshace todo si algo falla.
+  - Notificación de «Loom se actualizó a X». Canal **beta**, **Omitir esta versión** y novedades dentro de la app.
+  - **Actualización de rescate:** si Loom se cae 3 veces en un minuto, `loom-host` busca una versión nueva y la instala.
+- **Panel derecho estilo Android/Pixel (#28, #30):**
+  - Deslizar las notificaciones para descartarlas, con resorte, `×` al pasar el ratón, «Limpiar» que las barre todas y desplazamiento con rueda.
+  - **Deslizadores plegables** con el botón ☰.
+  - **Botones rápidos en páginas** de dos filas, con puntos, arrastre lateral y rueda.
+- **Efectos de ventanas configurables (#29):** interruptores para abrir/cerrar, minimizar y ampliar, más la lista `fxExclude` de `.exe` excluidos.
+
+### Correcciones
+- **#23 / #25:** el Dock y `Alt+Tab` ya muestran y minimizan apps **elevadas** (Administrador de tareas) y consolas. Usan `SwitchToThisWindow` y `WM_SYSCOMMAND` cuando UIPI bloquea `ShowWindow`.
+- **#27:** las pestañas nuevas de Brave/Chrome ya no disparan la animación de ventana: se ignoran las ventanas hijas y las que no son raíz.
+- **#30:** la ventana ya no acaba ~0,2 cm desplazada tras animar. Se descuentan los bordes invisibles que incluye `PrintWindow`.
+- **#24:** menos riesgo de «No responde»:
+  - WindowFX no captura ni oculta apps colgadas;
+  - las ventanas ocultas por un efecto se recuperan si Loom se cierra de golpe;
+  - `loom-host` reinicia el shell si deja de responder ~35 s.
+- Las apps abiertas desde Loom ya no se cierran cuando `loom-host` reinicia el shell (escapan del job object).
+- CI: compilación fijada a `windows-2022` (el STL de VS 18 exige Clang 22) y comprobación de que la versión coincide.
+
+> Desde la 1.6.1 o anteriores hay que instalar la 1.7.0 a mano **una vez**; a partir de ahí Loom se actualiza solo.
+
 ## [1.6.1] — 2026-12-09
 
 Corrección de hit-testing en áreas con scroll de ambos paneles laterales y vistas previas del Dock más compactas.

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(LoomDesktop VERSION 1.6.1 LANGUAGES CXX)
+project(LoomDesktop VERSION 1.7.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,6 +15,11 @@ if(MSVC)
         add_link_options(/DEBUG:FULL /OPT:REF /OPT:ICF "/PDBALTPATH:%_PDB%")
     endif()
 endif()
+
+# One version for the code, the .exe resources, the installer and the updater.
+set(LOOM_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+configure_file(cmake/loom_version.h.in "${LOOM_GENERATED_DIR}/loom_version.h" @ONLY)
+include_directories("${LOOM_GENERATED_DIR}")
 
 # Verify fetched dependencies
 set(MCU_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/material-color-utilities")
@@ -87,12 +92,13 @@ add_library(loom_sys STATIC
     libs/sys/src/wifi.cpp
     libs/sys/src/window_utils.cpp
     libs/sys/src/wallpaper.cpp
+    libs/sys/src/updater.cpp
 )
 target_include_directories(loom_sys PUBLIC libs/sys/include)
 target_link_libraries(loom_sys PUBLIC
     loom_core loom_mcu
     user32 shell32 shcore windowscodecs ole32 oleaut32 dwmapi version propsys advapi32 winmm
-    iphlpapi wlanapi pdh winhttp crypt32 dxva2 wbemuuid powrprof
+    iphlpapi wlanapi pdh winhttp crypt32 bcrypt dxva2 wbemuuid powrprof
     windowsapp  # C++/WinRT (media sessions)
 )
 
@@ -131,8 +137,8 @@ function(loom_embed_rc target rc_rel)
         set(res_out "${CMAKE_CURRENT_BINARY_DIR}/${target}.res")
         add_custom_command(
             OUTPUT "${res_out}"
-            COMMAND "${LOOM_RC_EXE}" /nologo /fo "${res_out}" "${rc_in}"
-            DEPENDS "${rc_in}" "${CMAKE_CURRENT_SOURCE_DIR}/apps/resources/loom.ico"
+            COMMAND "${LOOM_RC_EXE}" /nologo /I "${LOOM_GENERATED_DIR}" /fo "${res_out}" "${rc_in}"
+            DEPENDS "${rc_in}" "${CMAKE_CURRENT_SOURCE_DIR}/apps/resources/loom.ico" "${LOOM_GENERATED_DIR}/loom_version.h"
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/apps/resources"
             COMMENT "Compiling Win32 resources for ${target}"
             VERBATIM
@@ -175,6 +181,7 @@ add_executable(loom-shell WIN32
     apps/shell/src/top_hub.cpp
     apps/shell/src/wallpaper_carousel.cpp
     apps/shell/src/window_fx.cpp
+    apps/shell/src/update_manager.cpp
 )
 loom_embed_rc(loom-shell apps/resources/loom_shell.rc)
 target_link_libraries(loom-shell PRIVATE loom_m3e loom_sys loom_core ole32 shcore secur32)
@@ -212,3 +219,7 @@ add_test(NAME loom_palette_test COMMAND loom_palette_test)
 add_executable(loom_calc_test tests/calc_test.cpp)
 target_link_libraries(loom_calc_test PRIVATE loom_core)
 add_test(NAME loom_calc_test COMMAND loom_calc_test)
+
+add_executable(loom_update_test tests/update_test.cpp)
+target_link_libraries(loom_update_test PRIVATE loom_sys)
+add_test(NAME loom_update_test COMMAND loom_update_test)

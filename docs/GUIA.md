@@ -22,7 +22,7 @@ Loom se cae, o en el siguiente arranque) se restaura tal como estaba. Los iconos
 sistema pasan a la [bandeja de Loom](#bandeja-del-sistema), en la barra.
 
 **Llevarlo a otra PC:** basta la carpeta `out\LoomDesktop` (o su `.zip`): `loom-shell.exe`,
-`loom-host.exe` y `assetsonts`, siempre juntos. No necesita instalar nada (el runtime de C++ va
+`loom-host.exe` y `assets\fonts`, siempre juntos. No necesita instalar nada (el runtime de C++ va
 dentro). La primera vez arranca con los colores del fondo de pantalla, un reloj en el escritorio y sin
 tema de temporada. Windows SmartScreen puede avisar porque no está firmado.
 
@@ -214,12 +214,17 @@ sonido de Windows, que con la barra de tareas oculta se quedaban abiertos sin po
 
 - **Arriba:** tiempo encendido; Configuración (clic: la de Loom; clic derecho: la de Windows),
   Bloquear y Energía (Suspender, Reiniciar, Apagar, Salir de la sesión).
-- **Deslizadores (compactos):** brillo (pantalla del portátil por WMI, monitores externos por DDC/CI),
-  volumen y micrófono. Arrastrar o usar la rueda. Como en Pixel, el volumen es uno solo: la flecha a su
-  derecha despliega debajo el volumen de cada app (con su icono, silencio y deslizador).
+- **Deslizadores (compactos):** volumen, brillo (pantalla del portátil por WMI, monitores externos por
+  DDC/CI) y micrófono. Arrastrar o usar la rueda. Como en Pixel, el volumen es uno solo: la flecha a su
+  derecha despliega debajo el volumen de cada app (con su icono, silencio y deslizador). El botón de
+  **menú (☰)** al final de la primera fila **pliega los deslizadores en uno solo** (los otros se esconden
+  debajo con animación) y los vuelve a desplegar; Loom recuerda la elección.
 - **Botones rápidos (estilo Android):** Wi-Fi, Bluetooth, sonido, micrófono, mantener activo (impide
-  que la pantalla se apague mientras Loom corre), modo oscuro y captura (recortar un área). Con el
-  lápiz se pueden añadir dos herramientas más:
+  que la pantalla se apague mientras Loom corre), modo oscuro y captura (recortar un área). Como en
+  Android, se muestran **en páginas de dos filas**: si hay más botones, aparecen unos **puntos** debajo
+  (el de la página actual se alarga). Cambia de página **arrastrando de lado**, con la **rueda** sobre los
+  botones o con clic en un punto. Con el lápiz se ven todos a la vez para ordenarlos. Con el lápiz se
+  pueden añadir dos herramientas más:
   - **Selector de color:** aparece una lupa que sigue al ratón; clic copia el color como `#RRGGBB`.
     `Esc` o clic derecho cancelan.
   - **Portapapeles:** abre el historial del portapapeles de Windows (lo mismo que Win+V).
@@ -237,8 +242,11 @@ sonido de Windows, que con la barra de tareas oculta se quedaban abiertos sin po
   entre grande y pequeño, quítalos con `−` y añade los que falten desde «Añadir botones». Ahí mismo se
   elige el **sticker del panel**: un GIF animado que acompaña el hueco de las notificaciones
   (Elegir GIF… / Quitar; la galería de chibis está en Configuración de Loom → Extras). `Esc` sale del modo de edición, luego de una lista y luego del panel.
-- **Notificaciones:** todavía vacía (leer las notificaciones de Windows requiere que Loom esté
-  instalado como paquete).
+- **Notificaciones:** las notificaciones recientes de Windows (app, título y texto). Como en Pixel,
+  **arrastra una tarjeta hacia un lado para descartarla** (si la sueltas antes de un tercio del ancho,
+  vuelve a su sitio); al pasar el ratón también aparece una `×`. Las demás suben a ocupar el hueco.
+  **Limpiar** las barre todas. La lista se desplaza con la rueda si no cabe. Las descartadas siguen en
+  Windows; Loom solo deja de mostrarlas (se recuerda entre reinicios).
 - **Abajo:** calendario (flechas para cambiar de mes, clic en el título para volver a hoy) y lista
   de tareas (escribe y `Enter`; casilla para completar; papelera para borrar).
 
@@ -305,7 +313,7 @@ La ventana se mueve arrastrando su cabecera.
 | Estilo | Modo oscuro/claro; color del fondo de pantalla o uno de 12 colores fijos; esquema de colores de Material (Expresivo, Tonal, Vibrante, Neutro, Contenido, Fidelidad, Macedonia, Monocromo, Arcoíris); contraste (estándar, medio, alto); **tamaño de Loom** (80 % a 150 %, sobre el escalado de Windows; Loom se reinicia y vuelve a abrir esta ventana); vista previa de la paleta |
 | Barra | Reloj de 24 h o de 12 h; esquinas de pantalla redondeadas; botones de utilidad junto al reloj; bandeja del sistema de Loom y sus iconos en gris o a color; deslizadores en los bordes; ancho de los paneles izquierdo y derecho (80 % a 130 %); letras sincronizadas en el widget de música |
 | Dock | Mostrar el dock; iconos monocromos (como ii) o a color; dock fijado; botón de inicio a la izquierda; ampliar al pasar el ratón; tamaño del dock (70 % a 150 %); icono del botón de inicio |
-| Extras | Sticker del panel derecho (galería de chibis: Padoru, Bad Apple!!, Reimu, Cirno, Remilia, Miku… o tu propio GIF); sonido de las notificaciones de Windows (tonos propios de Loom, tu WAV o el de Windows); **tema de temporada** (Automático, Navidad, Ninguno); **nieve sobre las ventanas**; acceso al editor de widgets |
+| Extras | **Efectos de ventanas** (Android, macOS o ninguno) y cuándo se usan: **al abrir y cerrar apps**, **al minimizar y restaurar**, **al ampliar** (cada uno se puede apagar; las pestañas nuevas del navegador, los menús y las ventanas emergentes nunca se animan). Para excluir apps concretas, escribe sus `.exe` en `"fxExclude"` de `settings.json` (p. ej. `"brave.exe, juego.exe"`); sticker del panel derecho (galería de chibis: Padoru, Bad Apple!!, Reimu, Cirno, Remilia, Miku… o tu propio GIF); sonido de las notificaciones de Windows (tonos propios de Loom, tu WAV o el de Windows); **tema de temporada** (Automático, Navidad, Ninguno); **nieve sobre las ventanas**; acceso al editor de widgets |
 
 **Tema de Navidad:** gorritos de Papá Noel en el botón de inicio del dock, en el botón izquierdo de la
 barra, en el avatar del Inicio y en el widget de perfil, y lucecitas de colores sobre el dock. En
@@ -316,7 +324,43 @@ ventanas y sobre el dock. Si mueves o cierras la ventana, su nieve se cae. Los m
 a poco. También se activa y se apaga con `/nieve` en el buscador. Se pausa con las apps a pantalla
 completa y gasta unos 7 % de un núcleo mientras nieva.
 | Sistema | Ocultar la barra de tareas de Windows (se aplica al volver a iniciar Loom); usar el Inicio de Loom en lugar del de Windows; abrir el buscador con Alt+Espacio; lista de atajos de teclado y si alguno lo usa otra app; accesos a la Configuración de Windows, al fondo, a los colores y a la carpeta de datos |
+| Actualizar | Estado de las actualizaciones (al día, descargando con barra de progreso, lista para instalar, error), botones **Buscar actualizaciones**, **Descargar e instalar**, **Reiniciar y actualizar ahora**, **Ver novedades** y **Omitir esta versión**, las novedades de la versión nueva y las preferencias: **Actualizar automáticamente**, **Instalar sola** y **Versiones beta**. Ver [Actualizaciones automáticas](#actualizaciones-automáticas) |
 | Acerca de | Versión, créditos y enlaces a esta guía y a la bitácora |
+
+## Actualizaciones automáticas
+
+Desde la **v1.7.0** Loom se actualiza solo; no hace falta volver a GitHub a descargar cada versión.
+(La v1.6.1 y anteriores no traían el actualizador: desde ellas hay que instalar la 1.7.0 a mano una vez.)
+
+1. **Busca** versiones nuevas 40 s después de arrancar y luego cada 4 horas (también con el botón
+   **Buscar actualizaciones** en Configuración de Loom → Actualizar). Solo consulta la página de versiones
+   publicadas de `TheCarlosS5/LoomDesktop` en GitHub; no envía nada tuyo.
+2. **Descarga** en segundo plano el paquete adecuado: el instalador si Loom está instalado, o el `.zip`
+   si es la copia portable. Lo guarda en `%LOCALAPPDATA%\LoomDesktop\updates\` y lo **compara con el
+   SHA-256** publicado en GitHub (y con `SHA256SUMS.txt`). Si no coincide, o la versión no trae suma,
+   se descarta y no se instala nada. Solo se aceptan descargas del propio repositorio.
+3. **Avisa** con una notificación de Loom («Versión X lista para instalar»). Al tocarla se abre la página
+   Actualizar.
+4. **Instala**:
+   - con **Reiniciar y actualizar ahora**, al momento;
+   - con **Instalar sola** activado (por defecto), al **siguiente inicio de Loom**, o tras **20 minutos
+     sin usar el PC**, nunca durante un juego, una app a pantalla completa ni mientras suena música.
+
+   Loom se cierra, `loom-host` aplica la actualización y Loom vuelve a abrirse solo. En la copia
+   **instalada**, el instalador nuevo corre en silencio y solo para tu usuario (sin pedir
+   administrador). En la **portable**, Loom cambia sus archivos de sitio, guarda los viejos como `*.old`
+   hasta el siguiente arranque y vuelve atrás si algo falla. **Se conservan siempre** tus ajustes,
+   widgets, apps fijadas, tareas y fondos (viven en `%LOCALAPPDATA%\LoomDesktop`, fuera de la carpeta del
+   programa).
+5. Al volver, una notificación confirma «Loom se actualizó a la versión X» (o explica qué falló).
+
+**Red de seguridad:** si Loom se cerrara con error tres veces seguidas en un minuto, `loom-host` busca
+por sí mismo una versión más nueva y la instala (si «Actualizar automáticamente» está activado), así
+que un fallo grave se arregla con la siguiente versión publicada sin que tengas que hacer nada. Cada
+versión se intenta como mucho tres veces.
+
+**Versiones beta:** con el interruptor activado también se reciben las versiones de prueba
+(pre-releases). **Omitir esta versión** deja de avisar de esa versión concreta; la siguiente sí avisa.
 
 ## Archivos de Loom
 
@@ -337,7 +381,10 @@ Todo vive en `%LOCALAPPDATA%\LoomDesktop\`:
 | `secrets\images-*.bin` | Claves de Gelbooru, Wallhaven, Unsplash o Pexels, cifradas con DPAPI |
 | `wallpapers\` | Fondos descargados con el botón «Poner de fondo» |
 | `todo.json` | Lista de tareas |
-| `quick-tiles.txt` | Botones rápidos del panel derecho, en orden (y si son grandes) |
+| `quick-tiles.txt` | Botones rápidos del panel derecho, en orden (y si son grandes); también si los deslizadores están plegados |
+| `notifications-hidden.txt` | Notificaciones descartadas en el panel derecho (Loom deja de mostrarlas) |
+| `updates\` | Actualización descargada y verificada (`pending.json`, `result.json`); se vacía sola tras instalar |
+| `fx-guard.txt` | Ventanas que un efecto tenía ocultas un instante; si Loom se cierra de golpe, se vuelven a mostrar al arrancar |
 | `sticker.gif` | Sticker del panel derecho (copia del GIF elegido) |
 | `stickers\*.gif` | Galería de stickers descargada de GIPHY y Tenor (no va en el repositorio) |
 | `sounds\loom-*.wav` | Tonos de notificación generados por Loom |
@@ -350,7 +397,6 @@ Todo vive en `%LOCALAPPDATA%\LoomDesktop\`:
 - Bandeja: los iconos se piden a cada app al arrancar Loom (igual que cuando se reinicia el Explorador).
   Si una app no responde a ese aviso, su icono aparece la próxima vez que lo actualice; mientras tanto
   solo está en la bandeja de Windows.
-- Sin lista de notificaciones de Windows (necesita identidad de paquete).
 - El Inicio de Windows no se puede mover ni achicar desde fuera (Windows acepta mover su ventana pero
   lo sigue dibujando en el mismo sitio); por eso Loom lo sustituye por el suyo. La búsqueda de Windows
   (`Win+S`) y el centro de notificaciones se siguen abriendo donde Windows quiere, y el dock se aparta.

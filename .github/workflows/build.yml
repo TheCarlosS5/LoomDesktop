@@ -9,7 +9,9 @@ on:
 
 jobs:
   build-windows:
-    runs-on: windows-latest
+    # windows-latest moved to Visual Studio 18, whose STL refuses the runner's LLVM 20
+    # ("STL1000: expected Clang 22 or newer"). VS 2022 is what Loom is built with locally.
+    runs-on: windows-2022
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,6 +31,14 @@ jobs:
 
       - name: Run unit tests
         run: ctest --preset clang-release --output-on-failure
+
+      - name: Check version consistency (CMake, installer)
+        shell: pwsh
+        run: |
+          $cm = Select-String -Path CMakeLists.txt -Pattern 'project\(LoomDesktop VERSION ([0-9.]+)' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+          $iss = Select-String -Path tools/installer/LoomDesktop.iss -Pattern '#define AppVersion "([0-9.]+)"' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+          if ($cm -ne $iss) { throw "CMakeLists.txt says $cm but LoomDesktop.iss says $iss" }
+          Write-Host "Version $cm"
 
       - name: Upload binaries
         uses: actions/upload-artifact@v4

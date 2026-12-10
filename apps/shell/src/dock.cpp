@@ -521,7 +521,7 @@ void DockContextMenu::OnPointerUp(PointerButton button, float x, float y) {
                 const bool is_front = std::any_of(app.windows.begin(), app.windows.end(),
                                                   [fg](const sys::TrackedWindow& w) { return w.hwnd == fg; });
                 if (is_front) {
-                    for (const auto& w : app.windows) ShowWindowAsync(w.hwnd, SW_MINIMIZE);
+                    for (const auto& w : app.windows) sys::MinimizeWindow(w.hwnd);
                 } else {
                     sys::ActivateWindow(app.windows.back().hwnd);
                 }
@@ -1277,7 +1277,7 @@ void Dock::ClickApp(size_t index) {
     const HWND fg = GetForegroundWindow();
     const bool active = std::any_of(app.windows.begin(), app.windows.end(), [&](const auto& w) { return w.hwnd == fg; });
     if (n == 1 && active) {
-        ShowWindowAsync(app.windows[0].hwnd, SW_MINIMIZE);  // the taskbar's own behaviour
+        sys::MinimizeWindow(app.windows[0].hwnd);  // the taskbar's own behaviour
         return;
     }
     size_t& last = last_focused_[app.id];

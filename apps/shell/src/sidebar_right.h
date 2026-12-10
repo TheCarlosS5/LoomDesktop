@@ -17,6 +17,7 @@
 #include "loom/sys/wifi.h"
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -91,7 +92,7 @@ private:
         None, Settings, Lock, Power, PowerAction, Slider, Tile, CenterTab, MixerMute, MixerSlider,
         BottomTab, Collapse, CalPrev, CalNext, CalToday, TodoCheck, TodoDelete, TodoAdd, TodoField, Column,
         Edit, TileMore, TileRemove, TileAdd, MixerExpand,
-        StickerPick, StickerClear, NotifClear,
+        StickerPick, StickerClear, NotifClear, NotifCard, NotifDismiss, SlidersToggle, TilePage,
         DetailBack, DetailSwitch, DetailRescan, DetailRow, DetailAction, DetailAction2, DetailFooter, PwField, PwConnect,
     };
     enum class Detail { None, Wifi, Bluetooth };
@@ -149,6 +150,12 @@ private:
     void DrawCalendar(m3e::Painter& p, D2D1_RECT_F r);
     void DrawTodo(m3e::Painter& p, D2D1_RECT_F r);
     [[nodiscard]] float SlidersHeight() const;
+    [[nodiscard]] int SliderRows() const;
+    // notifications (Pixel: swipe a card sideways to dismiss it)
+    void DismissNotification(int64_t id, float direction);
+    void LoadHiddenNotifications();
+    void SaveHiddenNotifications() const;
+    void SetTilePage(int page);
     [[nodiscard]] float MixerHeight() const;
 
     // quick tiles (sidebar_right_quick.cpp)
@@ -229,6 +236,17 @@ private:
     bool tile_dragging_ = false;
     D2D1_POINT_2F tile_press_{}, tile_pointer_{}, tile_grab_{};
     std::vector<D2D1_RECT_F> tile_rects_;  // last layout, for drag targets
+    // Android QS pages: two rows of tiles a page, swiped sideways (edit mode shows them all).
+    int tile_page_ = 0;
+    int tile_pages_ = 1;
+    m3e::SpringValue tile_page_pos_{0.0f, m3e::springs::kDefaultSpatial, 0.001f};
+    D2D1_RECT_F tiles_view_{};
+    bool tile_swipe_armed_ = false;
+    bool tile_swiping_ = false;
+    float tile_swipe_x0_ = 0.0f;
+    // The three sliders fold into one (the "hamburger" button), Pixel style.
+    bool sliders_collapsed_ = false;
+    m3e::SpringValue sliders_reveal_{1.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
 
     Detail detail_ = Detail::None;
     m3e::SpringValue detail_scroll_{0.0f, m3e::springs::kFastSpatial, 0.3f};
@@ -259,6 +277,20 @@ private:
     std::vector<Todo> todos_;
     std::vector<sys::NotificationItem> notifications_;
     int64_t cleared_notif_id_ = 0;
+    std::set<int64_t> hidden_notifs_;  // dismissed one by one (Windows keeps them; Loom hides them)
+    struct NotifAnim {
+        m3e::SpringValue dx{0.0f, m3e::SpringSpec{520.0f, 0.82f}, 0.3f};
+        m3e::SpringValue height{1.0f, m3e::SpringSpec{420.0f, 0.95f}, 0.002f};
+        bool leaving = false;
+    };
+    std::map<int64_t, NotifAnim> notif_anim_;
+    int64_t notif_drag_id_ = 0;
+    bool notif_dragging_ = false;
+    float notif_drag_x0_ = 0.0f;
+    float notif_card_w_ = 300.0f;
+    m3e::SpringValue notif_scroll_{0.0f, m3e::springs::kFastSpatial, 0.3f};
+    float notif_overflow_ = 0.0f;
+    D2D1_RECT_F notif_list_{};
     m3e::TextField todo_field_;
     D2D1_RECT_F todo_field_rect_{};
     bool todo_focused_ = false;

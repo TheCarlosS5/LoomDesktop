@@ -3,9 +3,11 @@
 ## 1. Three-Process Model
 
 1. **`loom-host.exe` (~2 MB RAM, 0 GPU)**
-   - Owns the Windows **Job Object** (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) so no orphan shell processes survive if the host exits.
+   - Owns the Windows **Job Object** (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) so no orphan shell processes survive if the host exits. The job also sets `JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK`: apps the user opens from Loom (and the update installer) are **not** in the job and survive a shell restart.
    - Registers the global panic hotkey (`Ctrl+Alt+Shift+R`) to terminate the shell immediately.
-   - Applies crash-loop backoff (max 3 restarts in 60s) and, in later phases, manages `explorer.exe` taskbar/AppBar coordination.
+   - Applies crash-loop backoff (max 3 restarts in 60s). On the third crash it first tries a **rescue update** (see §6).
+   - **Hang watchdog:** every 5 s it probes the shell's bar window with `SendMessageTimeout(WM_NULL, SMTO_ABORTIFHUNG, 3 s)`; after ~35 s without an answer it terminates the shell (`0xDEAD0001`) and treats it as a crash. After any shell exit it restores the taskbar (`TaskbarHider::RestorePending`) and windows WindowFX had hidden (`RestoreFxGuard`).
+   - Exit codes from the shell: `0x4C55` ("LU") = apply the pending update; `0x4C52` ("LR") = restart and reopen settings.
 2. **`loom-shell.exe` (~25–45 MB RAM, single GPU process)**
    - **UI Thread (STA):** Win32 message loop, `Yoga` flexbox layout, M3E damped springs, Direct2D 1.3 + DirectWrite + DirectComposition. **Never performs blocking I/O or COM queries.**
    - **System Thread (MTA):** WinRT/COM event subscriptions (media, notifications, virtual desktops, audio) wrapped with strict null-checks and `auto_revoke` tokens.
@@ -119,7 +121,22 @@ does not replace or patch Windows' shell:
 All blocking or cross-process COM work runs on one MTA `ServiceThread`; snapshots reach the UI
 thread through `StateMailbox<T>` + `PostMessageW(kWmStateDirty)`.
 
-## 6. Roadmap
+## 6. Automatic updates
+
+Version source of truth: `project(LoomDesktop VERSION x.y.z)` in `CMakeLists.txt` → generated `loom_version.h` (`cmake/loom_version.h.in`) → code, both `.rc` files, About page. `build-release.ps1` refuses a build whose `ProductVersion` differs; CI checks that `LoomDesktop.iss` matches.
+
+| Piece | Where | Role |
+| --- | --- | --- |
+| `loom::sys::update` | `libs/sys/.../updater.*` | Pure logic, no UI: semver parse/compare (with pre-release), GitHub releases API over WinHTTP (generic `LoomDesktop/0.1` user agent), asset choice by install kind (`unins*.exe` next to the exe = installer; otherwise portable), streamed download to `%LOCALAPPDATA%\LoomDesktop\updates\*.part` with BCrypt SHA-256 while writing, `pending.json` / `result.json`, `LaunchInstaller`, `ApplyPortable` |
+| `UpdateManager` | `apps/shell/src/update_manager.*` | Shell-side state machine (Idle, Checking, UpToDate, Available, Downloading, Ready, Applying, Error). Worker thread (COM MTA) with cancel flag; results marshalled to the UI thread through a message-only window. Timers: first check 40 s after start, then every 4 h; idle install after 20 min idle when no fullscreen, game mode or media |
+| Settings → Updates | `settings_window.cpp` | Status card, progress, notes, actions, preferences (`updateAuto`, `updateAutoInstall`, `updateBeta`, `updateSkip`) |
+| Apply | `apps/host/src/main.cpp` | On exit code `0x4C55` (or at host start when `pending.json` exists) re-verifies the hash, then installer: silent per-user Inno Setup run outside the job (`CREATE_BREAKAWAY_FROM_JOB`) with `/LOOMUPDATE=1`, whose `[Run]` entry relaunches `loom-host --after-update`; portable: `tar -xf` into a stage folder, rename each live file to `*.old`, copy in, roll back on any failure, relaunch. Max 3 attempts per version |
+
+Trust rules: only `https://github.com/TheCarlosS5/LoomDesktop/releases/download/` URLs; the asset's API `digest` and `SHA256SUMS.txt` must agree when both exist; a release without any checksum is never installed. Releases must therefore keep the asset names `LoomDesktop-Setup-X.Y.Z.exe`, `LoomDesktop-Portable-X.Y.Z.zip` and ship `SHA256SUMS.txt`.
+
+Rescue: when the shell crash-loops (3 crashes in 60 s) and `updateAuto` is not off, the host checks for a newer release itself and applies it before giving up.
+
+## 7. Roadmap
 
 - **Phase 0 (Done):** Repository scaffold, CMake/Ninja/CI, `loom_core`, `loom-host` Job Object supervisor.
 - **Phase 1 (Done):** DirectComposition + Direct2D + DirectWrite engine, springs, M3 palette.

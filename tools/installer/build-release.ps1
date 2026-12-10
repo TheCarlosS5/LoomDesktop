@@ -1,10 +1,20 @@
 ﻿param(
-    [string]$Version = "1.0.0",
+    # Defaults to the version in CMakeLists.txt (the one compiled into the .exe files and
+    # compared by Loom's updater): keep them identical.
+    [string]$Version = "",
     [string]$BuildDir = (Join-Path $PSScriptRoot "..\..\build\clang-release")
 )
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+if (-not $Version) {
+    $m = Select-String -Path (Join-Path $RepoRoot "CMakeLists.txt") -Pattern 'project\(LoomDesktop VERSION ([0-9.]+)'
+    $Version = $m.Matches[0].Groups[1].Value
+}
+$BuiltVersion = (Get-Item (Join-Path $BuildDir "loom-shell.exe")).VersionInfo.ProductVersion
+if ($BuiltVersion -and $BuiltVersion -ne $Version) {
+    throw "loom-shell.exe is version $BuiltVersion but the release is ${Version}: rebuild after bumping CMakeLists.txt."
+}
 $BuildDir = (Resolve-Path $BuildDir).Path
 $OutDir = Join-Path $RepoRoot "out"
 $StageDir = Join-Path $OutDir "release-stage"

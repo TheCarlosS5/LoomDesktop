@@ -21,6 +21,15 @@ así que un archivo viejo o incompleto sigue cargando.
   `dock_magnify` y `dock_icon`.
 - **Extras:** `sticker`, `notify_sound*` ([[tones]]) y `lyrics` ([[lyrics]]).
 - **Sistema:** ocultar la barra de tareas, Inicio propio y Alt+Espacio.
+- **Efectos de ventanas** ([[window_fx]]):
+  - `fx_open_close`, `fx_minimize`, `fx_maximize`: JSON `fxOpenClose`/`fxMinimize`/`fxMaximize`,
+    activados por defecto;
+  - `fx_exclude`: JSON `fxExclude`, lista de `.exe` separados por comas.
+- **Actualizaciones** ([[update_manager]]):
+  - `update_auto`: `updateAuto`, activado;
+  - `update_auto_install`: `updateAutoInstall`, activado;
+  - `update_beta`: `updateBeta`, desactivado;
+  - `update_skip`: `updateSkip`, versión omitida.
 
 **Quién la usa:**
 - Se carga en [[shell-main]].

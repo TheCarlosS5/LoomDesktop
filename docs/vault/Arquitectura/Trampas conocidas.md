@@ -39,3 +39,19 @@ Cosas que ya fallaron. Léelo antes de tocar ventanas o hablar con Windows.
     delante de Explorer, reenviar el `WM_COPYDATA` falla en silencio (`ABM_NEW` o `ABM_SETPOS` no
     reservan el área de trabajo y el dock fijado tapa las ventanas). Solución: `TrayHost::ScopedYield`
     cede el z-order a Explorer durante cada llamada a `SHAppBarMessage` en [[appbar]] y [[taskbar]].
+13. **UIPI y las ventanas elevadas** (Administrador de tareas, apps «como administrador»).
+    - Fallan en silencio: `ShowWindow(Async)` y `SetForegroundWindow` desde Loom, y también `SendInput`
+      mientras una de ellas está en primer plano.
+    - Funcionan: `SwitchToThisWindow` y `PostMessage(WM_SYSCOMMAND)` ([[window_utils]]).
+    - En pruebas en vivo, minimiza antes la ventana elevada o los clics simulados no llegan.
+14. **Chromium crea ventanas por pestaña.** Son hijas o no son raíz. Filtra con `WS_CHILD` y
+    `GetAncestor(GA_ROOT) == hwnd` o se animan como si fueran apps.
+15. **`PrintWindow` incluye los bordes invisibles** (unos 7 px a cada lado en Windows 11). Recorta hasta
+    `DWMWA_EXTENDED_FRAME_BOUNDS` o la imagen queda desplazada ([[window_fx]]).
+16. **El job object de [[loom-host]] mata a los hijos.** Sin `SILENT_BREAKAWAY_OK`, todo lo que el shell
+    abre (apps, el instalador de una actualización) muere cuando el shell se reinicia.
+17. **El runner `windows-latest` de GitHub cambió a VS 18**, cuyo STL exige Clang 22. La CI usa
+    `windows-2022`.
+18. **Escapes en scripts de edición.** Al editar C++ con Python desde una heredoc de Bash, `\n` y `\\` se
+    pueden convertir en saltos reales y romper literales. Escribe el script en un archivo con cadenas
+    crudas de Python (`r"..."`), o usa la herramienta de edición.
