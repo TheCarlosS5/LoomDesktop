@@ -3,7 +3,7 @@
 ; safe upgrade/uninstall with automatic Windows taskbar restoration.
 
 #ifndef AppVersion
-  #define AppVersion "1.6.1"
+  #define AppVersion "1.7.0"
 #endif
 #ifndef StageDir
   #define StageDir "..\..\out\release-stage"
@@ -87,10 +87,20 @@ Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\LoomCustomize";
 
 [Run]
 Filename: "{app}\loom-host.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchNow}"; Flags: nowait postinstall skipifsilent
+; Automatic update (Loom's updater runs this installer with /VERYSILENT /LOOMUPDATE=1): start Loom again.
+Filename: "{app}\loom-host.exe"; Parameters: "--after-update"; WorkingDir: "{app}"; Flags: nowait; Check: IsLoomUpdate
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{localappdata}\LoomDesktop\updates"
 
 [Code]
 const
   WM_CLOSE = $0010;
+
+function IsLoomUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:LOOMUPDATE|0}') = '1';
+end;
 
 procedure StopRunningLoom(const InstallDir: string);
 var
@@ -111,7 +121,9 @@ begin
   begin
     Exec(ShellExe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM loom-host.exe /T /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // No /T: during an automatic update loom-host is this installer's parent, and a tree kill
+  // would end the installer itself. loom-shell is stopped by name right after.
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM loom-host.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM loom-shell.exe /T /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   if FileExists(ShellExe) then
   begin

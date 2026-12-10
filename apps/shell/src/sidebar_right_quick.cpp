@@ -31,6 +31,8 @@ constexpr float kRowH = 52.0f;
 constexpr float kOpenRowH = 50.0f;
 constexpr float kHeaderH = 48.0f;
 constexpr float kFooterH = 44.0f;
+constexpr int kRowsPerPage = 2;     // Android QS: two rows of tiles a page
+constexpr float kDotsH = 18.0f;     // the page dots under them
 constexpr UINT_PTR kDetailTimer = 2;
 
 bool Spanish() {
@@ -93,6 +95,11 @@ void SidebarRight::LoadTiles() {
         std::wistringstream words(line);
         std::wstring id, size;
         words >> id >> size;
+        if (id == L"@sliders") {  // panel preferences share the file
+            sliders_collapsed_ = size == L"collapsed";
+            sliders_reveal_.Snap(sliders_collapsed_ ? 0.0f : 1.0f);
+            continue;
+        }
         const std::string key = core::ToUtf8(id);
         if (!Known(key)) continue;
         if (std::any_of(tiles_.begin(), tiles_.end(), [&](const QsTile& t) { return t.id == key; })) continue;
@@ -106,6 +113,7 @@ void SidebarRight::LoadTiles() {
 void SidebarRight::SaveTiles() const {
     std::wstring out;
     for (const QsTile& t : tiles_) out += core::FromUtf8(t.id) + (t.wide ? L" wide\n" : L"\n");
+    if (sliders_collapsed_) out += L"@sliders collapsed\n";
     if (out.empty()) out = L"\n";  // an empty set stays empty (no defaults back)
     sys::WriteTextFile(sys::LoomDataPath(L"quick-tiles.txt"), out);
 }
@@ -241,9 +249,27 @@ std::vector<D2D1_RECT_F> SidebarRight::LayoutTiles(const std::vector<QsTile>& ti
     return out;
 }
 
+namespace {
+int RowCount(float rows_height) {
+    return rows_height <= 0.0f ? 0 : static_cast<int>(std::lround((rows_height + kTileGap) / (kTileH + kTileGap)));
+}
+} // namespace
+
+void SidebarRight::SetTilePage(int page) {
+    tile_page_ = std::clamp(page, 0, std::max(0, tile_pages_ - 1));
+    tile_page_pos_.SetTarget(static_cast<float>(tile_page_));
+    RequestFrame();
+}
+
 float SidebarRight::TogglesHeight(float width) const {
     float rows = 0.0f;
     LayoutTiles(tiles_, 0.0f, 0.0f, width - kTileGap * 2, &rows);
+    if (!edit_mode_ && !tiles_.empty()) {
+        // Paged: at most two rows; the rest waits on the next pages (dots under them).
+        const int total = RowCount(rows);
+        const int shown = std::min(total, kRowsPerPage);
+        return kTileGap * 2 + shown * kTileH + (shown - 1) * kTileGap + (total > kRowsPerPage ? kDotsH : 0.0f);
+    }
     float h = kTileGap * 2 + rows;
     if (tiles_.empty() && !edit_mode_) h = kTileGap * 2 + 40.0f;
     if (edit_mode_) {
@@ -500,6 +526,47 @@ void SidebarRight::DrawToggles(Painter& p, D2D1_RECT_F r) {
     }
     float rows = 0.0f;
     tile_rects_ = LayoutTiles(tiles_, left, y, width, &rows);
+    if (!edit_mode_ && !tiles_.empty()) {
+        const int total = RowCount(rows);
+        tile_pages_ = std::max(1, (total + kRowsPerPage - 1) / kRowsPerPage);
+        if (tile_page_ >= tile_pages_) SetTilePage(tile_pages_ - 1);
+        const int shown = std::min(total, kRowsPerPage);
+        const float page_h = shown * kTileH + (shown - 1) * kTileGap;
+        const float slide = r.right - r.left;
+        tiles_view_ = D2D1::RectF(r.left + 1.0f, y - kTileGap * 0.5f, r.right - 1.0f, y + page_h + kTileGap * 0.5f);
+        p.PushRoundMask(tiles_view_, iis::rounding::kSmall);
+        PushHotClip(tiles_view_);
+        for (size_t i = 0; i < tiles_.size(); ++i) {
+            const int row = static_cast<int>(std::lround((tile_rects_[i].top - y) / (kTileH + kTileGap)));
+            const int page = row / kRowsPerPage;
+            const float dx = (static_cast<float>(page) - tile_page_pos_.value) * slide;
+            const float dy = -static_cast<float>(page * kRowsPerPage) * (kTileH + kTileGap);
+            const D2D1_RECT_F tr = D2D1::RectF(tile_rects_[i].left + dx, tile_rects_[i].top + dy, tile_rects_[i].right + dx,
+                                               tile_rects_[i].bottom + dy);
+            if (tr.right < r.left || tr.left > r.right) continue;
+            DrawTile(p, tr, tiles_[i], static_cast<int>(i), false);
+        }
+        PopHotClip();
+        p.PopLayer();
+        if (tile_pages_ > 1) {
+            // Page dots: the current one stretches into a pill (Android 14).
+            const float dot_y = y + page_h + kTileGap + 3.0f;
+            float total_w = 0.0f;
+            for (int i = 0; i < tile_pages_; ++i) total_w += (i == tile_page_ ? 18.0f : 7.0f) + (i ? 6.0f : 0.0f);
+            float dx = MidX(r) - total_w * 0.5f;
+            for (int i = 0; i < tile_pages_; ++i) {
+                const float dw = i == tile_page_ ? 18.0f : 7.0f;
+                const D2D1_RECT_F dot = D2D1::RectF(dx, dot_y, dx + dw, dot_y + 7.0f);
+                const bool hover = IsHover(HotId::TilePage, i);
+                p.FillRoundRect(dot, 3.5f, i == tile_page_ ? colors_.primary : hover ? colors_.on_layer1 : colors_.outline_variant);
+                AddHot(D2D1::RectF(dot.left - 3.0f, dot.top - 6.0f, dot.right + 3.0f, dot.bottom + 6.0f), HotId::TilePage, i);
+                dx += dw + 6.0f;
+            }
+        }
+        return;
+    }
+    tiles_view_ = {};
+    tile_pages_ = 1;
     for (size_t i = 0; i < tiles_.size(); ++i) {
         if (tile_dragging_ && static_cast<int>(i) == tile_drag_) {
             // The slot the dragged tile will land in.

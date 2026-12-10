@@ -108,6 +108,7 @@ bool SidebarRight::Init(const iis::Colors& colors) {
     pw_field_.SetMasked(true);
     LoadTodos();
     LoadTiles();
+    LoadHiddenNotifications();
     LoadSticker();
 
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
@@ -295,8 +296,28 @@ void SidebarRight::OnSystemStateDirty() {
 
 bool SidebarRight::OnTick(float dt) {
     bool active = false;
-    for (SpringValue* s : {&reveal_, &power_open_, &column_scroll_, &list_scroll_, &todo_scroll_, &mixer_reveal_, &detail_scroll_}) {
+    for (SpringValue* s : {&reveal_, &power_open_, &column_scroll_, &list_scroll_, &todo_scroll_, &mixer_reveal_, &detail_scroll_,
+                           &sliders_reveal_, &tile_page_pos_, &notif_scroll_}) {
         active |= s->Step(dt);
+    }
+    // Dismissed notifications: slide out, then the gap closes; then they are gone.
+    for (auto it = notif_anim_.begin(); it != notif_anim_.end();) {
+        NotifAnim& an = it->second;
+        active |= an.dx.Step(dt);
+        active |= an.height.Step(dt);
+        if (an.leaving && an.height.target > 0.0f && std::fabs(an.dx.value) > notif_card_w_ * 0.7f) an.height.SetTarget(0.0f);
+        const int64_t id = it->first;
+        const bool listed = std::any_of(notifications_.begin(), notifications_.end(), [id](const auto& n) { return n.id == id; });
+        if (an.leaving && an.height.target == 0.0f && an.height.value < 0.01f) {
+            notifications_.erase(std::remove_if(notifications_.begin(), notifications_.end(), [id](const auto& n) { return n.id == id; }),
+                                 notifications_.end());
+            it = notif_anim_.erase(it);
+            active = true;
+        } else if (!listed && an.dx.IsSettled() && an.height.IsSettled()) {
+            it = notif_anim_.erase(it);
+        } else {
+            ++it;
+        }
     }
     if (!open_ && reveal_.value <= 0.001f && IsVisible()) {
         Hide();
@@ -432,6 +453,31 @@ const SidebarRight::Hot* SidebarRight::HitTest(float x, float y) const {
 }
 
 void SidebarRight::OnPointerMove(float x, float y) {
+    const bool lbutton = (GetKeyState(VK_LBUTTON) & 0x8000) != 0;
+    if (notif_drag_id_ && lbutton) {
+        const float dx = x - notif_drag_x0_;
+        if (!notif_dragging_ && std::fabs(dx) > 6.0f) notif_dragging_ = true;
+        if (notif_dragging_) {
+            notif_anim_[notif_drag_id_].dx.Snap(dx);
+            RequestFrame();
+            return;
+        }
+    }
+    if (tile_swipe_armed_ && lbutton) {
+        const float w = std::max(1.0f, tiles_view_.right - tiles_view_.left);
+        const float dx = x - tile_swipe_x0_;
+        if (!tile_swiping_ && std::fabs(dx) > 8.0f) tile_swiping_ = true;
+        if (tile_swiping_) {
+            // The page follows the pointer, with some resistance past the first and last.
+            float pos = static_cast<float>(tile_page_) - dx / w;
+            const float last = static_cast<float>(tile_pages_ - 1);
+            if (pos < 0.0f) pos *= 0.3f;
+            if (pos > last) pos = last + (pos - last) * 0.3f;
+            tile_page_pos_.Snap(pos);
+            RequestFrame();
+            return;
+        }
+    }
     if (drag_kind_ >= 0) {
         drag_value_ = SliderValueAt(drag_track_, x);
         if (drag_kind_ >= 100) ApplyMixerSlider(drag_kind_ - 100, drag_value_);
@@ -483,10 +529,48 @@ void SidebarRight::OnPointerDown(PointerButton button, float x, float y) {
     }
     if (pressed_.id == HotId::TodoField && button == PointerButton::Left) todo_field_.OnPointerDown(x, y);
     if (pressed_.id == HotId::PwField && button == PointerButton::Left) pw_field_.OnPointerDown(x, y);
+    // A notification card can be swiped away; the tiles' pages can be swiped sideways.
+    if (button == PointerButton::Left && pressed_.id == HotId::NotifCard && static_cast<size_t>(pressed_.a) < notifications_.size()) {
+        notif_drag_id_ = notifications_[static_cast<size_t>(pressed_.a)].id;
+        notif_drag_x0_ = x;
+        notif_dragging_ = false;
+    }
+    if (button == PointerButton::Left && !edit_mode_ && tile_pages_ > 1 && Contains(tiles_view_, x, y) && drag_kind_ < 0) {
+        tile_swipe_armed_ = true;
+        tile_swiping_ = false;
+        tile_swipe_x0_ = x;
+    }
     RequestFrame();
 }
 
 void SidebarRight::OnPointerUp(PointerButton button, float x, float y) {
+    if (notif_drag_id_) {
+        const int64_t id = notif_drag_id_;
+        notif_drag_id_ = 0;
+        if (notif_dragging_) {
+            notif_dragging_ = false;
+            const float dx = x - notif_drag_x0_;
+            if (std::fabs(dx) > notif_card_w_ * 0.3f) DismissNotification(id, dx);
+            else notif_anim_[id].dx.SetTarget(0.0f);
+            pressed_ = Hot{};
+            RequestFrame();
+            return;
+        }
+    }
+    if (tile_swipe_armed_) {
+        tile_swipe_armed_ = false;
+        if (tile_swiping_) {
+            tile_swiping_ = false;
+            const float w = std::max(1.0f, tiles_view_.right - tiles_view_.left);
+            const float dx = x - tile_swipe_x0_;
+            int page = tile_page_;
+            if (dx < -w * 0.18f) ++page;
+            else if (dx > w * 0.18f) --page;
+            SetTilePage(page);
+            pressed_ = Hot{};
+            return;
+        }
+    }
     const bool was_dragging = drag_kind_ >= 0;
     drag_kind_ = -1;
     if (tile_drag_ >= 0) {
@@ -578,9 +662,30 @@ void SidebarRight::OnPointerUp(PointerButton button, float x, float y) {
             DeleteFileW(sys::LoomDataPath(L"sticker.gif").c_str());
             LoadSticker();
             break;
-        case HotId::NotifClear:
-            if (!notifications_.empty()) cleared_notif_id_ = std::max(cleared_notif_id_, notifications_.front().id);
-            notifications_.clear();
+        case HotId::NotifClear: {
+            // Everything slides away together, then the list empties.
+            int64_t newest = cleared_notif_id_;
+            for (const auto& n : notifications_) {
+                newest = std::max(newest, n.id);
+                NotifAnim& an = notif_anim_[n.id];
+                an.leaving = true;
+                an.dx.SetTarget(notif_card_w_ + 40.0f);
+            }
+            cleared_notif_id_ = newest;
+            hidden_notifs_.clear();
+            SaveHiddenNotifications();
+            break;
+        }
+        case HotId::NotifDismiss:
+            if (static_cast<size_t>(hot->a) < notifications_.size()) DismissNotification(notifications_[static_cast<size_t>(hot->a)].id, 1.0f);
+            break;
+        case HotId::SlidersToggle:
+            sliders_collapsed_ = !sliders_collapsed_;
+            sliders_reveal_.SetTarget(sliders_collapsed_ ? 0.0f : 1.0f);
+            SaveTiles();
+            break;
+        case HotId::TilePage:
+            SetTilePage(hot->a);
             break;
         case HotId::DetailBack:
         case HotId::DetailSwitch:
@@ -645,7 +750,14 @@ void SidebarRight::OnWheel(float delta, float x, float y) {
             return;
         }
     }
-    if (detail_ != Detail::None && Contains(detail_body_, x, y) && detail_overflow_ > 0.0f) {
+    if (!edit_mode_ && tile_pages_ > 1 && Contains(tiles_view_, x, y)) {
+        // Android QS: the wheel over the tiles turns their pages.
+        SetTilePage(tile_page_ + (delta < 0.0f ? 1 : -1));
+        return;
+    }
+    if (detail_ == Detail::None && Contains(notif_list_, x, y) && notif_overflow_ > 0.0f) {
+        notif_scroll_.SetTarget(std::clamp(notif_scroll_.target + step * 60.0f, 0.0f, notif_overflow_));
+    } else if (detail_ != Detail::None && Contains(detail_body_, x, y) && detail_overflow_ > 0.0f) {
         detail_scroll_.SetTarget(std::clamp(detail_scroll_.target + step * 60.0f, 0.0f, detail_overflow_));
     } else if (detail_ == Detail::None && bottom_tab_ == 1 && Contains(todo_rect_, x, y) && todo_overflow_ > 0.0f) {
         todo_scroll_.SetTarget(std::clamp(todo_scroll_.target + step * 60.0f, 0.0f, todo_overflow_));
@@ -706,10 +818,16 @@ float SidebarRight::MixerHeight() const {
     return (full + 6.0f) * std::clamp(mixer_reveal_.value, 0.0f, 1.0f);
 }
 
+int SidebarRight::SliderRows() const {
+    return (bright_.available ? 1 : 0) + (audio_.has_output ? 1 : 0) + (audio_.has_input ? 1 : 0);
+}
+
 float SidebarRight::SlidersHeight() const {
-    const int rows = (bright_.available ? 1 : 0) + (audio_.has_output ? 1 : 0) + (audio_.has_input ? 1 : 0);
+    const int rows = SliderRows();
     if (!rows) return 0.0f;
-    return kSliderPadV * 2 + rows * kSliderRowH + (rows - 1) * 2.0f + (audio_.has_output ? MixerHeight() : 0.0f);
+    // Folded (the "hamburger"): only the first slider stays; the others slide out under it.
+    const float extra = static_cast<float>(rows - 1) * (kSliderRowH + 2.0f) * std::clamp(sliders_reveal_.value, 0.0f, 1.0f);
+    return kSliderPadV * 2 + kSliderRowH + extra + (audio_.has_output ? MixerHeight() : 0.0f);
 }
 
 void SidebarRight::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
@@ -928,30 +1046,54 @@ void SidebarRight::DrawSlider(Painter& p, D2D1_RECT_F track, float value, const 
 }
 
 void SidebarRight::DrawSliders(Painter& p, D2D1_RECT_F r) {
+    const float card_r = macos_mode_ ? 16.0f : iis::rounding::kNormal;
     if (macos_mode_) {
         p.FillRoundRect(r, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.07f : 0.48f});
         p.StrokeRoundRect(r, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.12f : 0.65f}, 1.0f);
     } else {
         p.FillRoundRect(r, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
     }
+    // Rows hidden by the fold are clipped away (drawing and clicks alike).
+    p.PushRoundMask(r, card_r);
+    PushHotClip(r);
+    const bool can_fold = SliderRows() > 1;
     float y = r.top + kSliderPadV;
+    bool first = true;
     auto row = [&](SliderKind kind, float value, const wchar_t* icon, float right_room) {
-        const D2D1_RECT_F track = D2D1::RectF(r.left + 10.0f, y + 5.0f, r.right - 10.0f - right_room, y + kSliderRowH - 5.0f);
-        const int k = static_cast<int>(kind);
-        DrawSlider(p, track, drag_kind_ == k ? drag_value_ : value, icon, HotId::Slider, k);
+        // Rows under the first fade with the fold and are skipped (no clicks) once it is shut.
+        const float a = first ? 1.0f : std::clamp(sliders_reveal_.value, 0.0f, 1.0f);
+        if (a > 0.02f) {
+            const D2D1_RECT_F track = D2D1::RectF(r.left + 10.0f, y + 5.0f, r.right - 10.0f - right_room, y + kSliderRowH - 5.0f);
+            const int k = static_cast<int>(kind);
+            if (a < 1.0f) p.PushOpacity(a);
+            DrawSlider(p, track, drag_kind_ == k ? drag_value_ : value, icon, HotId::Slider, k);
+            if (a < 1.0f) p.PopLayer();
+        }
         y += kSliderRowH + 2.0f;
     };
-    if (bright_.available) row(SliderKind::Brightness, bright_.value, L"light_mode", 0.0f);
+    // The fold button sits at the right end of the first row.
+    auto fold_button = [&](float row_top) {
+        const D2D1_RECT_F b = D2D1::RectF(r.right - 44.0f, row_top + 3.0f, r.right - 10.0f, row_top + kSliderRowH - 3.0f);
+        const bool open = !sliders_collapsed_;
+        const ColorRgba bg = open ? colors_.secondary_container : IsHover(HotId::SlidersToggle) ? colors_.layer1_hover : colors_.layer2;
+        p.FillRoundRect(b, iis::rounding::kFull, bg);
+        p.Icon(open ? L"menu_open" : L"menu", MidX(b), Center(b), 19.0f, open ? colors_.on_secondary_container : colors_.on_layer2);
+        AddHot(b, HotId::SlidersToggle);
+    };
+    const float fold_room = can_fold ? 38.0f : 0.0f;
     if (audio_.has_output) {
-        // Pixel: one volume slider; the apps fold out under it from the chevron.
+        // Pixel: volume first, with the per-app mixer folding out from its chevron.
         const float row_top = y;
-        row(SliderKind::Volume, audio_.volume, audio_.muted ? L"volume_off" : L"volume_up", 38.0f);
-        const D2D1_RECT_F more = D2D1::RectF(r.right - 44.0f, row_top + 3.0f, r.right - 10.0f, row_top + kSliderRowH - 3.0f);
+        row(SliderKind::Volume, audio_.volume, audio_.muted ? L"volume_off" : L"volume_up", 38.0f + fold_room);
+        const D2D1_RECT_F more =
+            D2D1::RectF(r.right - 44.0f - fold_room, row_top + 3.0f, r.right - 10.0f - fold_room, row_top + kSliderRowH - 3.0f);
         const ColorRgba bg = mixer_open_ ? colors_.secondary_container : IsHover(HotId::MixerExpand) ? colors_.layer1_hover : colors_.layer2;
         p.FillRoundRect(more, iis::rounding::kFull, bg);
         p.Icon(mixer_open_ ? L"expand_less" : L"expand_more", MidX(more), Center(more), 20.0f,
                mixer_open_ ? colors_.on_secondary_container : colors_.on_layer2);
         AddHot(more, HotId::MixerExpand);
+        if (can_fold) fold_button(row_top);
+        first = false;
         const float mh = MixerHeight();
         if (mh > 0.5f) {
             const D2D1_RECT_F body = D2D1::RectF(r.left + 8.0f, y, r.right - 8.0f, y + mh - 6.0f);
@@ -1000,20 +1142,78 @@ void SidebarRight::DrawSliders(Painter& p, D2D1_RECT_F r) {
             y += mh;
         }
     }
-    if (audio_.has_input) row(SliderKind::Mic, audio_.mic_volume, audio_.mic_muted ? L"mic_off" : L"mic", 0.0f);
+    if (bright_.available) {
+        const float row_top = y;
+        row(SliderKind::Brightness, bright_.value, L"light_mode", first ? fold_room : 0.0f);
+        if (first && can_fold) fold_button(row_top);
+        first = false;
+    }
+    if (audio_.has_input) {
+        const float row_top = y;
+        row(SliderKind::Mic, audio_.mic_volume, audio_.mic_muted ? L"mic_off" : L"mic", first ? fold_room : 0.0f);
+        if (first && can_fold) fold_button(row_top);
+        first = false;
+    }
+    PopHotClip();
+    p.PopLayer();
+}
+
+void SidebarRight::LoadHiddenNotifications() {
+    // First line: everything up to this id was cleared; then one dismissed id a line.
+    const std::wstring text = sys::ReadTextFile(sys::LoomDataPath(L"notifications-hidden.txt"));
+    size_t pos = 0;
+    bool first = true;
+    while (pos < text.size()) {
+        size_t end = text.find(wchar_t{0x0A}, pos);
+        if (end == std::wstring::npos) end = text.size();
+        const long long v = _wtoi64(text.substr(pos, end - pos).c_str());
+        pos = end + 1;
+        if (first) cleared_notif_id_ = v;
+        else if (v > cleared_notif_id_) hidden_notifs_.insert(v);
+        first = false;
+    }
+}
+
+void SidebarRight::SaveHiddenNotifications() const {
+    std::wstring out = std::to_wstring(cleared_notif_id_);
+    out += wchar_t{0x0A};
+    size_t skip = hidden_notifs_.size() > 300 ? hidden_notifs_.size() - 300 : 0;  // the newest 300 are plenty
+    for (const int64_t id : hidden_notifs_) {
+        if (skip) {
+            --skip;
+            continue;
+        }
+        out += std::to_wstring(id);
+        out += wchar_t{0x0A};
+    }
+    sys::WriteTextFile(sys::LoomDataPath(L"notifications-hidden.txt"), out);
 }
 
 void SidebarRight::SetNotifications(const std::vector<sys::NotificationItem>& history) {
-    notifications_.clear();
+    // Cards still sliding away stay until their animation ends.
+    std::vector<sys::NotificationItem> next;
     for (const auto& it : history) {
-        if (it.id > cleared_notif_id_) notifications_.push_back(it);
+        const auto anim = notif_anim_.find(it.id);
+        const bool leaving = anim != notif_anim_.end() && anim->second.leaving;
+        if (it.id > cleared_notif_id_ && (!hidden_notifs_.count(it.id) || leaving)) next.push_back(it);
     }
+    notifications_ = std::move(next);
     if (IsVisible()) RequestFrame();
+}
+
+void SidebarRight::DismissNotification(int64_t id, float direction) {
+    hidden_notifs_.insert(id);
+    SaveHiddenNotifications();
+    NotifAnim& an = notif_anim_[id];
+    an.leaving = true;
+    an.dx.SetTarget((direction < 0.0f ? -1.0f : 1.0f) * (notif_card_w_ + 40.0f));
+    RequestFrame();
 }
 
 void SidebarRight::DrawCenter(Painter& p, D2D1_RECT_F r) {
     p.FillRoundRect(r, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
     const D2D1_RECT_F body = Inset(r, 8.0f, 8.0f);
+    notif_list_ = {};
     if (body.bottom - body.top < 20.0f) return;
     p.Text(T(L"Notifications", L"Notificaciones"), D2D1::RectF(body.left + 6.0f, body.top, body.right - 74.0f, body.top + 28.0f), colors_.on_layer1,
            Font(iis::font_size::kNormal, 600.0f));
@@ -1024,24 +1224,62 @@ void SidebarRight::DrawCenter(Painter& p, D2D1_RECT_F r) {
         AddHot(clr, HotId::NotifClear);
 
         const D2D1_RECT_F list = D2D1::RectF(body.left, body.top + 32.0f, body.right, body.bottom);
+        notif_list_ = list;
+        notif_card_w_ = list.right - list.left;
         p.PushRoundMask(list, 10.0f);
-        float y = list.top;
-        for (const auto& n : notifications_) {
-            if (y + 44.0f > list.bottom + 8.0f) break;
-            const float row_h = n.body.empty() ? 46.0f : 62.0f;
-            const D2D1_RECT_F card = D2D1::RectF(list.left, y, list.right, y + row_h);
-            p.FillRoundRect(card, 12.0f, SurfaceFill(colors_.layer2));
-            p.Text(n.app_name, D2D1::RectF(card.left + 10.0f, card.top + 5.0f, card.right - 10.0f, card.top + 19.0f),
-                   colors_.primary, Font(10.5f, 700.0f));
-            p.Text(n.title, D2D1::RectF(card.left + 10.0f, card.top + 20.0f, card.right - 10.0f, card.top + 38.0f),
-                   colors_.on_layer2, Font(12.2f, 600.0f));
-            if (!n.body.empty()) {
-                p.Text(n.body, D2D1::RectF(card.left + 10.0f, card.top + 38.0f, card.right - 10.0f, card.bottom - 4.0f),
-                       colors_.subtext, Font(11.2f));
+        PushHotClip(list);
+        float y = list.top - notif_scroll_.value;
+        float content = 0.0f;
+        for (size_t i = 0; i < notifications_.size(); ++i) {
+            const auto& n = notifications_[i];
+            NotifAnim& an = notif_anim_[n.id];
+            const float full_h = n.body.empty() ? 46.0f : 62.0f;
+            const float hf = std::clamp(an.height.value, 0.0f, 1.0f);
+            const float slot = (full_h + 6.0f) * hf;
+            if (y + slot >= list.top && y <= list.bottom && hf > 0.01f) {
+                const float dx = an.dx.value;
+                // Pixel: the card follows the finger and fades as it leaves.
+                const float alpha = std::clamp(1.0f - std::fabs(dx) / (notif_card_w_ * 0.95f), 0.0f, 1.0f);
+                const D2D1_RECT_F card = D2D1::RectF(list.left + dx, y, list.right + dx, y + full_h);
+                const D2D1_RECT_F visible = D2D1::RectF(card.left, card.top, card.right, card.top + full_h * hf);
+                const bool hovered = !notif_dragging_ && !an.leaving &&
+                                     ((hover_.id == HotId::NotifCard || hover_.id == HotId::NotifDismiss) && hover_.a == static_cast<int>(i));
+                p.PushOpacity(alpha);
+                p.PushRoundMask(visible, 12.0f);
+                p.FillRoundRect(card, 12.0f, SurfaceFill(hovered ? colors_.layer2_hover : colors_.layer2));
+                const float text_right = card.right - (hovered ? 36.0f : 10.0f);
+                p.Text(n.app_name, D2D1::RectF(card.left + 10.0f, card.top + 5.0f, text_right, card.top + 19.0f), colors_.primary,
+                       Font(10.5f, 700.0f));
+                p.Text(n.title, D2D1::RectF(card.left + 10.0f, card.top + 20.0f, text_right, card.top + 38.0f), colors_.on_layer2,
+                       Font(12.2f, 600.0f));
+                if (!n.body.empty()) {
+                    p.Text(n.body, D2D1::RectF(card.left + 10.0f, card.top + 38.0f, card.right - 10.0f, card.bottom - 4.0f), colors_.subtext,
+                           Font(11.2f));
+                }
+                if (!an.leaving) AddHot(visible, HotId::NotifCard, static_cast<int>(i));
+                if (hovered) {
+                    const D2D1_RECT_F x = D2D1::RectF(card.right - 32.0f, card.top + 6.0f, card.right - 8.0f, card.top + 30.0f);
+                    p.FillCircle(MidX(x), Center(x), 12.0f, IsHover(HotId::NotifDismiss, static_cast<int>(i)) ? colors_.layer1_hover : colors_.layer1);
+                    p.Icon(L"close", MidX(x), Center(x), 15.0f, colors_.on_layer1);
+                    AddHot(x, HotId::NotifDismiss, static_cast<int>(i));
+                }
+                p.PopLayer();
+                p.PopLayer();
             }
-            y += row_h + 6.0f;
+            y += slot;
+            content += slot;
         }
+        notif_overflow_ = std::max(0.0f, content - (list.bottom - list.top));
+        if (notif_scroll_.target > notif_overflow_) notif_scroll_.SetTarget(notif_overflow_);
+        PopHotClip();
         p.PopLayer();
+        // A slim scroll thumb when the list is longer than the card.
+        if (notif_overflow_ > 0.5f) {
+            const float track_h = list.bottom - list.top;
+            const float thumb_h = std::max(24.0f, track_h * track_h / (track_h + notif_overflow_));
+            const float ty = list.top + (track_h - thumb_h) * (notif_scroll_.value / notif_overflow_);
+            p.FillRoundRect(D2D1::RectF(list.right + 2.0f, ty, list.right + 5.0f, ty + thumb_h), 1.5f, colors_.outline_variant);
+        }
         return;
     }
     const D2D1_RECT_F empty = D2D1::RectF(body.left, body.top + 28.0f, body.right, body.bottom);

@@ -19,6 +19,7 @@
 #include "top_hub.h"
 #include "wallpaper_carousel.h"
 #include "window_fx.h"
+#include "update_manager.h"
 
 #include "loom/core/crash.h"
 #include "loom/core/json.h"
@@ -28,6 +29,8 @@
 #include "loom/sys/start_blocker.h"
 #include "loom/sys/tray_host.h"
 #include "loom/sys/taskbar.h"
+#include "loom/sys/updater.h"
+#include "loom/sys/window_utils.h"
 #include "loom/sys/wallpaper.h"
 
 #include <windows.h>
@@ -65,6 +68,14 @@ bool DetectStartAllBack() {
         if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES) return true;
     }
     return false;
+}
+
+/// loom-host supervises this shell (its single-instance mutex exists).
+bool HostRunning() {
+    HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\LoomDesktop.Host");
+    if (!m) return false;
+    CloseHandle(m);
+    return true;
 }
 
 } // namespace
@@ -140,6 +151,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
 
     // Explorer's taskbar hides while Loom runs (--keep-taskbar to keep it); every exit path
     // restores it: normal exit, crash handler, loom-host, or the next start.
+    // Windows a crashed shell left hidden by a window effect come back (loom-host does this
+    // too; this covers a shell started on its own).
+    loom::sys::RestoreFxGuard();
     loom::shell::LoomSettings settings = loom::shell::LoadSettings();
     loom::m3e::TypeEngine::Get().SetMainFamily(loom::core::FromUtf8(settings.ui_font));
     // Loom's own size on top of Windows' scaling: every window takes its DPI from it.
@@ -148,9 +162,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
     loom::sys::TaskbarHider taskbar;
     if (args.find(L"--keep-taskbar") == std::wstring::npos && settings.hide_taskbar) {
         taskbar.Hide();
-        loom::core::SetCrashCleanup([] { loom::sys::TaskbarHider::RestorePending(); });
+        loom::core::SetCrashCleanup([] {
+            loom::sys::RestoreFxGuard();
+            loom::sys::TaskbarHider::RestorePending();
+        });
     } else {
         loom::sys::TaskbarHider::RestorePending();
+        loom::core::SetCrashCleanup([] { loom::sys::RestoreFxGuard(); });
     }
 
     loom::shell::Services services;
@@ -246,6 +264,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 }
                 if (right_ok) right.SetNotifications(u.history);
             };
+            // Set again once the settings window exists (update notifications open it).
             if (toasts_ok && right_ok) {
                 toasts.on_activate = [&right](const std::wstring&) { right.Open(); };
             }
@@ -415,10 +434,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 if (fx_ok) {
                     window_fx.SetMacOsMode(macos, dark);
                     window_fx.SetStyle(settings.window_fx);
+                    window_fx.SetFilters(settings.fx_open_close, settings.fx_minimize, settings.fx_maximize, settings.fx_exclude);
                     window_fx.SetSuspended(settings.game_mode);
                 }
             };
             apply_look();
+            // Automatic updates: GitHub releases, verified with SHA-256, applied by loom-host.
+            bool fullscreen_now = false;
+            loom::shell::UpdateManager updater;
+            const bool updater_ok = updater.Init();
             // Loom's own settings panel (personalization): every change applies live and is saved.
             loom::shell::SettingsWindow settings_window(bar);
             const bool settings_ok = settings_window.Init(bar.CurrentColors(), settings);
@@ -487,10 +511,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                         widgets.SetLyricsEnabled(settings.lyrics);
                     }
                     apply_look();
+                    if (updater_ok) {
+                        updater.Configure(settings.update_auto, settings.update_auto_install, settings.update_beta, settings.update_skip);
+                    }
                 };
                 settings_window.on_restart = [&restart] {
                     restart = true;
-                    PostQuitMessage(0);
+                    // loom-host starts the shell again (with the settings open); without a host,
+                    // the shell starts its own replacement on the way out.
+                    PostQuitMessage(HostRunning() ? loom::sys::update::kRestartExitCode : 0);
                 };
                 if (launcher_ok) {
                     launcher.on_snow = [&] {
@@ -501,6 +530,60 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     };
                 }
                 if (open_settings) settings_window.Open();
+            }
+            if (updater_ok) {
+                updater.Configure(settings.update_auto, settings.update_auto_install, settings.update_beta, settings.update_skip);
+                updater.quiet_now = [&] {
+                    return !fullscreen_now && !settings.game_mode && !bar.Media().playing;
+                };
+                updater.on_apply = [] { PostQuitMessage(loom::sys::update::kApplyExitCode); };
+                updater.on_skip = [&](const std::wstring& version) {
+                    settings.update_skip = version;
+                    loom::shell::SaveSettings(settings);
+                    if (settings_ok) settings_window.Sync(settings);
+                };
+                if (settings_ok) {
+                    settings_window.SetUpdater(&updater);
+                    updater.on_changed = [&settings_window] { settings_window.OnUpdateChanged(); };
+                }
+                if (toasts_ok) {
+                    updater.on_ready = [&toasts](const std::wstring& version, bool by_itself) {
+                        const bool es = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
+                        loom::sys::NotificationItem item;
+                        item.id = -7000;
+                        item.app_id = L"loom.update";
+                        item.app_name = L"LoomDesktop";
+                        item.title = (es ? L"Loom " : L"Loom ") + version + (es ? L" está lista" : L" is ready");
+                        item.body = by_itself ? (es ? L"Se instalará sola al próximo inicio o cuando no uses el PC. Toca para actualizar ya."
+                                                    : L"It installs by itself at the next start or while the PC is idle. Tap to update now.")
+                                              : (es ? L"Toca para reiniciar Loom y actualizar (unos 5 segundos)."
+                                                    : L"Tap to restart Loom and update (about 5 seconds).");
+                        toasts.Push(item);
+                    };
+                }
+            }
+            if (toasts_ok) {
+                toasts.on_activate = [&right, &settings_window, right_ok, settings_ok](const std::wstring& app_id) {
+                    if (app_id == L"loom.update" && settings_ok) settings_window.OpenUpdates();
+                    else if (right_ok) right.Open();
+                };
+                // What loom-host did with the last update, told once.
+                if (auto result = loom::sys::update::TakeLastResult()) {
+                    const bool es = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
+                    loom::sys::NotificationItem item;
+                    item.id = -7001;
+                    item.app_id = L"loom.update";
+                    item.app_name = L"LoomDesktop";
+                    if (result->ok) {
+                        item.title = (es ? L"Loom se actualizó a " : L"Loom was updated to ") + result->to;
+                        item.body = es ? L"Toca para ver las novedades y las preferencias de actualización."
+                                       : L"Tap to see what's new and the update preferences.";
+                    } else {
+                        item.title = es ? L"No se pudo actualizar Loom" : L"Loom could not update";
+                        item.body = result->error + (es ? L" · Se reintentará más tarde." : L" · It will try again later.");
+                    }
+                    toasts.Push(item);
+                }
             }
             if (left_ok) {
                 left.on_tabs_changed = [&](const std::string& order) {
@@ -679,7 +762,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 }
             };
             bar.on_fullscreen = [&dock, &hotkeys, &edge, &snow, &corner_pill, &toasts, &window_fx, &settings, dock_ok, edge_ok, snow_ok,
-                                 corner_ok, toasts_ok, fx_ok](bool hidden) {
+                                 corner_ok, toasts_ok, fx_ok, &fullscreen_now](bool hidden) {
+                fullscreen_now = hidden;
                 if (snow_ok) snow.SetSuspended(hidden);
                 if (dock_ok) dock.SetFullscreenHidden(hidden);
                 if (corner_ok) corner_pill.SetFullscreenHidden(hidden);
@@ -724,6 +808,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             window_fx.dock_icon_rect = nullptr;
             window_fx.dock_icon_pixels = nullptr;
             window_fx.on_dock_bounce = nullptr;
+            updater.on_changed = nullptr;
+            updater.on_ready = nullptr;
+            updater.on_apply = nullptr;
+            updater.quiet_now = nullptr;
             corner_pill.on_language_changed = nullptr;
             left.on_tabs_changed = nullptr;
             widgets.on_prefs_changed = nullptr;
@@ -738,7 +826,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
     taskbar.Restore();
     loom::core::LogInfo(L"loom-shell exiting");
     if (single) CloseHandle(single);
-    if (restart) {
+    if (code == loom::sys::update::kApplyExitCode && !HostRunning()) {
+        // Started without loom-host: start it; it applies the pending update before the shell.
+        const std::wstring host = ExeDirectory() + L"\\loom-host.exe";
+        std::wstring command = L"\"" + host + L"\"";
+        STARTUPINFOW si{sizeof(si)};
+        PROCESS_INFORMATION pi{};
+        if (CreateProcessW(host.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+        code = 0;
+    }
+    if (restart && code != loom::sys::update::kRestartExitCode) {
         // A new shell with the new size; it reopens the settings where the user was.
         wchar_t exe[MAX_PATH * 2]{};
         GetModuleFileNameW(nullptr, exe, static_cast<DWORD>(std::size(exe)));

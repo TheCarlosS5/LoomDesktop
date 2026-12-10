@@ -7,6 +7,9 @@
 #include "loom/core/log.h"
 #include "loom/sys/secrets.h"
 #include "loom/sys/system_info.h"
+#include "loom/sys/updater.h"
+
+#include "loom_version.h"
 
 #include <shellscalingapi.h>
 #include <windowsx.h>
@@ -62,6 +65,10 @@ int IndexOf(const int (&steps)[N], int value) {
 
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32, kSwGameMode = 33, kSwAltTab = 34;
 constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80, kLinkBar = 90, kLinkSticker = 95, kLinkNotifTest = 98;
+constexpr int kSwUpdAuto = 100, kSwUpdInstall = 101, kSwUpdBeta = 102, kSwFxOpen = 103, kSwFxMin = 104, kSwFxMax = 105;
+constexpr int kLinkUpdate = 110;  // 110..119: the Updates page's buttons (see update_actions_)
+enum UpdateAction { kUpdCheck, kUpdDownload, kUpdInstall, kUpdNotes, kUpdSkip, kUpdCancel, kUpdAllReleases };
+constexpr int kUpdatesPage = 5;
 
 bool StartAllBackDetected() {
     static const bool found = [] {
@@ -134,6 +141,7 @@ constexpr PageDef kPages[] = {
     {L"dock_to_bottom", L"Dock", L"Dock"},
     {L"auto_awesome", L"Extras", L"Extras"},
     {L"tune", L"System", L"Sistema"},
+    {L"system_update_alt", L"Updates", L"Actualizar"},
     {L"info", L"About", L"Acerca de"},
 };
 constexpr int kPageCount = static_cast<int>(std::size(kPages));
@@ -333,6 +341,12 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kSwWidgetGrid: s.widget_grid = !s.widget_grid; break;
                     case kSwNotif: s.notifications_enabled = !s.notifications_enabled; break;
                     case kSwSnow: s.snow = !s.snow; break;
+                    case kSwUpdAuto: s.update_auto = !s.update_auto; break;
+                    case kSwUpdInstall: s.update_auto_install = !s.update_auto_install; break;
+                    case kSwUpdBeta: s.update_beta = !s.update_beta; break;
+                    case kSwFxOpen: s.fx_open_close = !s.fx_open_close; break;
+                    case kSwFxMin: s.fx_minimize = !s.fx_minimize; break;
+                    case kSwFxMax: s.fx_maximize = !s.fx_maximize; break;
                     default: break;
                 }
             });
@@ -515,7 +529,11 @@ void SettingsWindow::RunLink(int key) {
         case kLinkSticker + 1:
             ChooseSticker(0);
             break;
-        default: break;
+        default:
+            if (key >= kLinkUpdate && key < kLinkUpdate + static_cast<int>(update_actions_.size())) {
+                RunUpdateAction(update_actions_[key - kLinkUpdate]);
+            }
+            break;
     }
 }
 
@@ -1032,9 +1050,22 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
                      {L"block", T(L"Off", L"Ninguno")}},
                     sel);
     }
+    {
+        const bool fx_on = settings_.window_fx != "none";
+        y = SwitchRow(p, y, kSwFxOpen, T(L"Opening and closing apps", L"Al abrir y cerrar apps"),
+                      T(L"Only real app windows: new browser tabs, menus and pop-ups never animate",
+                        L"Solo ventanas de apps: las pestañas nuevas del navegador, menús y emergentes no se animan"),
+                      settings_.fx_open_close, fx_on);
+        y = SwitchRow(p, y, kSwFxMin, T(L"Minimize and restore", L"Minimizar y restaurar"),
+                      T(L"Windows fly into their Dock icon and back", L"Las ventanas vuelan a su icono del Dock y regresan"),
+                      settings_.fx_minimize, fx_on);
+        y = SwitchRow(p, y, kSwFxMax, T(L"Maximize and restore down", L"Ampliar y restaurar"), L"", settings_.fx_maximize, fx_on);
+    }
     y = Paragraph(p, y,
-                  T(L"Android morphs apps into their Dock icon with a physical bounce; macOS uses a 72-strip Quartz Genie with glass sheen. Paused in Game Mode and fullscreen.",
-                    L"Android recoge las apps dentro de su icono del Dock con salto físico; macOS usa el efecto Genie de 72 tiras con brillo de cristal. Se pausan en Modo Juego y pantalla completa."),
+                  T(L"Android morphs apps into their Dock icon with a physical bounce; macOS uses a 72-strip Quartz Genie with glass sheen. Paused in Game Mode and fullscreen. "
+                    L"To leave an app out, add its .exe to \"fxExclude\" in settings.json (e.g. \"brave.exe, game.exe\").",
+                    L"Android recoge las apps dentro de su icono del Dock con salto físico; macOS usa el efecto Genie de 72 tiras con brillo de cristal. Se pausan en Modo Juego y pantalla completa. "
+                    L"Para excluir una app, añade su .exe a \"fxExclude\" en settings.json (p. ej. \"brave.exe, juego.exe\")."),
                   colors_.subtext, iis::font_size::kSmaller);
 
     y = Section(p, y + 10.0f, L"notifications", T(L"Loom notifications (Pixel style)", L"Notificaciones de Loom (estilo Pixel)"));
@@ -1179,7 +1210,7 @@ void SettingsWindow::DrawAbout(Painter& p, float& y) {
     p.Icon(L"auto_awesome", body_.left + 28.0f, y + 28.0f, 30.0f, colors_.on_primary_container, 1.0f);
     p.Text(L"LoomDesktop", D2D1::RectF(body_.left + 70.0f, y + 4.0f, body_.right, y + 32.0f), colors_.on_layer1,
            Font(iis::font_size::kHuge, 700.0f));
-    p.Text(T(L"Version 1.6.1", L"Versión 1.6.1"), D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
+    p.Text(T(L"Version ", L"Versión ") + LOOM_VERSION_WSTRING, D2D1::RectF(body_.left + 70.0f, y + 32.0f, body_.right, y + 54.0f), colors_.subtext,
            Font(iis::font_size::kSmall));
     y += 72.0f;
     y = Paragraph(p, y,
@@ -1198,6 +1229,225 @@ void SettingsWindow::DrawAbout(Painter& p, float& y) {
     y = Links(p, y, links, kLinkAbout);
     y = Paragraph(p, y, T(L"Shortcuts: Alt+Space search · Win+Alt+A / Win+Alt+N sidebars · Win+Alt+I settings · Esc closes panels",
                           L"Atajos: Alt+Espacio buscador · Win+Alt+A / Win+Alt+N barras laterales · Win+Alt+I configuración · Esc cierra paneles"),
+                  colors_.subtext, iis::font_size::kSmaller);
+}
+
+// --------------------------------------------------------------------------------------
+// Updates page
+
+void SettingsWindow::SetUpdater(UpdateManager* updater) { updater_ = updater; }
+
+void SettingsWindow::OnUpdateChanged() {
+    if (IsVisible() && page_ == kUpdatesPage) RequestFrame();
+}
+
+void SettingsWindow::OpenUpdates() {
+    Open();
+    SetPage(kUpdatesPage);
+}
+
+void SettingsWindow::RunUpdateAction(int action) {
+    if (!updater_) return;
+    const auto st = updater_->status();
+    switch (action) {
+        case kUpdCheck: updater_->CheckNow(); break;
+        case kUpdDownload: updater_->Download(); break;
+        case kUpdInstall: updater_->InstallNow(); break;
+        case kUpdSkip: updater_->Skip(); break;
+        case kUpdCancel: updater_->Cancel(); break;
+        case kUpdNotes:
+            if (!st.page_url.empty()) sys::LaunchShell(st.page_url.c_str());
+            break;
+        case kUpdAllReleases:
+            sys::LaunchShell((std::wstring(L"https://github.com/") + LOOM_REPO_SLUG + L"/releases").c_str());
+            break;
+        default: break;
+    }
+    RequestFrame();
+}
+
+namespace {
+
+std::wstring Megabytes(uint64_t bytes) {
+    wchar_t buf[32]{};
+    swprintf_s(buf, L"%.1f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
+    std::wstring s = buf;
+    if (Spanish()) std::replace(s.begin(), s.end(), L'.', L',');
+    return s;
+}
+
+std::wstring Ago(ULONGLONG tick) {
+    if (!tick) return {};
+    const ULONGLONG min = (GetTickCount64() - tick) / 60000;
+    if (min < 1) return T(L"just now", L"justo ahora");
+    if (min < 60) return T(L"", L"hace ") + std::to_wstring(min) + T(L" min ago", L" min");
+    const ULONGLONG h = min / 60;
+    return T(L"", L"hace ") + std::to_wstring(h) + T(L" h ago", L" h");
+}
+
+} // namespace
+
+void SettingsWindow::DrawUpdates(Painter& p, float& y) {
+    using State = UpdateManager::State;
+    const UpdateManager::Status st = updater_ ? updater_->status() : UpdateManager::Status{};
+    const bool installer = !updater_ || updater_->kind() == sys::update::InstallKind::Installer;
+
+    // Hero card: current version, state and progress.
+    const float card_h = (st.state == State::Downloading || st.state == State::Applying) ? 104.0f : 86.0f;
+    const D2D1_RECT_F card = D2D1::RectF(body_.left - 8.0f, y, body_.right + 8.0f, y + card_h);
+    const bool mac = settings_.IsMacOs();
+    p.FillRoundRect(card, mac ? 14.0f : iis::rounding::kNormal, SurfaceFill(colors_.layer2));
+
+    const wchar_t* icon = L"system_update_alt";
+    ColorRgba badge = colors_.primary_container, on_badge = colors_.on_primary_container;
+    std::wstring headline, detail;
+    switch (st.state) {
+        case State::Idle:
+            headline = T(L"Automatic updates", L"Actualizaciones automáticas");
+            detail = st.error.empty() ? (settings_.update_auto ? T(L"Loom checks GitHub a little after it starts and every 4 hours.",
+                                                                  L"Loom revisa GitHub poco después de iniciar y cada 4 horas.")
+                                                               : T(L"Automatic checks are off.", L"La búsqueda automática está apagada."))
+                                      : T(L"Last check failed: ", L"La última búsqueda falló: ") + st.error;
+            break;
+        case State::Checking:
+            icon = L"sync";
+            headline = T(L"Checking for updates…", L"Buscando actualizaciones…");
+            detail = L"github.com/" + std::wstring(LOOM_REPO_SLUG);
+            break;
+        case State::UpToDate:
+            icon = L"verified";
+            headline = T(L"Loom is up to date", L"Loom está al día");
+            detail = T(L"Checked ", L"Comprobado ") + Ago(st.checked_at);
+            break;
+        case State::Available:
+            icon = L"new_releases";
+            badge = colors_.primary;
+            on_badge = colors_.on_primary;
+            headline = T(L"Version ", L"Versión ") + st.latest + T(L" is available", L" disponible") +
+                       (st.prerelease ? L" (beta)" : L"");
+            detail = st.skipped ? T(L"You skipped this version. It will not install by itself.",
+                                    L"Omitiste esta versión: no se instalará sola.")
+                                : (st.total ? Megabytes(st.total) + L" · " : std::wstring()) +
+                                      T(L"verified with SHA-256 before installing", L"se verifica con SHA-256 antes de instalar");
+            break;
+        case State::Downloading:
+            icon = L"download";
+            headline = T(L"Downloading ", L"Descargando ") + st.latest + L"…";
+            detail = st.total ? Megabytes(st.done) + L" / " + Megabytes(st.total) : Megabytes(st.done);
+            break;
+        case State::Ready:
+            icon = L"restart_alt";
+            badge = colors_.primary;
+            on_badge = colors_.on_primary;
+            headline = T(L"Version ", L"Versión ") + st.latest + T(L" is ready", L" lista para instalar");
+            detail = settings_.update_auto_install
+                         ? T(L"Installs by itself at Loom's next start or while the PC is idle. Or restart now (about 5 s).",
+                             L"Se instala sola al próximo inicio de Loom o cuando no uses el PC. O reinicia ahora (unos 5 s).")
+                         : T(L"Restart Loom to install it (about 5 s; your apps stay open).",
+                             L"Reinicia Loom para instalarla (unos 5 s; tus apps siguen abiertas).");
+            break;
+        case State::Applying:
+            icon = L"install_desktop";
+            headline = T(L"Installing ", L"Instalando ") + st.latest + L"…";
+            detail = T(L"Loom closes, updates and comes back by itself.", L"Loom se cierra, se actualiza y vuelve solo.");
+            break;
+        case State::Error:
+            icon = L"error";
+            badge = colors_.error;
+            on_badge = colors_.on_error;
+            headline = T(L"The update did not work", L"La actualización no funcionó");
+            detail = st.error;
+            break;
+    }
+    const float cx = card.left + 38.0f, cy = card.top + 43.0f;
+    p.FillCircle(cx, cy, 24.0f, badge);
+    p.Icon(icon, cx, cy, 24.0f, on_badge, 1.0f);
+    const float tx = card.left + 76.0f;
+    p.Text(headline, D2D1::RectF(tx, card.top + 14.0f, card.right - 110.0f, card.top + 40.0f), colors_.on_layer2,
+           Font(iis::font_size::kNormal, 650.0f));
+    p.Text(detail, D2D1::RectF(tx, card.top + 40.0f, card.right - 16.0f, card.top + 78.0f), colors_.subtext, Font(11.5f));
+    // Version chip on the right.
+    {
+        const std::wstring chip = L"v" + std::wstring(LOOM_VERSION_WSTRING);
+        const FontSpec f = Font(11.0f, 600.0f);
+        const float w = Painter::TextWidth(chip, f) + 20.0f;
+        const D2D1_RECT_F r = D2D1::RectF(card.right - 14.0f - w, card.top + 16.0f, card.right - 14.0f, card.top + 38.0f);
+        p.FillRoundRect(r, iis::rounding::kFull, colors_.secondary_container);
+        p.Text(chip, r, colors_.on_secondary_container, f, DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+    if (st.state == State::Downloading || st.state == State::Applying) {
+        const D2D1_RECT_F track = D2D1::RectF(tx, card.bottom - 22.0f, card.right - 18.0f, card.bottom - 16.0f);
+        p.FillRoundRect(track, iis::rounding::kFull, colors_.layer1);
+        float frac = st.total ? std::clamp(static_cast<float>(st.done) / static_cast<float>(st.total), 0.0f, 1.0f) : 0.0f;
+        if (st.state == State::Applying) frac = 1.0f;
+        if (frac > 0.0f) {
+            D2D1_RECT_F fill = track;
+            fill.right = track.left + std::max(6.0f, (track.right - track.left) * frac);
+            p.FillRoundRect(fill, iis::rounding::kFull, colors_.primary);
+        }
+    }
+    y = card.bottom + 10.0f;
+
+    // Buttons for this state.
+    update_actions_.clear();
+    std::vector<Option> buttons;
+    auto add = [&](int action, const wchar_t* ic, std::wstring label) {
+        update_actions_.push_back(action);
+        buttons.push_back({ic, std::move(label)});
+    };
+    switch (st.state) {
+        case State::Available:
+            add(kUpdDownload, L"download", installer ? T(L"Download and install", L"Descargar e instalar")
+                                                     : T(L"Download update", L"Descargar actualización"));
+            if (!st.page_url.empty()) add(kUpdNotes, L"open_in_new", T(L"What's new", L"Ver novedades"));
+            if (!st.skipped) add(kUpdSkip, L"block", T(L"Skip this version", L"Omitir esta versión"));
+            break;
+        case State::Downloading:
+            add(kUpdCancel, L"close", T(L"Cancel", L"Cancelar"));
+            break;
+        case State::Ready:
+            add(kUpdInstall, L"restart_alt", T(L"Restart and update now", L"Reiniciar y actualizar ahora"));
+            if (!st.page_url.empty()) add(kUpdNotes, L"open_in_new", T(L"What's new", L"Ver novedades"));
+            break;
+        case State::Checking:
+        case State::Applying:
+            break;
+        default:
+            add(kUpdCheck, L"refresh", T(L"Check for updates", L"Buscar actualizaciones"));
+            add(kUpdAllReleases, L"open_in_new", T(L"All releases", L"Todas las versiones"));
+            break;
+    }
+    if (!buttons.empty()) y = Links(p, y, buttons, kLinkUpdate);
+
+    if (!st.notes.empty() && (st.state == State::Available || st.state == State::Downloading || st.state == State::Ready)) {
+        y = Section(p, y + 6.0f, L"article", T(L"What's new in ", L"Novedades de la ") + st.latest);
+        y = Paragraph(p, y, st.notes, colors_.on_layer1, iis::font_size::kSmaller);
+    }
+
+    y = Section(p, y + 8.0f, L"tune", T(L"Preferences", L"Preferencias"));
+    y = SwitchRow(p, y, kSwUpdAuto, T(L"Update automatically", L"Actualizar automáticamente"),
+                  T(L"Check every 4 hours and download new versions in the background",
+                    L"Revisa cada 4 horas y descarga las versiones nuevas en segundo plano"),
+                  settings_.update_auto);
+    y = SwitchRow(p, y, kSwUpdInstall, T(L"Install by itself", L"Instalar sola"),
+                  T(L"At Loom's next start, or after 20 min without using the PC (never during games, full screen or music)",
+                    L"Al próximo inicio de Loom, o tras 20 min sin usar el PC (nunca en juegos, pantalla completa ni con música)"),
+                  settings_.update_auto_install);
+    y = SwitchRow(p, y, kSwUpdBeta, T(L"Beta versions", L"Versiones beta"),
+                  T(L"Get pre-releases first (may have bugs)", L"Recibe antes las versiones de prueba (pueden tener fallos)"),
+                  settings_.update_beta);
+    y = Paragraph(p, y + 4.0f,
+                  installer
+                      ? T(L"Installed copy: the new installer runs silently, for your user only (no administrator prompt), over the same "
+                          L"folder. Your settings, widgets, pins and wallpapers are kept. Every download is checked against the SHA-256 "
+                          L"published on GitHub; anything that does not match is thrown away.",
+                          L"Copia instalada: el instalador nuevo se ejecuta en silencio, solo para tu usuario (sin pedir administrador), "
+                          L"sobre la misma carpeta. Se conservan tus ajustes, widgets, apps fijadas y fondos. Cada descarga se compara con "
+                          L"el SHA-256 publicado en GitHub; si no coincide, se descarta.")
+                      : T(L"Portable copy: Loom swaps its own files in place and keeps the old ones (*.old) until the next start, rolling "
+                          L"back if anything fails. Every download is checked against the SHA-256 published on GitHub.",
+                          L"Copia portable: Loom reemplaza sus propios archivos y guarda los anteriores (*.old) hasta el siguiente inicio; "
+                          L"si algo falla, vuelve atrás. Cada descarga se compara con el SHA-256 publicado en GitHub."),
                   colors_.subtext, iis::font_size::kSmaller);
 }
 
@@ -1285,6 +1535,7 @@ void SettingsWindow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         case 2: DrawDock(p, y); break;
         case 3: DrawExtras(p, y); break;
         case 4: DrawSystem(p, y); break;
+        case kUpdatesPage: DrawUpdates(p, y); break;
         default: DrawAbout(p, y); break;
     }
     content_h_ = (y - start) + 44.0f;

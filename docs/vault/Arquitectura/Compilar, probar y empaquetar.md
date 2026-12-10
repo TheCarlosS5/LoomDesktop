@@ -15,6 +15,11 @@ tags: [loom/build]
   Windows.
 - **Fuentes:** `build/.../assets/fonts` (Google Sans Flex, Material Symbols Rounded). Se cargan desde
   `assets\fonts`, junto al `.exe` ([[type_engine]]).
+- **Versión única:** `project(LoomDesktop VERSION x.y.z)` genera `build/.../generated/loom_version.h`
+  (plantilla `cmake/loom_version.h.in`). Lo usan el código, los `.rc` y la página Acerca de.
+- **Publicar:** `tools/installer/build-release.ps1` (toma la versión de CMake y falla si el `.exe` dice
+  otra). Genera instalador, `.zip` portable y `SHA256SUMS.txt`, que [[updater]] necesita.
+- **CI:** `windows-2022` fijo. El STL de VS 18 de `windows-latest` exige Clang 22 (`STL1000`).
 - **Paquete portátil:** `out/LoomDesktop/` y su `.zip`. Contiene:
   - Los dos `.exe` y `assets\fonts`.
   - `LICENSE`, `docs/GUIA.md` y `LEEME.txt`.

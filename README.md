@@ -14,7 +14,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 [![C++20](https://img.shields.io/badge/C%2B%2B20-Native%20DComp-5B7CFA?style=for-the-badge&logo=cplusplus&logoColor=white)](#arquitectura-y-rendimiento)
 [![License: MIT](https://img.shields.io/badge/License-MIT-B4C5FF?style=for-the-badge)](LICENSE)
 
-[Descargar Instalador (v1.6.1)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades v1.6.1](CHANGELOG.md) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
+[Descargar Instalador (v1.7.0)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades v1.7.0](CHANGELOG.md) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
 
 </div>
 
@@ -125,7 +125,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 ## 🚀 Instalación rápida (Windows 11 x64)
 
 ### Opción 1 — Instalador recomendado (sin permisos de administrador)
-1. Ve a [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) y descarga **`LoomDesktop-Setup-1.4.2.exe`**.
+1. Ve a [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) y descarga **`LoomDesktop-Setup-1.7.0.exe`**.
 2. Ejecútalo y sigue el asistente (en español o inglés):
    - Instala en `%LOCALAPPDATA%\LoomDesktop\app` sin pedir UAC.
    - Detecta automáticamente si **StartAllBack** está instalado y avisa para evitar conflictos.
@@ -134,8 +134,11 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
    - Crea accesos directos en el Menú Inicio, incluyendo **Restaurar barra de tareas de Windows** y desinstalador limpio.
 
 ### Opción 2 — Versión portátil
-1. Descarga **`LoomDesktop-Portable-1.4.2.zip`** desde [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest).
+1. Descarga **`LoomDesktop-Portable-1.7.0.zip`** desde [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest).
 2. Descomprime en cualquier carpeta y ejecuta **`loom-host.exe`** (recomendado) o `loom-shell.exe`.
+
+> [!NOTE]
+> **Actualizaciones automáticas (desde la v1.7.0):** no hace falta volver a GitHub. Loom descarga cada versión nueva en segundo plano, la verifica con SHA-256 y se instala sola (al reiniciar Loom, tras 20 min sin usar el PC o con un clic en *Configuración → Actualizar*), conservando todos tus ajustes. Funciona tanto en la copia instalada como en la portátil. Si vienes de la v1.6.1 o anterior, instala la 1.7.0 a mano una vez.
 
 > [!TIP]
 > **Garantía de recuperación:** Si por cualquier motivo quieres volver de inmediato a la barra de tareas estándar de Windows, pulsa `Ctrl + Alt + Shift + Q` (salida limpia), `Ctrl + Alt + Shift + R` (pánico del supervisor) o ejecuta `loom-shell.exe --restore-taskbar`.
@@ -207,8 +210,9 @@ LoomDesktop/
    ```
 4. **Generar instalador y paquete portátil** (requiere Inno Setup 6: `winget install JRSoftware.InnoSetup`):
    ```powershell
-   powershell -ExecutionPolicy Bypass -File tools\installer\build-release.ps1 -Version 1.4.2
+   powershell -ExecutionPolicy Bypass -File tools\installer\build-release.ps1
    ```
+   La versión sale de `project(LoomDesktop VERSION …)` en `CMakeLists.txt` (y debe coincidir con `AppVersion` de `tools/installer/LoomDesktop.iss`). Publica siempre los tres archivos `LoomDesktop-Setup-X.Y.Z.exe`, `LoomDesktop-Portable-X.Y.Z.zip` y `SHA256SUMS.txt` con esos nombres: el actualizador automático los busca así y no instala nada sin suma SHA-256.
 
 ---
 

@@ -3,6 +3,7 @@
 #include "hotkeys.h"
 #include "ii_bar.h"
 #include "settings.h"
+#include "update_manager.h"
 
 #include "loom/m3e/motion/spring.h"
 #include "loom/m3e/render/dcomp_window.h"
@@ -38,6 +39,12 @@ public:
     /// Changes made elsewhere (bar's dark toggle, dock pin) so the panel shows them.
     void Sync(const LoomSettings& settings);
     void SetWallpaperSeed(uint32_t seed);
+    /// The updater whose state the "Updates" page shows and drives.
+    void SetUpdater(UpdateManager* updater);
+    /// The updater's state changed: redraw if the page is on screen.
+    void OnUpdateChanged();
+    /// Opens the settings on the "Updates" page.
+    void OpenUpdates();
 
     std::function<void(const LoomSettings&)> on_change;
     /// Whether a shortcut (HotkeyId) is owned by another app or by Windows.
@@ -107,9 +114,13 @@ private:
     void ChooseSticker(int index);
     void ChooseTone(int index);
     void DrawAbout(m3e::Painter& p, float& y);
+    void DrawUpdates(m3e::Painter& p, float& y);
+    void RunUpdateAction(int action);
     void RunLink(int key);
 
     IiBar& bar_;
+    UpdateManager* updater_ = nullptr;
+    std::vector<int> update_actions_;  // Links index -> action on the Updates page
     LoomSettings settings_;
     m3e::ii::Colors colors_{};
     uint32_t wallpaper_seed_ = 0xFF6750A4;

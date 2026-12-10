@@ -3,6 +3,8 @@
 #include <windows.h>
 
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace loom::sys {
 
@@ -33,7 +35,17 @@ AppIdentity IdentityOf(HWND hwnd);
 /// Brings a window to the front (restoring it if minimized). Works right after the user
 /// clicked one of our windows, which is when Windows lets a process do this.
 void ActivateWindow(HWND hwnd);
+/// Minimizes a window, elevated apps' included (ShowWindow is refused for those).
+void MinimizeWindow(HWND hwnd);
 /// Asks the window to close, as the taskbar's "Close window" does.
 void RequestClose(HWND hwnd);
+
+/// Window effects hide other apps' windows for a few frames (layered alpha 0). If the shell
+/// dies in between, those windows would stay invisible: the shell records what it changed
+/// (fx-guard.txt) and loom-host / the next start undo it with RestoreFxGuard().
+/// `cloaked`: windows and whether Loom added WS_EX_LAYERED; `min_animate`: Windows' own
+/// minimize animation to restore, or -1 when Loom did not change it.
+void SaveFxGuard(const std::vector<std::pair<HWND, bool>>& cloaked, int min_animate);
+void RestoreFxGuard();
 
 } // namespace loom::sys

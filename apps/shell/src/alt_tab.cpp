@@ -208,7 +208,11 @@ void AltTabSwitcher::ActivateTarget(HWND target) {
     if (!target || !IsWindow(target)) return;
     // Update MRU immediately so rapid double Alt+Tab always toggles A -> B -> A cleanly.
     NoteForeground(target);
-    if (IsIconic(target)) ShowWindow(target, SW_RESTORE);
+    // Elevated apps refuse ShowWindow (UIPI): SwitchToThisWindow restores them instead.
+    if (IsIconic(target) && !ShowWindowAsync(target, SW_RESTORE)) {
+        SwitchToThisWindow(target, TRUE);
+        return;
+    }
     HWND cur_fg = GetForegroundWindow();
     DWORD fg_tid = cur_fg ? GetWindowThreadProcessId(cur_fg, nullptr) : 0;
     DWORD my_tid = GetCurrentThreadId();
