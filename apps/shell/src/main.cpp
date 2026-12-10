@@ -478,7 +478,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 settings_window.on_change = [&](const loom::shell::LoomSettings& s) {
                     const bool font_changed = s.ui_font != settings.ui_font;
                     const bool game_changed = s.game_mode != settings.game_mode;
+                    const bool taskbar_changed = s.hide_taskbar != settings.hide_taskbar;
                     settings = s;
+                    if (taskbar_changed) {
+                        // Live: hide Windows' taskbar now, or give it back now (the dock and
+                        // panels follow the work-area change by themselves).
+                        if (settings.hide_taskbar && args.find(L"--keep-taskbar") == std::wstring::npos) {
+                            taskbar.Hide();
+                            loom::core::SetCrashCleanup([] {
+                                loom::sys::RestoreFxGuard();
+                                loom::sys::TaskbarHider::RestorePending();
+                            });
+                        } else if (!settings.hide_taskbar) {
+                            taskbar.Restore();
+                        }
+                    }
                     loom::shell::SaveSettings(settings);
                     if (game_changed && osd_ok) osd.OnGameMode(settings.game_mode);
                     if (font_changed) {
@@ -519,6 +533,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     restart = true;
                     // loom-host starts the shell again (with the settings open); without a host,
                     // the shell starts its own replacement on the way out.
+                    // This click owns the foreground; the restarted shell would not, and its
+                    // reopened settings would land behind every other window. Hand it over.
+                    AllowSetForegroundWindow(ASFW_ANY);
                     PostQuitMessage(HostRunning() ? loom::sys::update::kRestartExitCode : 0);
                 };
                 if (launcher_ok) {
@@ -772,6 +789,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 if (edge_ok) edge.SetSuspended(hidden);
                 hotkeys.SetSuspended(hidden);
             };
+            bar.CheckFullscreenNow();
+            if (corner_ok) corner_pill.SetForegroundHwnd(GetForegroundWindow());
             code = loom::m3e::DCompWindow::RunMessageLoop();
             start_blocker.Stop();
             hotkeys.Clear();

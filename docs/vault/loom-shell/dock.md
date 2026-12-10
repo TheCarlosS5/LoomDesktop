@@ -36,3 +36,4 @@ El dock de ii, abajo en el centro. Reemplaza a la barra de tareas mientras Loom 
   a 2,4× de resolución.
 - **`DockPreview`:** miniaturas DWM en vivo de las ventanas de una app, con botón de cerrar.
 - **Navidad:** gorrito de Santa en el botón de inicio ([[seasonal]]).
+- **Explorer reiniciado (v1.7.1):** en `TaskbarCreated` vuelve a reservar el borde inferior ([[appbar]]).

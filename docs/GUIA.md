@@ -18,7 +18,10 @@ Esta guía describe lo que hay **hoy**. El historial de cambios, con el porqué 
 | Recuperar la barra de tareas si alguna vez no vuelve | `loom-shell --restore-taskbar` |
 
 Mientras Loom corre, **la barra de tareas de Windows se oculta** y el dock la reemplaza. Al salir (o si
-Loom se cae, o en el siguiente arranque) se restaura tal como estaba. Los iconos de la bandeja del
+Loom se cae, o en el siguiente arranque) se restaura tal como estaba: fijada o con ocultar automático.
+Si Windows o el usuario le quitan el «ocultar automáticamente» mientras Loom corre (por ejemplo, al
+iniciar sesión), Loom lo vuelve a poner en unos segundos, y recuerda que al salir debe quedar fijada.
+Con varios monitores solo se oculta la barra del principal; las demás quedan con ocultar automático. Los iconos de la bandeja del
 sistema pasan a la [bandeja de Loom](#bandeja-del-sistema), en la barra.
 
 **Llevarlo a otra PC:** basta la carpeta `out\LoomDesktop` (o su `.zip`): `loom-shell.exe`,
@@ -323,7 +326,7 @@ barra, en el avatar del Inicio y en el widget de perfil, y lucecitas de colores 
 ventanas y sobre el dock. Si mueves o cierras la ventana, su nieve se cae. Los montones se derriten poco
 a poco. También se activa y se apaga con `/nieve` en el buscador. Se pausa con las apps a pantalla
 completa y gasta unos 7 % de un núcleo mientras nieva.
-| Sistema | Ocultar la barra de tareas de Windows (se aplica al volver a iniciar Loom); usar el Inicio de Loom en lugar del de Windows; abrir el buscador con Alt+Espacio; lista de atajos de teclado y si alguno lo usa otra app; accesos a la Configuración de Windows, al fondo, a los colores y a la carpeta de datos |
+| Sistema | Ocultar la barra de tareas de Windows (se aplica al momento; con la barra de Windows visible, la píldora de la esquina se oculta para no tapar su reloj); usar el Inicio de Loom en lugar del de Windows; abrir el buscador con Alt+Espacio; lista de atajos de teclado y si alguno lo usa otra app; accesos a la Configuración de Windows, al fondo, a los colores y a la carpeta de datos |
 | Actualizar | Estado de las actualizaciones (al día, descargando con barra de progreso, lista para instalar, error), botones **Buscar actualizaciones**, **Descargar e instalar**, **Reiniciar y actualizar ahora**, **Ver novedades** y **Omitir esta versión**, las novedades de la versión nueva y las preferencias: **Actualizar automáticamente**, **Instalar sola** y **Versiones beta**. Ver [Actualizaciones automáticas](#actualizaciones-automáticas) |
 | Acerca de | Versión, créditos y enlaces a esta guía y a la bitácora |
 
@@ -394,6 +397,9 @@ Todo vive en `%LOCALAPPDATA%\LoomDesktop\`:
 ## Límites conocidos
 
 - Un solo monitor (el principal).
+- Si se **mata** Loom desde el Administrador de tareas (los dos procesos), la barra de tareas de Windows
+  queda con «ocultar automáticamente» (sigue funcionando: sube al tocar el borde de abajo). Vuelve como
+  estaba al abrir Loom otra vez o con el acceso **Restaurar barra de tareas** del menú Inicio.
 - Bandeja: los iconos se piden a cada app al arrancar Loom (igual que cuando se reinicia el Explorador).
   Si una app no responde a ese aviso, su icono aparece la próxima vez que lo actualice; mientras tanto
   solo está en la bandeja de Windows.

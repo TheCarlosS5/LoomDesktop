@@ -66,6 +66,7 @@ private:
     static constexpr UINT_PTR kTimerFirst = 1;
     static constexpr UINT_PTR kTimerPeriodic = 2;
     static constexpr UINT_PTR kTimerIdle = 3;
+    static constexpr UINT_PTR kTimerRetry = 4;  // one-shot, after a failed automatic check or download
 
     static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     void Post(std::function<void()> fn);

@@ -25,6 +25,7 @@ namespace {
 
 constexpr UINT_PTR kClockTimer = 1;
 constexpr UINT_PTR kMediaTimer = 2;
+constexpr UINT_PTR kFullscreenWatchTimer = 3;
 constexpr int kQuitHotkey = 1;
 constexpr UINT kWmWallpaperSeed = WM_APP + 31;
 
@@ -414,6 +415,30 @@ void IiBar::UpdateBarVisibility() {
     }
 }
 
+bool IiBar::ForegroundCoversMonitor() const {
+    const HWND fg = GetForegroundWindow();
+    if (!fg || !IsWindowVisible(fg) || IsIconic(fg)) return false;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(fg, &pid);
+    if (pid == GetCurrentProcessId()) return false;
+    wchar_t cls[64]{};
+    GetClassNameW(fg, cls, ARRAYSIZE(cls));
+    if (wcscmp(cls, L"Progman") == 0 || wcscmp(cls, L"WorkerW") == 0 || wcscmp(cls, L"Shell_TrayWnd") == 0) return false;
+    RECT r{};
+    GetWindowRect(fg, &r);
+    // Exclusive or borderless full screen: the window covers the whole primary monitor.
+    return r.left <= monitor_.left && r.top <= monitor_.top && r.right >= monitor_.right && r.bottom >= monitor_.bottom;
+}
+
+void IiBar::CheckFullscreenNow() {
+    if (hidden_for_fullscreen_ || !ForegroundCoversMonitor()) return;
+    loom::core::LogInfo(L"Started during a full-screen app: staying out of the way");
+    fullscreen_guessed_ = true;
+    SetFullscreenHidden(true);
+    // Explorer never told us it began, so it may not tell us it ended: watch for it.
+    SetTimer(Hwnd(), kFullscreenWatchTimer, 1000, nullptr);
+}
+
 void IiBar::SetFullscreenHidden(bool hidden) {
     if (hidden == hidden_for_fullscreen_) return;
     hidden_for_fullscreen_ = hidden;
@@ -448,11 +473,19 @@ bool IiBar::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
         result = 0;
         return true;
     }
+    // Explorer restarted (or started after Loom, at login): it forgot every app bar, so the
+    // space Loom reserves is gone and maximized windows would cover it. Register again.
+    static const UINT kTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+    if (msg == kTaskbarCreated) {
+        Reposition();
+        return false;
+    }
     switch (msg) {
         case sys::AppBar::kCallbackMessage:
             if (wp == ABN_POSCHANGED) {
                 Reposition();
             } else if (wp == ABN_FULLSCREENAPP) {
+                fullscreen_guessed_ = false;  // Explorer is tracking it again
                 SetFullscreenHidden(lp != 0);
             }
             result = 0;
@@ -568,6 +601,14 @@ void IiBar::OnTimer(UINT_PTR id) {
         RequestFrame();
     } else if (id == kMediaTimer) {
         RequestFrame();
+    } else if (id == kFullscreenWatchTimer) {
+        if (!fullscreen_guessed_ || !hidden_for_fullscreen_) {
+            KillTimer(Hwnd(), kFullscreenWatchTimer);
+        } else if (!ForegroundCoversMonitor()) {
+            fullscreen_guessed_ = false;
+            KillTimer(Hwnd(), kFullscreenWatchTimer);
+            SetFullscreenHidden(false);
+        }
     }
 }
 

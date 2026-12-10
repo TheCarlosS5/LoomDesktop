@@ -8,6 +8,89 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-09 · LoomDesktop v1.7.1: casos de uso diario (barra de tareas, pantalla completa, arranque)
+
+**Pedido:** en la 1.6.1, con la barra de tareas de Windows **fijada** y Loom detenido, al iniciar Loom el
+dock salía **encima** de la barra de tareas. Probar todos los casos que un usuario puede hacer en su día a
+día, y corregir y documentar todo lo que aparezca.
+
+Se probó con la build de desarrollo, mirando el estado real con un script: auto-ocultar, área de trabajo,
+ventanas de la barra de tareas, rectángulos de la barra y el dock de Loom, archivo `taskbar-restore` y
+capturas de pantalla.
+
+| Caso | Resultado antes | Ahora |
+| --- | --- | --- |
+| Barra fijada → iniciar Loom (también `--startup`, varios ciclos) | bien en 1.6.1 y 1.7.0 | bien |
+| Se quita el auto-ocultar mientras Loom corre (Explorer al iniciar sesión, o el usuario) | **fallo** (el reportado) | corregido |
+| Reiniciar el Explorador con Loom abierto | **fallo** | corregido |
+| Loom arranca antes que Explorer | reintento ausente | corregido |
+| Loom arranca durante pantalla completa | **fallo** | corregido |
+| Mantener la barra de Windows | **fallo** (píldora sobre el reloj) | corregido |
+| Activar/desactivar «Ocultar la barra de tareas» | solo al reiniciar | al momento |
+| Varios monitores | barra secundaria oculta sin reemplazo | corregido (revisado en código) |
+| Cambiar la escala de interfaz | Configuración se reabría detrás | corregido |
+| Actualización sin internet al arrancar | reintento a las 4 h | reintento a los 10 min |
+| Ventana maximizada | respeta barra y dock | sin cambios |
+| Pantalla completa (entrar y salir) | barra, dock y píldora se apartan y vuelven | sin cambios |
+| Doble arranque | una sola instancia | sin cambios |
+| Matar `loom-shell` | `loom-host` lo reinicia y reserva otra vez | sin cambios |
+| Matar `loom-host` desde el Administrador de tareas | la barra queda en auto-ocultar (usable) hasta el próximo inicio | documentado en Límites |
+| Desinstalar | cierra Loom (que restaura la barra) y borra el inicio automático | revisado en el `.iss` |
+
+- **Dock encima de una franja vacía (el reporte) (`libs/sys/src/taskbar.cpp`):**
+  - **Causa:** `TaskbarHider` activaba el auto-ocultar una sola vez, al arrancar. Si después alguien lo
+    quitaba, Windows volvía a reservar la franja de la barra de tareas en el área de trabajo, aunque la
+    barra siguiera oculta. El dock, que se coloca sobre el área de trabajo, quedaba flotando encima de
+    una franja vacía. Pasa sobre todo al iniciar sesión: Loom arranca (`--startup`) y Explorer aplica
+    después su propio estado guardado, «fijada».
+  - **Arreglo:** vigilancia continua desde una ventana auxiliar. Reacciona a
+    `WM_SETTINGCHANGE` (`SPI_SETWORKAREA`) y, además, a un temporizador de 2 s durante los primeros
+    2 min (luego se apaga: 0 % de CPU en reposo). Si el auto-ocultar desapareció, lo vuelve a aplicar y
+    escribe `0` en `taskbar-restore`, para que al salir la barra quede fijada, como la quiere el usuario.
+  - **Verificado:** con Loom corriendo se quitó el auto-ocultar. Antes, el área de trabajo reservaba la
+    franja de la barra y el dock quedaba sobre un hueco vacío. Ahora, en ~2 s vuelve a `0,50,1920,1011`
+    y el dock queda abajo.
+- **Explorador reiniciado (`ii_bar.cpp`, `dock.cpp`):**
+  - **Causa:** al reiniciarse, Explorer olvida todas las AppBars, y el área de trabajo vuelve a ser la
+    pantalla entera.
+  - **Arreglo:** la barra y el dock escuchan `TaskbarCreated` y se reposicionan; `EnsureRegistered()`
+    detecta el Explorer nuevo y registra la AppBar otra vez.
+  - **Verificado:** tras `Stop-Process explorer`, el área de trabajo sigue en `0,50,1920,1011`.
+- **Loom antes que Explorer (`taskbar.cpp`):** `Hide()` ya no se rinde si aún no existe `Shell_TrayWnd`. Lo
+  intenta de nuevo con `TaskbarCreated` y con el temporizador, y guarda `taskbar-restore` solo cuando lee
+  el estado real. No se pudo forzar en vivo, porque Winlogon reinicia Explorer en ~2 s, antes de que Loom
+  arranque; se comprobó el camino de `TaskbarCreated`.
+- **Arrancar durante pantalla completa (`ii_bar.cpp`, `main.cpp`):**
+  - **Causa:** Windows solo envía `ABN_FULLSCREENAPP` cuando una app *entra* o *sale* de pantalla
+    completa. Si Loom arranca con un juego ya abierto, nunca se entera, y la barra y el dock quedan encima.
+  - **Arreglo:** `IiBar::CheckFullscreenNow()` mira una vez al arrancar si la ventana activa cubre el
+    monitor. Como Windows tampoco avisará cuando termine, un temporizador de 1 s lo vigila solo en ese caso
+    y se apaga al salir.
+  - **Verificado:** con una ventana sin bordes a pantalla completa abierta, se arrancó Loom: barra y dock
+    ocultos. Al cerrarla, volvieron. Una primera versión del arreglo, sin el temporizador, los dejaba
+    ocultos para siempre.
+- **Píldora sobre el reloj de Windows (`corner_pill.cpp`):** con la barra de Windows visible, la píldora de
+  la esquina la tapaba. Ahora se oculta mientras la barra de Windows está a la vista (y escucha
+  `WM_SETTINGCHANGE`).
+- **Opción en vivo (`main.cpp`, `settings_window.cpp`):** «Ocultar la barra de tareas de Windows» llama a
+  `Hide()` o `Restore()` al instante y actualiza la limpieza ante caídas. Verificado en los dos sentidos.
+- **Varios monitores (`taskbar.cpp`):** solo se oculta `Shell_TrayWnd`, la barra principal. Las barras de
+  los otros monitores (`Shell_SecondaryTrayWnd`) quedan en auto-ocultar: suben al tocar el borde de abajo.
+  Antes desaparecían sin nada que las reemplazara (la barra y el dock de Loom viven en el monitor
+  principal). Revisado en código; este PC tiene un solo monitor.
+- **Configuración detrás tras cambiar la escala (`main.cpp`):**
+  - **Causa:** el shell reiniciado es un proceso nuevo sin derecho a pasar al frente, y Windows dejaba la
+    ventana detrás de las demás.
+  - **Arreglo:** antes de salir, el shell, que sí tiene el clic del usuario, llama
+    `AllowSetForegroundWindow(ASFW_ANY)`.
+  - **Verificado:** 100 % → 110 % → 100 %, y la Configuración reaparece delante las dos veces.
+- **Actualizador sin internet (`update_manager.cpp`):** una comprobación automática o una descarga fallida
+  programa un reintento único a los 10 min (`kTimerRetry`). Las comprobaciones pedidas por el usuario
+  siguen mostrando el error al momento.
+- **Pruebas:** `loom_calc_test`, `loom_palette_test`, `loom_spring_test` y `loom_update_test` pasan.
+
+---
+
 ## 2026-12-09 · LoomDesktop v1.7.0: actualizaciones automáticas, issues #23–#30 y CI en verde
 
 **Pedido:** resolver las issues abiertas (#23–#30) puliendo todo lo que piden, y dejar lo mejor posible
