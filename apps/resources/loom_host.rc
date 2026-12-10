@@ -1,8 +1,10 @@
+#include "loom_version.h"
+
 101 ICON "loom.ico"
 
 1 VERSIONINFO
- FILEVERSION 1,6,1,0
- PRODUCTVERSION 1,6,1,0
+ FILEVERSION LOOM_VERSION_MAJOR,LOOM_VERSION_MINOR,LOOM_VERSION_PATCH,0
+ PRODUCTVERSION LOOM_VERSION_MAJOR,LOOM_VERSION_MINOR,LOOM_VERSION_PATCH,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -15,12 +17,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "TheCarlosS5"
             VALUE "FileDescription", "LoomDesktop Supervisor"
-            VALUE "FileVersion", "1.6.1.0"
+            VALUE "FileVersion", LOOM_VERSION_STRING
             VALUE "InternalName", "loom-host"
             VALUE "LegalCopyright", "MIT License - TheCarlosS5"
             VALUE "OriginalFilename", "loom-host.exe"
             VALUE "ProductName", "LoomDesktop"
-            VALUE "ProductVersion", "1.6.1"
+            VALUE "ProductVersion", LOOM_VERSION_STRING
         END
     END
     BLOCK "VarFileInfo"

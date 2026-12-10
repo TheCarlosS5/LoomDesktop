@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <cwctype>
+#include <filesystem>
 
 namespace loom::shell {
 
@@ -87,6 +89,21 @@ RECT GetFrameRect(HWND hwnd) {
 
 bool IsValidRect(const RECT& r) {
     return (r.right - r.left) >= 60 && (r.bottom - r.top) >= 50;
+}
+
+/// The window's UI thread answers within a few frames. Cloaking (SetWindowLongPtr) and
+/// PrintWindow talk to it synchronously: a busy or hung app (common on slow PCs right when it
+/// starts) would freeze Loom's own UI thread with it.
+bool Responsive(HWND hwnd) {
+    if (!IsWindow(hwnd) || IsHungAppWindow(hwnd)) return false;
+    DWORD_PTR ignored = 0;
+    return SendMessageTimeoutW(hwnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 80, &ignored) != 0;
+}
+
+/// Windows Loom must not make layered: consoles (conhost draws them itself).
+bool NeverCloak(HWND hwnd) {
+    const std::wstring cls = loom::sys::ClassNameOf(hwnd);
+    return cls == L"ConsoleWindowClass" || cls == L"PseudoConsoleWindow";
 }
 
 bool IsPrimaryMonitorWindow(const RECT& r, const RECT& mon) {
@@ -180,6 +197,7 @@ void WindowFX::SetSuspended(bool suspended) {
 bool WindowFX::CloakWindow(HWND hwnd) {
     if (!hwnd || !IsWindow(hwnd)) return false;
     if (hidden_.find(hwnd) != hidden_.end()) return true;
+    if (NeverCloak(hwnd)) return false;
 
     SetLastError(0);
     const LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
@@ -206,6 +224,7 @@ bool WindowFX::CloakWindow(HWND hwnd) {
     }
 
     hidden_[hwnd] = HiddenWin{ex, !already_layered, orig_alpha, GetTickCount64()};
+    SaveGuard();
     SetTimer(Hwnd(), kSafetyTimer, 200, nullptr);
     return true;
 }
@@ -224,8 +243,10 @@ void WindowFX::UncloakWindow(HWND hwnd) {
             SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
                          SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         }
-        RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+        // RDW_UPDATENOW would paint synchronously in our thread's wait: let the app repaint itself.
+        RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
     }
+    SaveGuard();
     if (hidden_.empty() && Hwnd()) KillTimer(Hwnd(), kSafetyTimer);
 }
 
@@ -237,13 +258,59 @@ void WindowFX::UncloakAll() {
     if (Hwnd()) KillTimer(Hwnd(), kSafetyTimer);
 }
 
+void WindowFX::SaveGuard() {
+    std::vector<std::pair<HWND, bool>> list;
+    list.reserve(hidden_.size());
+    for (const auto& [h, hw] : hidden_) list.emplace_back(h, hw.added_layered);
+    sys::SaveFxGuard(list, min_anim_disabled_ ? orig_min_animate_ : -1);
+}
+
+void WindowFX::SetFilters(bool open_close, bool minimize, bool maximize, const std::wstring& exclude) {
+    fx_open_close_ = open_close;
+    fx_minimize_ = minimize;
+    fx_maximize_ = maximize;
+    exclude_.clear();
+    std::wstring item;
+    auto flush = [&] {
+        while (!item.empty() && (item.back() == L' ' || item.back() == L'"')) item.pop_back();
+        size_t i = 0;
+        while (i < item.size() && (item[i] == L' ' || item[i] == L'"')) ++i;
+        item.erase(0, i);
+        if (!item.empty()) {
+            for (auto& c : item) c = static_cast<wchar_t>(std::towlower(c));
+            if (item.size() < 4 || item.substr(item.size() - 4) != L".exe") item += L".exe";
+            exclude_.push_back(item);
+        }
+        item.clear();
+    };
+    for (wchar_t c : exclude) {
+        if (c == L',' || c == L';' || c == L'\n') flush();
+        else item += c;
+    }
+    flush();
+    for (auto& [_, tw] : tracked_) tw.excluded = -1;
+    ApplySystemMinAnimate();
+}
+
+bool WindowFX::Excluded(HWND hwnd, TrackedWin* tw) {
+    if (exclude_.empty()) return false;
+    if (tw && tw->excluded >= 0) return tw->excluded == 1;
+    std::wstring exe = std::filesystem::path(sys::ImagePathOf(sys::RealPidOf(hwnd))).filename().wstring();
+    for (auto& c : exe) c = static_cast<wchar_t>(std::towlower(c));
+    const bool out = !exe.empty() && std::find(exclude_.begin(), exclude_.end(), exe) != exclude_.end();
+    if (tw) tw->excluded = out ? 1 : 0;
+    return out;
+}
+
 void WindowFX::ApplySystemMinAnimate() {
     if (!min_anim_saved_) return;
-    const bool want_disable = (style_ != Style::None) && !suspended_;
+    // Windows' own minimize animation comes back whenever Loom's does not replace it.
+    const bool want_disable = (style_ != Style::None) && !suspended_ && fx_minimize_;
     if (want_disable && !min_anim_disabled_) {
         ANIMATIONINFO ai{sizeof(ai), 0};
         if (SystemParametersInfoW(SPI_SETANIMATION, sizeof(ai), &ai, 0)) {
             min_anim_disabled_ = true;
+            SaveGuard();
         }
     } else if (!want_disable && min_anim_disabled_) {
         RestoreSystemMinAnimate();
@@ -255,6 +322,7 @@ void WindowFX::RestoreSystemMinAnimate() {
     ANIMATIONINFO ai{sizeof(ai), orig_min_animate_};
     SystemParametersInfoW(SPI_SETANIMATION, sizeof(ai), &ai, 0);
     min_anim_disabled_ = false;
+    SaveGuard();
 }
 
 void WindowFX::RepositionOverlay() {
@@ -277,8 +345,10 @@ RECT WindowFX::ResolveDockRect(HWND hwnd, const TrackedWin* tw) const {
 
 void WindowFX::RefreshCachedSnap(HWND hwnd, TrackedWin& tw) {
     if (style_ == Style::None || suspended_ || hidden_.count(hwnd) || IsIconic(hwnd)) return;
+    if ((!fx_open_close_ && !fx_minimize_) || Excluded(hwnd, &tw)) return;
     const ULONGLONG now = GetTickCount64();
     if (now - tw.last_snap_at < 2000 && !tw.snap.pixels.empty()) return;
+    if (!Responsive(hwnd)) return;
     const RECT r = GetFrameRect(hwnd);
     if (!IsValidRect(r)) return;
     tw.rect = r;
@@ -378,8 +448,18 @@ bool WindowFX::CaptureWindow(HWND hwnd, const RECT& rect_px, CapturedImage& out,
     HDC screen_dc = GetDC(nullptr);
     if (!screen_dc) return false;
 
+    // PrintWindow draws the whole window rect, invisible resize borders included (about 7 px
+    // left, right and bottom on Windows 10/11). Capture all of it and keep only the visible
+    // frame, or the animation ends 7 px off and the real window seems to jump left.
+    RECT wr{};
+    if (!GetWindowRect(hwnd, &wr) || wr.right - wr.left < src_w || wr.bottom - wr.top < src_h) wr = rect_px;
+    const int full_w = wr.right - wr.left;
+    const int full_h = wr.bottom - wr.top;
+    const int off_x = std::clamp(static_cast<int>(rect_px.left - wr.left), 0, std::max(0, full_w - src_w));
+    const int off_y = std::clamp(static_cast<int>(rect_px.top - wr.top), 0, std::max(0, full_h - src_h));
+
     HDC full_dc = CreateCompatibleDC(screen_dc);
-    HBITMAP full_bmp = CreateCompatibleBitmap(screen_dc, src_w, src_h);
+    HBITMAP full_bmp = CreateCompatibleBitmap(screen_dc, full_w, full_h);
     HGDIOBJ old_full = full_bmp ? SelectObject(full_dc, full_bmp) : nullptr;
     bool captured = false;
     if (full_dc && full_bmp) {
@@ -403,7 +483,7 @@ bool WindowFX::CaptureWindow(HWND hwnd, const RECT& rect_px, CapturedImage& out,
         if (dst_dc && dst_bmp && bits) {
             HGDIOBJ old_dst = SelectObject(dst_dc, dst_bmp);
             SetStretchBltMode(dst_dc, HALFTONE);
-            StretchBlt(dst_dc, 0, 0, cap_w, cap_h, full_dc, 0, 0, src_w, src_h, SRCCOPY);
+            StretchBlt(dst_dc, 0, 0, cap_w, cap_h, full_dc, off_x, off_y, src_w, src_h, SRCCOPY);
             SelectObject(dst_dc, old_dst);
 
             const size_t total = static_cast<size_t>(cap_w) * static_cast<size_t>(cap_h) * 4;
@@ -485,13 +565,18 @@ void WindowFX::StartAnim(HWND hwnd, AnimKind kind, const RECT& from_px, const RE
             break;
     }
 
+    // Closing windows are already gone: everything else talks to the app first.
+    const bool responsive = kind == AnimKind::Close || Responsive(hwnd);
+    const bool have_pixels = pre_captured && !pre_captured->pixels.empty();
+    if (!responsive && !have_pixels) return;  // a busy app is left alone (no frozen Loom)
+
     const bool needs_cloak = (kind != AnimKind::Minimize && kind != AnimKind::Close);
-    if (needs_cloak) {
+    if (needs_cloak && responsive) {
         a.cloaked = CloakWindow(hwnd);
     }
 
     bool got_pixels = false;
-    if (pre_captured && !pre_captured->pixels.empty()) {
+    if (have_pixels) {
         a.image = *pre_captured;
         got_pixels = true;
     } else if (kind != AnimKind::Close) {
@@ -528,7 +613,7 @@ void WindowFX::HandleWinEvent(DWORD event, HWND hwnd) {
             const ULONGLONG now = GetTickCount64();
             // Trigger smooth Close-to-Dock animation (Android / macOS / M3E) if the window was genuinely closed
             // (not minimized right before) and we have its cached rectangle & snapshot.
-            if (style_ != Style::None && !suspended_ && !tw.minimized && (now - tw.minimized_at > 500) &&
+            if (style_ != Style::None && !suspended_ && fx_open_close_ && tw.excluded != 1 && !tw.minimized && (now - tw.minimized_at > 500) &&
                 IsValidRect(tw.rect) && !tw.snap.pixels.empty() && (now - tw.last_anim_at > 180)) {
                 const RECT dst = ResolveDockRect(hwnd, &tw);
                 const int dock_cx = (dst.left + dst.right) / 2;
@@ -542,6 +627,16 @@ void WindowFX::HandleWinEvent(DWORD event, HWND hwnd) {
 
     if (event == EVENT_OBJECT_SHOW) {
         if (!sys::IsAppWindow(hwnd) || IsIconic(hwnd)) return;
+        if (!fx_open_close_) {
+            // Still tracked (for minimize/maximize), just not animated.
+            if (tracked_.find(hwnd) == tracked_.end()) {
+                TrackedWin tw;
+                tw.rect = GetFrameRect(hwnd);
+                tw.zoomed = IsZoomed(hwnd) != FALSE;
+                tracked_[hwnd] = std::move(tw);
+            }
+            return;
+        }
         const bool already = tracked_.find(hwnd) != tracked_.end();
         const RECT r = GetFrameRect(hwnd);
         if (!IsValidRect(r)) return;
@@ -552,12 +647,19 @@ void WindowFX::HandleWinEvent(DWORD event, HWND hwnd) {
         const RECT dock_r = ResolveDockRect(hwnd, &tw);
         tw.last_dock_rect = dock_r;
         const ULONGLONG now = GetTickCount64();
-        if (!already && now - tw.last_anim_at > 250) {
+        if (!already && now - tw.last_anim_at > 250 && !Excluded(hwnd, &tw)) {
             tw.last_anim_at = now;
             // In Android mode, apps launch right out of their Dock icon!
             const RECT from_r = (style_ == Style::Android) ? dock_r : r;
             StartAnim(hwnd, AnimKind::Open, from_r, r, r, nullptr, tw.icon, (dock_r.left + dock_r.right) / 2);
         }
+        return;
+    }
+
+    if ((event == EVENT_SYSTEM_MINIMIZESTART || event == EVENT_SYSTEM_MINIMIZEEND) &&
+        (!fx_minimize_ || Excluded(hwnd, tracked_.count(hwnd) ? &tracked_[hwnd] : nullptr))) {
+        auto it = tracked_.find(hwnd);
+        if (it != tracked_.end()) it->second.minimized = event == EVENT_SYSTEM_MINIMIZESTART;
         return;
     }
 
@@ -578,8 +680,9 @@ void WindowFX::HandleWinEvent(DWORD event, HWND hwnd) {
         }
         // Try live capture first; fall back to cached snap if the window already hid its surface.
         CapturedImage live;
-        const CapturedImage* use = CaptureWindow(hwnd, src, live, kMaxCaptureSide) ? &live
+        const CapturedImage* use = (Responsive(hwnd) && CaptureWindow(hwnd, src, live, kMaxCaptureSide)) ? &live
                                  : (!tw.snap.pixels.empty() ? &tw.snap : nullptr);
+        if (!use) return;
         StartAnim(hwnd, AnimKind::Minimize, src, dst, src, use, tw.icon, (dst.left + dst.right) / 2);
         return;
     }
@@ -628,7 +731,8 @@ void WindowFX::HandleWinEvent(DWORD event, HWND hwnd) {
         it->second.minimized = false;
 
         const ULONGLONG now = GetTickCount64();
-        if (!was_min && was_zoomed != zoomed && IsValidRect(prev) && now - it->second.last_anim_at > 180) {
+        if (fx_maximize_ && !was_min && was_zoomed != zoomed && IsValidRect(prev) && now - it->second.last_anim_at > 180 &&
+            !Excluded(hwnd, &it->second)) {
             it->second.last_anim_at = now;
             StartAnim(hwnd, zoomed ? AnimKind::Maximize : AnimKind::Restore, prev, cur, cur, nullptr, it->second.icon, -1);
         }
@@ -659,7 +763,7 @@ bool WindowFX::OnTick(float dt) {
         Anim& a = *it;
         if (a.kind == AnimKind::Open && !a.recaptured && a.image.pixels.empty() && a.elapsed >= 0.025f && IsWindow(a.hwnd)) {
             a.recaptured = true;
-            if (CaptureWindow(a.hwnd, a.capture_px, a.image, kMaxCaptureSide)) {
+            if (Responsive(a.hwnd) && CaptureWindow(a.hwnd, a.capture_px, a.image, kMaxCaptureSide)) {
                 a.bitmap.Reset();
             }
         }

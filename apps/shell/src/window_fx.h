@@ -32,6 +32,8 @@ public:
     void SetMacOsMode(bool on, bool dark);
     void SetStyle(const std::string& id);
     void SetSuspended(bool suspended);
+    /// Which transitions play, and apps (.exe names, comma-separated) that never animate.
+    void SetFilters(bool open_close, bool minimize, bool maximize, const std::wstring& exclude);
     void NoteForeground(HWND hwnd);
 
     /// Resolves the screen-pixel Dock icon rect for a window (used as target for Minimize/Unminimize/Open/Close).
@@ -68,6 +70,7 @@ private:
         ULONGLONG minimized_at = 0;
         CapturedImage snap;
         std::shared_ptr<const sys::IconPixels> icon;
+        int excluded = -1;  // -1 unknown, 0 animate, 1 excluded by the user
     };
 
     struct HiddenWin {
@@ -110,6 +113,8 @@ private:
     void RepositionOverlay();
     void RefreshCachedSnap(HWND hwnd, TrackedWin& tw);
     void PruneSnapCache();
+    bool Excluded(HWND hwnd, TrackedWin* tw);
+    void SaveGuard();
 
     bool CloakWindow(HWND hwnd);
     void UncloakWindow(HWND hwnd);
@@ -138,6 +143,10 @@ private:
     bool min_anim_saved_ = false;
     int orig_min_animate_ = 1;
     bool min_anim_disabled_ = false;
+    bool fx_open_close_ = true;
+    bool fx_minimize_ = true;
+    bool fx_maximize_ = true;
+    std::vector<std::wstring> exclude_;  // lower-case exe file names
 
     RECT monitor_{};
     std::vector<HWINEVENTHOOK> hooks_;

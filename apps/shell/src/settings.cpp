@@ -94,6 +94,14 @@ LoomSettings LoadSettings() {
     ReadBool(j, "cornerPill", s.corner_pill);
     ReadBool(j, "notificationsEnabled", s.notifications_enabled);
     ReadInt(j, "notificationsPos", s.notifications_pos, 0, 2);
+    ReadBool(j, "fxOpenClose", s.fx_open_close);
+    ReadBool(j, "fxMinimize", s.fx_minimize);
+    ReadBool(j, "fxMaximize", s.fx_maximize);
+    if (!j["fxExclude"].IsNull()) s.fx_exclude = j["fxExclude"].wstr();
+    ReadBool(j, "updateAuto", s.update_auto);
+    ReadBool(j, "updateAutoInstall", s.update_auto_install);
+    ReadBool(j, "updateBeta", s.update_beta);
+    if (!j["updateSkip"].IsNull()) s.update_skip = j["updateSkip"].wstr();
     return s;
 }
 

@@ -26,6 +26,10 @@ struct LoomSettings {
     bool snow = false;                // snow falling onto the windows
     bool game_mode = false;           // reduce motion / pause decorative animations for gaming
     std::string window_fx = "android";  // window open/close/min/max effects: "android", "macos", "m3e", "hypr", "none"
+    bool fx_open_close = true;        // animate windows opening and closing
+    bool fx_minimize = true;          // animate minimize / restore from the dock
+    bool fx_maximize = true;          // animate maximize / restore down
+    std::wstring fx_exclude;          // comma-separated .exe names never animated (e.g. "brave.exe, game.exe")
 
     // Bar
     int bar_style = 0;                // 0 continuous (hug), 1 floating pill, 2 split islands (pills)
@@ -68,6 +72,12 @@ struct LoomSettings {
     bool corner_pill = true;          // Bottom-right floating Show Desktop + Keyboard Language pill
     bool notifications_enabled = true;// Pixel / M3E & macOS Glass floating notification toasts
     int notifications_pos = 0;        // 0 Top-Right, 1 Top-Center (Pixel Heads-Up), 2 Bottom-Right
+
+    // Updates (GitHub releases, verified with SHA-256)
+    bool update_auto = true;          // check every few hours and download new versions in the background
+    bool update_auto_install = true;  // install a downloaded update at Loom's next start or while the PC is idle
+    bool update_beta = false;         // also offer pre-releases
+    std::wstring update_skip;         // a version the user chose to skip
 
     /// The Christmas look is on (hats on the logos, lights).
     [[nodiscard]] bool Christmas() const;
