@@ -51,13 +51,12 @@ export function GallerySection({ lang }: GallerySectionProps) {
       style={{ backgroundColor: 'var(--bg-band)' }}
     >
       <div className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Header + Filter bar */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="max-w-xl space-y-2.5">
             <h2 className="font-display font-bold text-3xl sm:text-5xl leading-[1.06] tracking-[-0.03em] text-[var(--text-primary)]">
               {t.heading}
             </h2>
-            <p className="text-sm sm:text-base text-[var(--text-secondary)]">
+            <p className="text-base text-[var(--text-secondary)]">
               {t.sub}
             </p>
           </div>
@@ -74,7 +73,7 @@ export function GallerySection({ lang }: GallerySectionProps) {
                     setSelectedIndex(0);
                   }}
                   aria-pressed={active}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-mono transition-colors cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
                     active
                       ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-semibold'
                       : 'border border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -87,7 +86,6 @@ export function GallerySection({ lang }: GallerySectionProps) {
           </div>
         </div>
 
-        {/* Dominant 16:9 Lead Stage — clean frame with controls in the caption bar below */}
         <div className="space-y-4">
           <div className="relative aspect-[16/9] w-full rounded-2xl overflow-hidden border border-[var(--border-strong)] bg-black">
             <img
@@ -98,13 +96,12 @@ export function GallerySection({ lang }: GallerySectionProps) {
             />
           </div>
 
-          {/* Caption + Navigation Controls in external marginalia */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-            <div>
+            <div className="space-y-1">
               <h3 className="font-display font-semibold text-lg sm:text-xl text-[var(--text-primary)]">
                 {lang === 'es' ? current.titleEs : current.titleEn}
               </h3>
-              <p className="text-sm text-[var(--text-secondary)]">
+              <p className="text-sm sm:text-base text-[var(--text-secondary)]">
                 {lang === 'es' ? current.captionEs : current.captionEn}
               </p>
             </div>
@@ -135,7 +132,7 @@ export function GallerySection({ lang }: GallerySectionProps) {
                 type="button"
                 onClick={() => setLightboxOpen(true)}
                 aria-label={t.expand}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-[var(--border-strong)] text-[var(--text-primary)] hover:border-[var(--accent)] text-xs font-mono cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--border-strong)] text-[var(--text-primary)] hover:border-[var(--accent)] text-xs font-medium cursor-pointer"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
                 <span>{t.expand}</span>
@@ -144,7 +141,6 @@ export function GallerySection({ lang }: GallerySectionProps) {
           </div>
         </div>
 
-        {/* Contact-Sheet Filmstrip (full AA contrast labels, concise titles) */}
         <div
           role="listbox"
           aria-label={t.heading}
@@ -176,7 +172,7 @@ export function GallerySection({ lang }: GallerySectionProps) {
                   />
                 </div>
                 <div
-                  className={`font-mono text-[11px] leading-tight ${
+                  className={`text-xs leading-tight ${
                     isSelected
                       ? 'text-[var(--accent)] font-semibold'
                       : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
@@ -190,7 +186,6 @@ export function GallerySection({ lang }: GallerySectionProps) {
         </div>
       </div>
 
-      {/* Fullscreen Lightbox */}
       {lightboxOpen && (
         <div
           role="dialog"
@@ -208,7 +203,9 @@ export function GallerySection({ lang }: GallerySectionProps) {
                 <div className="font-display font-semibold text-base sm:text-lg">
                   {lang === 'es' ? current.titleEs : current.titleEn}
                 </div>
-                <div className="font-mono text-xs text-white/70">{current.spec}</div>
+                <div className="text-xs sm:text-sm text-white/75">
+                  {lang === 'es' ? current.captionEs : current.captionEn}
+                </div>
               </div>
               <button
                 type="button"

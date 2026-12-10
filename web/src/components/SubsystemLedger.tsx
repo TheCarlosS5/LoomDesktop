@@ -1,32 +1,33 @@
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { COPY, Lang, SUBSYSTEMS } from '../data/content';
+import { COPY, EXPERIENCE_FEATURES, Lang } from '../data/content';
 
 interface SubsystemLedgerProps {
   lang: Lang;
 }
 
 export function SubsystemLedger({ lang }: SubsystemLedgerProps) {
-  const [activeId, setActiveId] = useState<string>(SUBSYSTEMS[0].id);
-  const t = COPY[lang].subsystemsSection;
-  const active = SUBSYSTEMS.find((s) => s.id === activeId) ?? SUBSYSTEMS[0];
+  const [activeId, setActiveId] = useState<string>(EXPERIENCE_FEATURES[0].id);
+  const t = COPY[lang].experienceSection;
+  const active =
+    EXPERIENCE_FEATURES.find((s) => s.id === activeId) ?? EXPERIENCE_FEATURES[0];
 
   return (
-    <section id="arquitectura" className="py-20 sm:py-28 hairline-b">
+    <section id="experiencia" className="py-20 sm:py-28 hairline-b">
       <div className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
         <div className="max-w-2xl space-y-3">
           <h2 className="font-display font-bold text-3xl sm:text-5xl leading-[1.06] tracking-[-0.03em] text-[var(--text-primary)]">
             {t.heading}
           </h2>
-          <p className="text-base text-[var(--text-secondary)] leading-relaxed">
+          <p className="text-base sm:text-lg text-[var(--text-secondary)] leading-relaxed">
             {t.sub}
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-          {/* Left: Clean Hairline Index (no kickers above headings) */}
+          {/* Left: Everyday Benefits Index (zero .cpp or Win32 jargon) */}
           <div className="lg:col-span-6 hairline-t">
-            {SUBSYSTEMS.map((entry) => {
+            {EXPERIENCE_FEATURES.map((entry) => {
               const isOpen = entry.id === active.id;
               return (
                 <div key={entry.id} className="hairline-b">
@@ -58,15 +59,15 @@ export function SubsystemLedger({ lang }: SubsystemLedgerProps) {
 
                   {isOpen && (
                     <div className="pb-6 space-y-4 pr-2">
-                      <p className="text-sm sm:text-[15px] leading-relaxed text-[var(--text-secondary)]">
+                      <p className="text-sm sm:text-base leading-relaxed text-[var(--text-secondary)]">
                         {lang === 'es' ? entry.summaryEs : entry.summaryEn}
                       </p>
-                      <ul className="space-y-2 border-t border-[var(--border-subtle)] pt-3.5">
-                        {(lang === 'es' ? entry.specsEs : entry.specsEn).map(
+                      <ul className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
+                        {(lang === 'es' ? entry.highlightsEs : entry.highlightsEn).map(
                           (line) => (
                             <li
                               key={line}
-                              className="text-xs sm:text-[13px] leading-relaxed text-[var(--text-primary)] flex items-baseline gap-2.5"
+                              className="text-sm leading-relaxed text-[var(--text-primary)] flex items-baseline gap-2.5"
                             >
                               <span
                                 className="w-1.5 h-1.5 rounded-full shrink-0 translate-y-[-1px]"
@@ -77,9 +78,6 @@ export function SubsystemLedger({ lang }: SubsystemLedgerProps) {
                           )
                         )}
                       </ul>
-                      <div className="font-mono text-[11px] text-[var(--text-muted)] pt-1">
-                        {entry.module}
-                      </div>
                     </div>
                   )}
                 </div>
@@ -87,7 +85,7 @@ export function SubsystemLedger({ lang }: SubsystemLedgerProps) {
             })}
           </div>
 
-          {/* Right: Sticky Full-Bleed Real Windows 11 Capture Plate */}
+          {/* Right: Sticky Full-Bleed Real Capture Plate */}
           <figure className="lg:col-span-6 lg:sticky lg:top-24 space-y-3">
             <div className="rounded-2xl overflow-hidden border border-[var(--border-strong)] bg-black aspect-[16/10]">
               <img
@@ -97,9 +95,8 @@ export function SubsystemLedger({ lang }: SubsystemLedgerProps) {
                 className="w-full h-full object-cover"
               />
             </div>
-            <figcaption className="flex items-center justify-between gap-4 font-mono text-xs text-[var(--text-muted)]">
-              <span>{lang === 'es' ? active.plateNoteEs : active.plateNoteEn}</span>
-              <span className="text-[var(--accent)] shrink-0">{active.module}</span>
+            <figcaption className="text-xs sm:text-sm text-[var(--text-secondary)]">
+              {lang === 'es' ? active.plateNoteEs : active.plateNoteEn}
             </figcaption>
           </figure>
         </div>
