@@ -605,7 +605,7 @@ void StartMenu::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         p.FillRoundRect(search, 14.0f, ColorRgba{1.0f, 1.0f, 1.0f, search_hover ? (dark_ ? 0.14f : 0.65f) : (dark_ ? 0.08f : 0.48f)});
         p.StrokeRoundRect(search, 14.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.16f : 0.65f}, 1.0f);
     } else {
-        p.FillRoundRect(search, kSearchH * 0.5f, search_hover ? colors_.layer1_hover : colors_.layer1);
+        p.FillRoundRect(search, kSearchH * 0.5f, SurfaceFill(search_hover ? colors_.layer1_hover : colors_.layer1));
     }
     p.Icon(L"search", search.left + 26.0f, CenterY(search), 24.0f, colors_.on_layer1);
     p.Text(macos_mode_ ? T(L"Spotlight Search · Type to find apps or run", L"Spotlight · Escribe para buscar apps o ejecutar")

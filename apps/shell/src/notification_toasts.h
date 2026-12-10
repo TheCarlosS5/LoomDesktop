@@ -28,6 +28,7 @@ class NotificationToasts final : public m3e::DCompWindow {
 public:
     enum class Position { TopRight = 0, TopCenter = 1, BottomRight = 2 };
 
+    ~NotificationToasts() override;
     bool Init(const m3e::ii::Colors& colors, bool dark);
     void SetColors(const m3e::ii::Colors& colors, bool dark);
     void SetMacOsMode(bool on, bool dark);
@@ -44,6 +45,10 @@ public:
 
     /// Fired when the user clicks a toast body (e.g., to open/focus the owning app or right sidebar).
     std::function<void(const std::wstring& app_id)> on_activate;
+    /// Fired immediately when Windows' native toast window tries to show so NotificationService can poll at once.
+    std::function<void()> on_native_toast;
+    /// Called internally by the WinEvent hook when ShellExperienceHost tries to show a native toast.
+    void HandleNativeToastEvent(HWND hwnd, DWORD event);
 
 protected:
     bool OnTick(float dt) override;
@@ -74,6 +79,7 @@ private:
         m3e::SpringValue enter{0.0f, m3e::SpringSpec{380.0f, 0.72f}, 0.002f};
         m3e::SpringValue y{0.0f, m3e::SpringSpec{420.0f, 0.80f}, 0.15f};
         m3e::SpringValue drag_x{0.0f, m3e::SpringSpec{460.0f, 0.76f}, 0.2f};
+        m3e::SpringValue drag_y{0.0f, m3e::SpringSpec{460.0f, 0.76f}, 0.2f};
         D2D1_RECT_F card_rect{};
         D2D1_RECT_F close_rect{};
     };
@@ -81,7 +87,9 @@ private:
     void Reposition();
     void LayoutTargets();
     void ApplyHitRegion();
-    void DismissToast(size_t index, float fling_dir = 1.0f);
+    void DismissToast(size_t index, float fling_dir = 1.0f, bool fling_up = false);
+    void SyncNativeSuppression();
+    void RestoreNativeToasts();
     ID2D1Bitmap1* IconBitmap(ID2D1DeviceContext5* ctx, Toast& t);
 
     m3e::ii::Colors colors_{};
@@ -89,15 +97,21 @@ private:
     bool macos_mode_ = false;
     bool enabled_ = true;
     bool fullscreen_hidden_ = false;
-    Position pos_ = Position::TopRight;
+    Position pos_ = Position::TopCenter;
 
     std::vector<Toast> toasts_;
     int hover_idx_ = -1;
     bool hover_close_ = false;
     int drag_idx_ = -1;
     float drag_start_x_ = 0.0f;
+    float drag_start_y_ = 0.0f;
     bool dragging_ = false;
+    bool dragging_up_ = false;
     int64_t demo_seq_ = -1;
+
+    HWINEVENTHOOK native_hook_ = nullptr;
+    HWND suppressed_native_ = nullptr;
+    ULONGLONG last_native_wake_ = 0;
 };
 
 } // namespace loom::shell

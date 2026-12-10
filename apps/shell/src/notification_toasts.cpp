@@ -1,10 +1,13 @@
 #include "notification_toasts.h"
 
+#include "loom/core/log.h"
 #include "loom/m3e/render/gpu.h"
 #include "loom/m3e/text/type_engine.h"
+#include "loom/sys/window_utils.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cwctype>
 
 namespace loom::shell {
 
@@ -14,10 +17,59 @@ namespace iis = loom::m3e::ii;
 namespace {
 
 constexpr float kElev = 14.0f;
-constexpr float kCardW = 378.0f;
+constexpr float kCardW = 388.0f;
 constexpr float kGap = 10.0f;
 constexpr float kEdgePad = 14.0f;
 constexpr size_t kMaxToasts = 4;
+
+NotificationToasts* g_toasts_instance = nullptr;
+
+std::wstring LowerW(std::wstring s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
+    return s;
+}
+
+/// Identifies Windows 11's native toast banner window (`ShellExperienceHost.exe` CoreWindow
+/// titled "New notification" / "Notificación nueva" / etc.) without ever matching Quick Settings,
+/// Action Center, Calendar, Volume flyout or Start/Search hosts.
+bool IsNativeToastWindow(HWND hwnd) {
+    if (!hwnd || !IsWindow(hwnd)) return false;
+    wchar_t cls[64]{};
+    if (!GetClassNameW(hwnd, cls, 64) || wcscmp(cls, L"Windows.UI.Core.CoreWindow") != 0) return false;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (!pid || pid == GetCurrentProcessId()) return false;
+    const std::wstring exe = LowerW(sys::ImagePathOf(pid));
+    if (!exe.ends_with(L"\\shellexperiencehost.exe") && !exe.ends_with(L"\\shellhost.exe")) return false;
+
+    const std::wstring title = LowerW(sys::TitleOf(hwnd));
+    if (title.empty()) return false;
+    for (const wchar_t* deny : {L"host", L"centro", L"center", L"configuraci", L"quick", L"calend",
+                                L"network", L"red", L"volum", L"bater", L"battery", L"inicio", L"start", L"jump"}) {
+        if (title.find(deny) != std::wstring::npos) return false;
+    }
+    if (title.find(L"notific") != std::wstring::npos || title.find(L"benachrichtig") != std::wstring::npos ||
+        title.find(L"уведомл") != std::wstring::npos || title.find(L"通知") != std::wstring::npos) {
+        return true;
+    }
+    RECT r{};
+    if (!GetWindowRect(hwnd, &r)) return false;
+    const int rw = r.right - r.left;
+    const int rh = r.bottom - r.top;
+    HMONITOR mon = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(mon, &mi)) return false;
+    const float sc = static_cast<float>(loom::m3e::LoomDpiForMonitor(mon)) / 96.0f;
+    const float w_dip = static_cast<float>(rw) / std::max(1.0f, sc);
+    const float h_dip = static_cast<float>(rh) / std::max(1.0f, sc);
+    return w_dip >= 260.0f && w_dip <= 460.0f && h_dip <= 440.0f && r.right >= mi.rcMonitor.right - 32;
+}
+
+void CALLBACK OnNativeToastWinEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG id_object, LONG, DWORD, DWORD) {
+    if (id_object != OBJID_WINDOW || !g_toasts_instance) return;
+    if (event != EVENT_OBJECT_SHOW && event != EVENT_OBJECT_LOCATIONCHANGE && event != EVENT_OBJECT_UNCLOAKED) return;
+    g_toasts_instance->HandleNativeToastEvent(hwnd, event);
+}
 
 bool Spanish() {
     static const bool es = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
@@ -30,6 +82,15 @@ float CenterX(D2D1_RECT_F r) { return (r.left + r.right) * 0.5f; }
 
 } // namespace
 
+NotificationToasts::~NotificationToasts() {
+    if (native_hook_) {
+        UnhookWinEvent(native_hook_);
+        native_hook_ = nullptr;
+    }
+    RestoreNativeToasts();
+    if (g_toasts_instance == this) g_toasts_instance = nullptr;
+}
+
 bool NotificationToasts::Init(const iis::Colors& colors, bool dark) {
     colors_ = colors;
     dark_ = dark;
@@ -39,8 +100,53 @@ bool NotificationToasts::Init(const iis::Colors& colors, bool dark) {
     opts.no_activate = true;
     opts.topmost = true;
     if (!Create(L"LoomDesktop Notifications", 0, 0, 1, 1, dpi, opts)) return false;
+    g_toasts_instance = this;
+    native_hook_ = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED, nullptr, OnNativeToastWinEvent,
+                                   0, 0, WINEVENT_OUTOFCONTEXT);
     Reposition();
+    SyncNativeSuppression();
     return true;
+}
+
+void NotificationToasts::HandleNativeToastEvent(HWND hwnd, DWORD event) {
+    if (!hwnd) return;
+    const bool known = (hwnd == suppressed_native_);
+    if (!known && !IsNativeToastWindow(hwnd)) return;
+    suppressed_native_ = hwnd;
+    if (enabled_ && !fullscreen_hidden_) {
+        if (IsWindowVisible(hwnd)) ShowWindowAsync(hwnd, SW_HIDE);
+        RECT r{};
+        const bool resized_open = GetWindowRect(hwnd, &r) && (r.bottom - r.top) > 4;
+        if (event == EVENT_OBJECT_SHOW || event == EVENT_OBJECT_UNCLOAKED || resized_open) {
+            const ULONGLONG now = GetTickCount64();
+            if (now - last_native_wake_ >= 80) {
+                last_native_wake_ = now;
+                if (on_native_toast) on_native_toast();
+            }
+        }
+    }
+}
+
+void NotificationToasts::SyncNativeSuppression() {
+    if (!enabled_ || fullscreen_hidden_) {
+        RestoreNativeToasts();
+        return;
+    }
+    HWND cur = nullptr;
+    while ((cur = FindWindowExW(nullptr, cur, L"Windows.UI.Core.CoreWindow", nullptr)) != nullptr) {
+        if (IsNativeToastWindow(cur)) {
+            suppressed_native_ = cur;
+            if (IsWindowVisible(cur)) ShowWindowAsync(cur, SW_HIDE);
+            break;
+        }
+    }
+}
+
+void NotificationToasts::RestoreNativeToasts() {
+    if (suppressed_native_ && IsWindow(suppressed_native_)) {
+        ShowWindowAsync(suppressed_native_, SW_SHOWNOACTIVATE);
+    }
+    suppressed_native_ = nullptr;
 }
 
 void NotificationToasts::SetColors(const iis::Colors& colors, bool dark) {
@@ -59,6 +165,7 @@ void NotificationToasts::SetMacOsMode(bool on, bool dark) {
 void NotificationToasts::SetEnabled(bool enabled) {
     enabled_ = enabled;
     if (!enabled_) ClearAll();
+    SyncNativeSuppression();
 }
 
 void NotificationToasts::SetPosition(int pos) {
@@ -73,6 +180,7 @@ void NotificationToasts::SetPosition(int pos) {
 void NotificationToasts::SetFullscreenHidden(bool hidden) {
     if (fullscreen_hidden_ == hidden) return;
     fullscreen_hidden_ = hidden;
+    SyncNativeSuppression();
     if (fullscreen_hidden_ && IsVisible()) {
         Hide();
     } else if (!fullscreen_hidden_ && !toasts_.empty() && enabled_) {
@@ -88,7 +196,7 @@ void NotificationToasts::Reposition() {
     MONITORINFO mi{sizeof(mi)};
     if (!GetMonitorInfoW(mon, &mi)) return;
     const float s = DpiScale();
-    const float win_w_dip = kCardW + kElev * 2.0f + 44.0f;
+    const float win_w_dip = kCardW + kElev * 2.0f + (pos_ == Position::TopCenter ? 160.0f : 60.0f);
     const float win_h_dip = 460.0f;
     const int w = static_cast<int>(std::ceil(win_w_dip * s));
     const int h = std::min<int>(static_cast<int>(std::ceil(win_h_dip * s)),
@@ -98,7 +206,7 @@ void NotificationToasts::Reposition() {
     int y = mi.rcWork.top + pad - static_cast<int>(std::lround(kElev * s));
     if (pos_ == Position::TopCenter) {
         x = (mi.rcWork.left + mi.rcWork.right - w) / 2;
-        y = mi.rcWork.top + static_cast<int>(std::lround(8.0f * s));
+        y = mi.rcWork.top + static_cast<int>(std::lround(6.0f * s));
     } else if (pos_ == Position::BottomRight) {
         y = mi.rcWork.bottom - h - static_cast<int>(std::lround(56.0f * s));
     }
@@ -213,12 +321,16 @@ void NotificationToasts::ClearAll() {
     if (IsVisible()) RequestFrame();
 }
 
-void NotificationToasts::DismissToast(size_t index, float fling_dir) {
+void NotificationToasts::DismissToast(size_t index, float fling_dir, bool fling_up) {
     if (index >= toasts_.size() || toasts_[index].closing) return;
     Toast& t = toasts_[index];
     t.closing = true;
     t.enter.SetTarget(0.0f);
-    t.drag_x.SetTarget(pos_ == Position::TopCenter ? 0.0f : (fling_dir >= 0.0f ? 140.0f : -140.0f));
+    if (fling_up || (pos_ == Position::TopCenter && std::fabs(t.drag_x.value) < 20.0f)) {
+        t.drag_y.SetTarget(-70.0f);
+    } else {
+        t.drag_x.SetTarget(fling_dir >= 0.0f ? 180.0f : -180.0f);
+    }
     LayoutTargets();
     RequestFrame();
 }
@@ -244,6 +356,7 @@ bool NotificationToasts::OnTick(float dt) {
         active |= t.enter.Step(clamped_dt);
         active |= t.y.Step(clamped_dt);
         active |= t.drag_x.Step(clamped_dt);
+        active |= t.drag_y.Step(clamped_dt);
         if (!t.closing) {
             const bool paused = t.hovered || (dragging_ && drag_idx_ == static_cast<int>(i));
             if (!paused) {
@@ -278,9 +391,17 @@ bool NotificationToasts::OnTick(float dt) {
 void NotificationToasts::OnPointerMove(float x, float y) {
     if (drag_idx_ >= 0 && static_cast<size_t>(drag_idx_) < toasts_.size()) {
         const float dx = x - drag_start_x_;
-        if (!dragging_ && std::fabs(dx) > 6.0f) dragging_ = true;
+        const float dy = y - drag_start_y_;
+        if (!dragging_ && (std::fabs(dx) > 6.0f || (pos_ == Position::TopCenter && dy < -6.0f))) {
+            dragging_ = true;
+            dragging_up_ = (pos_ == Position::TopCenter && std::fabs(dy) > std::fabs(dx) && dy < 0.0f);
+        }
         if (dragging_) {
-            toasts_[static_cast<size_t>(drag_idx_)].drag_x.Snap(dx);
+            if (dragging_up_) {
+                toasts_[static_cast<size_t>(drag_idx_)].drag_y.Snap(std::min(0.0f, dy));
+            } else {
+                toasts_[static_cast<size_t>(drag_idx_)].drag_x.Snap(dx);
+            }
             RequestFrame();
             return;
         }
@@ -330,7 +451,9 @@ void NotificationToasts::OnPointerDown(PointerButton button, float x, float y) {
     if (button == PointerButton::Left) {
         drag_idx_ = hit;
         drag_start_x_ = x;
+        drag_start_y_ = y;
         dragging_ = false;
+        dragging_up_ = false;
     }
 }
 
@@ -338,17 +461,29 @@ void NotificationToasts::OnPointerUp(PointerButton button, float x, float y) {
     if (button != PointerButton::Left || drag_idx_ < 0 || static_cast<size_t>(drag_idx_) >= toasts_.size()) {
         drag_idx_ = -1;
         dragging_ = false;
+        dragging_up_ = false;
         return;
     }
     const size_t idx = static_cast<size_t>(drag_idx_);
     const bool was_drag = dragging_;
+    const bool was_up = dragging_up_;
     drag_idx_ = -1;
     dragging_ = false;
+    dragging_up_ = false;
 
     if (was_drag) {
+        if (was_up) {
+            if (toasts_[idx].drag_y.value < -32.0f) {
+                DismissToast(idx, 0.0f, true);
+            } else {
+                toasts_[idx].drag_y.SetTarget(0.0f);
+                RequestFrame();
+            }
+            return;
+        }
         const float dx = toasts_[idx].drag_x.value;
         if (std::fabs(dx) > 78.0f) {
-            DismissToast(idx, dx >= 0.0f ? 1.0f : -1.0f);
+            DismissToast(idx, dx >= 0.0f ? 1.0f : -1.0f, false);
         } else {
             toasts_[idx].drag_x.SetTarget(0.0f);
             RequestFrame();
@@ -385,7 +520,8 @@ void NotificationToasts::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
     for (size_t i = 0; i < toasts_.size(); ++i) {
         Toast& t = toasts_[i];
         const float v = std::clamp(t.enter.value, 0.0f, 1.0f);
-        const float swipe_fade = std::clamp(1.0f - std::fabs(t.drag_x.value) / 220.0f, 0.0f, 1.0f);
+        const float swipe_fade = std::clamp(1.0f - std::fabs(t.drag_x.value) / 220.0f, 0.0f, 1.0f) *
+                                 std::clamp(1.0f - std::fabs(t.drag_y.value) / 90.0f, 0.0f, 1.0f);
         const float alpha = v * swipe_fade;
         if (alpha <= 0.01f) {
             t.card_rect = D2D1::RectF(0, 0, 0, 0);
@@ -393,62 +529,70 @@ void NotificationToasts::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
         }
 
         const float enter_slide_x = (pos_ == Position::TopCenter) ? 0.0f : (1.0f - v) * 46.0f;
-        const float enter_slide_y = (pos_ == Position::TopCenter) ? -(1.0f - v) * 28.0f : 0.0f;
+        const float enter_slide_y = (pos_ == Position::TopCenter) ? -(1.0f - v) * 32.0f : 0.0f;
         const float x0 = base_x + enter_slide_x + t.drag_x.value;
-        const float y0 = t.y.value + enter_slide_y;
+        const float y0 = t.y.value + enter_slide_y + t.drag_y.value;
         const D2D1_RECT_F card = D2D1::RectF(x0, y0, x0 + kCardW, y0 + t.height);
         t.card_rect = card;
 
-        const float sc = 0.92f + 0.08f * v;
+        const float sc = 0.93f + 0.07f * v;
         ctx->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F(CenterX(card), CenterY(card))));
         p.PushOpacity(alpha);
 
-        const float rad = macos_mode_ ? 20.0f : 26.0f;
+        const float rad = macos_mode_ ? 22.0f : 28.0f;
         if (macos_mode_) {
-            p.GlassPanel(card, rad, colors_.layer0, dark_, 0.92f, true);
+            p.GlassPanel(card, rad, colors_.layer0, dark_, 0.90f, true);
         } else {
-            p.Shadow(card, rad, ColorRgba{0, 0, 0, t.hovered ? 0.56f : 0.46f}, t.hovered ? 16.0f : 12.0f, 5.0f);
+            p.Shadow(card, rad, ColorRgba{0, 0, 0, t.hovered ? 0.56f : 0.44f}, t.hovered ? 16.0f : 12.0f, 5.0f);
             ColorRgba bg = SurfaceFill(colors_.layer0);
-            bg.a = std::clamp(0.82f + 0.17f * SurfaceOpacity(), 0.82f, 0.99f);
+            bg.a = std::clamp(0.78f + 0.21f * SurfaceOpacity(), 0.78f, 0.99f);
             p.FillRoundRect(card, rad, bg);
-            p.StrokeRoundRect(card, rad, t.hovered ? colors_.primary.WithAlpha(0.65f) : colors_.layer0_border, 1.2f);
+            // Subtle Pixel M3E tonal wash + crisp rim
+            p.FillRoundRect(card, rad, colors_.primary.WithAlpha(dark_ ? 0.06f : 0.04f));
+            p.StrokeRoundRect(card, rad, t.hovered ? colors_.primary.WithAlpha(0.72f) : colors_.outline_variant.WithAlpha(0.75f), 1.15f);
         }
 
-        // Pixel-style circular app icon badge on the left
-        const float icx = card.left + 32.0f;
+        // App icon badge: Pixel circular tonal badge in M3E, Apple squircle in macOS mode
+        const float icx = card.left + 33.0f;
         const float icy = CenterY(card);
-        const float badge_r = 21.0f;
-        p.FillCircle(icx, icy, badge_r, macos_mode_ ? ColorRgba{1, 1, 1, dark_ ? 0.14f : 0.70f} : colors_.primary_container);
+        if (macos_mode_) {
+            const D2D1_RECT_F badge = D2D1::RectF(icx - 21.0f, icy - 21.0f, icx + 21.0f, icy + 21.0f);
+            p.FillRoundRect(badge, 11.0f, ColorRgba{1, 1, 1, dark_ ? 0.14f : 0.78f});
+            p.StrokeRoundRect(badge, 11.0f, ColorRgba{1, 1, 1, dark_ ? 0.16f : 0.85f}, 0.8f);
+        } else {
+            p.FillCircle(icx, icy, 22.0f, colors_.primary_container);
+        }
         if (ID2D1Bitmap1* bmp = IconBitmap(ctx, t)) {
-            const D2D1_RECT_F ir = D2D1::RectF(icx - 13.0f, icy - 13.0f, icx + 13.0f, icy + 13.0f);
+            const D2D1_RECT_F ir = D2D1::RectF(icx - 13.5f, icy - 13.5f, icx + 13.5f, icy + 13.5f);
             p.DrawBitmap(bmp, ir, 1.0f);
         } else {
             p.Icon(L"notifications_active", icx, icy, 21.0f,
                    macos_mode_ ? colors_.on_layer0 : colors_.on_primary_container, 1.0f);
         }
 
-        // Header row: App name + "Ahora" pill + Close button
-        const float tx = card.left + 64.0f;
+        // Header row: "AppName · Ahora" + subtle always-accessible close pill on top-right
+        const float tx = card.left + 66.0f;
         const D2D1_RECT_F close_r = D2D1::RectF(card.right - 34.0f, card.top + 10.0f, card.right - 10.0f, card.top + 34.0f);
         t.close_rect = close_r;
-        const float meta_r = t.hovered ? (close_r.left - 6.0f) : (card.right - 16.0f);
+        const float meta_r = close_r.left - 6.0f;
 
-        p.Text(t.app_name, D2D1::RectF(tx, card.top + 11.0f, meta_r - 48.0f, card.top + 27.0f),
+        const std::wstring meta = t.app_name + L" · " + T(L"Now", L"Ahora");
+        p.Text(meta, D2D1::RectF(tx, card.top + 10.0f, meta_r, card.top + 26.0f),
                colors_.primary, Font(11.0f, 700.0f));
-        p.Text(T(L"Now", L"Ahora"), D2D1::RectF(meta_r - 48.0f, card.top + 11.0f, meta_r, card.top + 27.0f),
-               colors_.subtext, Font(10.5f, 500.0f), DWRITE_TEXT_ALIGNMENT_TRAILING);
 
         const bool chov = (hover_idx_ == static_cast<int>(i) && hover_close_);
         if (t.hovered || chov) {
             p.FillRoundRect(close_r, iis::rounding::kFull, chov ? colors_.layer2_hover : colors_.layer1.WithAlpha(0.85f));
             p.Icon(L"close", CenterX(close_r), CenterY(close_r), 14.5f, chov ? colors_.on_layer0 : colors_.subtext);
+        } else {
+            p.Icon(L"close", CenterX(close_r), CenterY(close_r), 13.5f, colors_.subtext.WithAlpha(0.45f));
         }
 
-        // Title + wrapped body (full card width on title/body for clean readability)
-        p.Text(t.title, D2D1::RectF(tx, card.top + 28.0f, card.right - 18.0f, card.top + 48.0f),
-               colors_.on_layer0, Font(13.5f, 700.0f));
+        // Title + wrapped body
+        p.Text(t.title, D2D1::RectF(tx, card.top + 27.0f, card.right - 20.0f, card.top + 48.0f),
+               colors_.on_layer0, Font(13.8f, 700.0f));
         if (!t.body.empty()) {
-            const D2D1_RECT_F body_r = D2D1::RectF(tx, card.top + 49.0f, card.right - 18.0f, card.bottom - 13.0f);
+            const D2D1_RECT_F body_r = D2D1::RectF(tx, card.top + 49.0f, card.right - 18.0f, card.bottom - 14.0f);
             p.PushRoundMask(body_r, 4.0f);
             auto lay = TypeEngine::Get().WrapLayout(t.body, Font(12.2f), std::max(60.0f, body_r.right - body_r.left));
             if (lay) p.DrawLayout(lay.Get(), body_r.left, body_r.top, colors_.subtext);
@@ -459,13 +603,13 @@ void NotificationToasts::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
         const float rem_frac = std::clamp(1.0f - t.elapsed / std::max(0.1f, t.duration), 0.0f, 1.0f);
         if (!t.closing && rem_frac > 0.01f) {
             p.PushRoundMask(card, rad);
-            const float bar_l = card.left + 24.0f;
-            const float bar_r = card.right - 24.0f;
+            const float bar_l = card.left + 26.0f;
+            const float bar_r = card.right - 26.0f;
             const float bar_w = (bar_r - bar_l) * rem_frac;
             p.FillRoundRect(D2D1::RectF(bar_l, card.bottom - 5.5f, bar_r, card.bottom - 2.5f),
-                            iis::rounding::kFull, colors_.layer2.WithAlpha(0.45f));
+                            iis::rounding::kFull, colors_.layer2.WithAlpha(0.42f));
             p.FillRoundRect(D2D1::RectF(bar_l, card.bottom - 5.5f, bar_l + bar_w, card.bottom - 2.5f),
-                            iis::rounding::kFull, colors_.primary.WithAlpha(t.hovered ? 0.95f : 0.78f));
+                            iis::rounding::kFull, colors_.primary.WithAlpha(t.hovered ? 0.95f : 0.80f));
             p.PopLayer();
         }
 

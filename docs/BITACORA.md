@@ -8,6 +8,25 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-10 · LoomDesktop v1.7.2: notificaciones nativas cubiertas (#35), Explorador en el Dock y cierre de personalización
+
+**Pedido:** analizar y corregir sin romper nada de `v1.7.0`/`v1.7.1` ni de la web: la issue abierta `#35` (seguían saliendo banners de Windows abajo a la derecha en vez de Loom arriba), el fallo del Dock con el Explorador de archivos abierto y las superficies que aún no estaban 100% conectadas a la personalización.
+
+- **Notificaciones cubiertas de verdad (`notification_toasts.*`, `notifications.*`, `settings.h` — cierra #35):**
+  - Verificado en vivo que Windows 11 muestra sus toasts en una `Windows.UI.Core.CoreWindow` de `ShellExperienceHost.exe` (`"Notificación nueva"` / `"New notification"`), y que `FindFirstChangeNotificationW` podía perder escrituras en `wpndatabase.db-wal`.
+  - Añadido `SetWinEventHook(EVENT_OBJECT_SHOW..EVENT_OBJECT_UNCLOAKED)` que identifica exclusivamente esa ventana de banner nativo (excluyendo Centro de notificaciones, Configuración rápida, Calendario y host raíz), la oculta con `ShowWindowAsync(SW_HIDE)` de forma 100% reversible (restaurándola al salir, en pantalla completa o si se apagan las notificaciones de Loom) y llama al instante a `NotificationService::TriggerPoll()` con reintentos breves para esperar el commit WAL.
+  - Posición por defecto cambiada a **Arriba centro (Pixel)** (`notifications_pos = 1`), deslizar hacia arriba o a los lados, y pulido visual M3E/macOS Glass.
+- **Dock + Explorador de archivos (`window_tracker.cpp`):**
+  - `explorer.exe` fijado por ruta (`c:\windows\explorer.exe`) no emparejaba con la ventana abierta porque `IdentityOf` devuelve `Microsoft.Windows.Explorer`. Ahora todas las ventanas de Explorer se agrupan bajo su clave canónica y el emparejamiento de pins compara también `exe_path` normalizado (excluyendo hosts compartidos como `ApplicationFrameHost.exe`), eliminando duplicados en el Dock.
+- **Personalización universal en superficies restantes (`tray_popup.*`, `color_picker.*`, `edge_sliders.*`, `osd.*`, `sidebar_right_quick.cpp`, `wallpaper_carousel.cpp`, `start_menu.cpp`, `ii_bar.cpp`, `main.cpp`):**
+  - Añadido soporte de `SurfaceFill` y `SetMacOsMode(on, dark)` (vidrio en claro y oscuro) a `TrayOverflow`, `TrayTooltip`, `ColorPicker`, `EdgeSliders`, `Osd`, tarjetas de `SidebarRight` (tiles + Wi-Fi/Bluetooth), escenario de `WallpaperCarousel` y buscador de `StartMenu`, además de completar el refresco de `ui_font` en vivo en todas las ventanas.
+- **Verificación en vivo:** `clang-release` 0 warnings, `ctest` **4/4** (`loom_spring_test`, `loom_palette_test`, `loom_calc_test`, `loom_update_test`). Sobre `v1.7.2` instalado:
+  - Toast real de Windows 11 disparado vía WinRT: `ShellExperienceHost` `0x30528` permaneció `vis=False`, mientras `LoomDesktop Notifications` apareció al instante arriba al centro (`480,46,1056,506`) con paleta bosque esmeralda, `JetBrains Mono`, transparencia y registro en el panel derecho.
+  - Explorador de archivos abierto aparece una sola vez en su icono fijado con punto indicador; clic izquierdo restaura/enfoca y segundo clic minimiza.
+  - Panel derecho verificado con transparencia uniforme en los tiles paginados y tarjetas.
+
+---
+
 ## 2026-12-09 · LoomDesktop v1.7.1: casos de uso diario (barra de tareas, pantalla completa, arranque)
 
 **Pedido:** en la 1.6.1, con la barra de tareas de Windows **fijada** y Loom detenido, al iniciar Loom el

@@ -15,6 +15,7 @@ class ColorPicker final : public m3e::DCompWindow {
 public:
     bool Init(const m3e::ii::Colors& colors);
     void SetColors(const m3e::ii::Colors& colors) { colors_ = colors; }
+    void SetMacOsMode(bool on, bool dark) { macos_mode_ = on; dark_ = dark; }
     void Start();
 
 protected:
@@ -32,6 +33,8 @@ private:
     [[nodiscard]] std::wstring Hex() const;
 
     m3e::ii::Colors colors_{};
+    bool macos_mode_ = false;
+    bool dark_ = true;
     bool active_ = false;
     bool copied_ = false;
     POINT cursor_{};

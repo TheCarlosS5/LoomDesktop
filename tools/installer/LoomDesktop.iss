@@ -3,7 +3,7 @@
 ; safe upgrade/uninstall with automatic Windows taskbar restoration.
 
 #ifndef AppVersion
-  #define AppVersion "1.7.1"
+  #define AppVersion "1.7.2"
 #endif
 #ifndef StageDir
   #define StageDir "..\..\out\release-stage"

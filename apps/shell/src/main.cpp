@@ -258,6 +258,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             // Pixel / M3E & macOS Glass floating notification toasts (live Windows notification stream).
             loom::shell::NotificationToasts toasts;
             const bool toasts_ok = toasts.Init(bar.CurrentColors(), bar.IsDark());
+            if (toasts_ok) {
+                toasts.on_native_toast = [&services] { services.notifications.TriggerPoll(); };
+            }
             bar.on_notifications = [&toasts, &right, toasts_ok, right_ok](const loom::sys::NotificationUpdate& u) {
                 if (toasts_ok) {
                     for (const auto& item : u.incoming) toasts.Push(item);
@@ -396,7 +399,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     dock.SetMacOsMode(macos, dark);
                 }
                 if (hub_ok) top_hub.SetMacOsMode(macos);
-                if (osd_ok) osd.SetMacOsMode(macos);
+                if (osd_ok) osd.SetMacOsMode(macos, dark);
+                if (edge_ok) edge.SetMacOsMode(macos, dark);
+                picker.SetMacOsMode(macos, dark);
                 if (power_ok) power_overlay.SetMacOsMode(macos, dark);
                 if (alt_tab_ok) alt_tab.SetMacOsMode(macos, dark);
                 if (corner_ok) {
@@ -503,6 +508,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                         if (right_ok) right.RequestFrame();
                         if (hub_ok) top_hub.RequestFrame();
                         if (carousel_ok) carousel.RequestFrame();
+                        if (corner_ok && corner_pill.IsVisible()) corner_pill.RequestFrame();
+                        if (osd_ok && osd.IsVisible()) osd.RequestFrame();
+                        if (edge_ok && edge.IsVisible()) edge.RequestFrame();
+                        if (start_ok && start.IsVisible()) start.RequestFrame();
+                        if (launcher_ok && launcher.IsVisible()) launcher.RequestFrame();
+                        if (power_ok && power_overlay.IsVisible()) power_overlay.RequestFrame();
+                        if (alt_tab_ok && alt_tab.IsVisible()) alt_tab.RequestFrame();
+                        if (picker.IsVisible()) picker.RequestFrame();
                         if (toasts_ok && toasts.IsVisible()) toasts.RequestFrame();
                         if (widgets_ok) widgets.RedrawAll();
                     }
