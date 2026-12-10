@@ -13,7 +13,27 @@ export function SubsystemLedger({ lang }: SubsystemLedgerProps) {
     EXPERIENCE_FEATURES.find((s) => s.id === activeId) ?? EXPERIENCE_FEATURES[0];
 
   return (
-    <section id="experiencia" className="py-20 sm:py-28 hairline-b">
+    <section
+      id="experiencia"
+      className="relative isolate overflow-hidden py-20 sm:py-28 hairline-b"
+    >
+      {/* Subtle golden forest ambience on edge */}
+      <div aria-hidden="true" className="absolute inset-0 -z-10">
+        <img
+          src="./media/forest/forest-gold.jpg"
+          alt=""
+          loading="lazy"
+          className="w-full h-full object-cover opacity-30 scale-105"
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 74%, transparent) 50%, var(--bg) 100%)',
+          }}
+        />
+      </div>
+
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
         <div className="max-w-2xl space-y-3">
           <h2 className="font-display font-bold text-3xl sm:text-5xl leading-[1.06] tracking-[-0.03em] text-[var(--text-primary)]">
@@ -85,17 +105,19 @@ export function SubsystemLedger({ lang }: SubsystemLedgerProps) {
             })}
           </div>
 
-          {/* Right: Sticky Full-Bleed Real Capture Plate */}
-          <figure className="lg:col-span-6 lg:sticky lg:top-24 space-y-3">
-            <div className="rounded-2xl overflow-hidden border border-[var(--border-strong)] bg-black aspect-[16/10]">
-              <img
-                key={active.image}
-                src={active.image}
-                alt={lang === 'es' ? active.titleEs : active.titleEn}
-                className="w-full h-full object-cover"
-              />
+          {/* Right: Sticky Full-Bleed Real Capture Plate in Frosted Glass Bezel */}
+          <figure className="glass-reveal lg:col-span-6 lg:sticky lg:top-24 space-y-3">
+            <div className="glass-panel glass-glint p-1.5 sm:p-2 rounded-[26px] shadow-[var(--shadow-elevated)]">
+              <div className="rounded-[20px] overflow-hidden border border-[var(--border-strong)] bg-black aspect-[16/10]">
+                <img
+                  key={active.image}
+                  src={active.image}
+                  alt={lang === 'es' ? active.titleEs : active.titleEn}
+                  className="w-full h-full object-cover"
+                />
+              </div>
             </div>
-            <figcaption className="text-xs sm:text-sm text-[var(--text-secondary)]">
+            <figcaption className="text-xs sm:text-sm text-[var(--text-secondary)] px-1">
               {lang === 'es' ? active.plateNoteEs : active.plateNoteEn}
             </figcaption>
           </figure>

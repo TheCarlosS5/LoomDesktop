@@ -6,7 +6,7 @@ interface GallerySectionProps {
   lang: Lang;
 }
 
-type FilterKey = 'all' | 'M3E' | 'macOS Glass' | 'Sistema';
+type FilterKey = 'all' | 'Bosque' | 'Material 3' | 'Liquid Glass';
 
 export function GallerySection({ lang }: GallerySectionProps) {
   const [filter, setFilter] = useState<FilterKey>('all');
@@ -39,17 +39,33 @@ export function GallerySection({ lang }: GallerySectionProps) {
 
   const filterButtons: { key: FilterKey; label: string }[] = [
     { key: 'all', label: t.filters.all },
-    { key: 'M3E', label: t.filters.m3e },
-    { key: 'macOS Glass', label: t.filters.glass },
-    { key: 'Sistema', label: t.filters.system },
+    { key: 'Bosque', label: t.filters.forest },
+    { key: 'Material 3', label: t.filters.m3e },
+    { key: 'Liquid Glass', label: t.filters.glass },
   ];
 
   return (
     <section
       id="galeria"
-      className="py-20 sm:py-28 hairline-b"
-      style={{ backgroundColor: 'var(--bg-band)' }}
+      className="relative isolate overflow-hidden py-20 sm:py-28 hairline-b"
     >
+      {/* Misty pine forest canopy behind gallery */}
+      <div aria-hidden="true" className="absolute inset-0 -z-10">
+        <img
+          src="./media/forest/forest-mist.jpg"
+          alt=""
+          loading="lazy"
+          className="w-full h-full object-cover opacity-55 scale-105"
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, var(--bg) 0%, color-mix(in srgb, var(--bg-band) 60%, transparent) 50%, var(--bg) 100%)',
+          }}
+        />
+      </div>
+
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="max-w-xl space-y-2.5">
@@ -61,7 +77,7 @@ export function GallerySection({ lang }: GallerySectionProps) {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-full glass-panel">
             {filterButtons.map((btn) => {
               const active = filter === btn.key;
               return (
@@ -76,7 +92,7 @@ export function GallerySection({ lang }: GallerySectionProps) {
                   className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
                     active
                       ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-semibold'
-                      : 'border border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {btn.label}
@@ -87,16 +103,18 @@ export function GallerySection({ lang }: GallerySectionProps) {
         </div>
 
         <div className="space-y-4">
-          <div className="glass-reveal relative aspect-[16/9] w-full rounded-2xl overflow-hidden border border-[var(--border-strong)] bg-black shadow-[var(--shadow-elevated)]">
-            <img
-              key={current.id}
-              src={current.src}
-              alt={lang === 'es' ? current.titleEs : current.titleEn}
-              className="w-full h-full object-cover"
-            />
+          <div className="glass-reveal glass-panel p-1.5 sm:p-2 rounded-[26px] shadow-[var(--shadow-elevated)]">
+            <div className="relative aspect-[16/9] w-full rounded-[20px] overflow-hidden border border-[var(--border-strong)] bg-black">
+              <img
+                key={current.id}
+                src={current.src}
+                alt={lang === 'es' ? current.titleEs : current.titleEn}
+                className="w-full h-full object-cover"
+              />
+            </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
+          <div className="glass-panel rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <h3 className="font-display font-semibold text-lg sm:text-xl text-[var(--text-primary)]">
                 {lang === 'es' ? current.titleEs : current.titleEn}
@@ -115,7 +133,7 @@ export function GallerySection({ lang }: GallerySectionProps) {
                 onClick={() =>
                   setSelectedIndex((safeIndex - 1 + filtered.length) % filtered.length)
                 }
-                aria-label="Anterior"
+                aria-label={lang === 'es' ? 'Anterior' : 'Previous'}
                 className="p-2 rounded-full border border-[var(--border-strong)] text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -123,7 +141,7 @@ export function GallerySection({ lang }: GallerySectionProps) {
               <button
                 type="button"
                 onClick={() => setSelectedIndex((safeIndex + 1) % filtered.length)}
-                aria-label="Siguiente"
+                aria-label={lang === 'es' ? 'Siguiente' : 'Next'}
                 className="p-2 rounded-full border border-[var(--border-strong)] text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -158,7 +176,7 @@ export function GallerySection({ lang }: GallerySectionProps) {
                 className="group text-left space-y-2 pt-2.5 cursor-pointer"
               >
                 <div
-                  className={`aspect-[16/10] rounded-lg overflow-hidden bg-black transition-all ${
+                  className={`aspect-[16/10] rounded-xl overflow-hidden bg-black transition-all ${
                     isSelected
                       ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg-band)]'
                       : 'border border-[var(--border-subtle)] opacity-75 group-hover:opacity-100'
@@ -210,7 +228,7 @@ export function GallerySection({ lang }: GallerySectionProps) {
               <button
                 type="button"
                 onClick={() => setLightboxOpen(false)}
-                aria-label="Cerrar"
+                aria-label={lang === 'es' ? 'Cerrar' : 'Close'}
                 className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -232,7 +250,7 @@ export function GallerySection({ lang }: GallerySectionProps) {
                         (safeIndex - 1 + filtered.length) % filtered.length
                       )
                     }
-                    aria-label="Anterior"
+                    aria-label={lang === 'es' ? 'Anterior' : 'Previous'}
                     className="absolute left-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-black/70 text-white border border-white/20 hover:bg-black cursor-pointer"
                   >
                     <ChevronLeft className="w-5 h-5" />
@@ -242,7 +260,7 @@ export function GallerySection({ lang }: GallerySectionProps) {
                     onClick={() =>
                       setSelectedIndex((safeIndex + 1) % filtered.length)
                     }
-                    aria-label="Siguiente"
+                    aria-label={lang === 'es' ? 'Siguiente' : 'Next'}
                     className="absolute right-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-black/70 text-white border border-white/20 hover:bg-black cursor-pointer"
                   >
                     <ChevronRight className="w-5 h-5" />

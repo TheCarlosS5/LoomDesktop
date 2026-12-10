@@ -23,11 +23,11 @@ export function SpecLedger({ lang }: SpecLedgerProps) {
           </p>
         </div>
 
-        <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 hairline-t hairline-b">
+        <dl className="glass-reveal glass-panel rounded-2xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 overflow-hidden">
           {t.metrics.map((item, idx) => (
             <div
               key={item.label}
-              className={`py-5 sm:py-7 lg:px-5 lg:first:pl-0 lg:last:pr-0 flex flex-col gap-1.5 border-b border-[var(--border-subtle)] last:border-b-0 lg:border-b-0 ${
+              className={`p-5 sm:p-6 flex flex-col gap-1.5 border-b border-[var(--border-subtle)] last:border-b-0 lg:border-b-0 ${
                 idx > 0 ? 'lg:border-l lg:border-[var(--border-subtle)]' : ''
               } ${idx >= 3 ? 'sm:border-b-0' : ''} ${
                 idx === 4 ? 'sm:col-span-2 lg:col-span-1' : ''
@@ -36,7 +36,7 @@ export function SpecLedger({ lang }: SpecLedgerProps) {
               <dt className="text-xs sm:text-sm font-medium text-[var(--text-secondary)]">
                 {item.label}
               </dt>
-              <dd className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-[var(--text-primary)] tabular-nums">
+              <dd className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-[var(--accent)] tabular-nums">
                 {item.value}
               </dd>
               <dd className="text-xs sm:text-sm text-[var(--text-muted)]">
