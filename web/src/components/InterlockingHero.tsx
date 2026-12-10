@@ -331,7 +331,7 @@ export function InterlockingHero({
 
   return (
     <section className="px-4 sm:px-6 lg:px-8 pt-3 pb-10 sm:pb-14">
-      <div className="max-w-[1220px] mx-auto">
+      <div className="max-w-[1440px] mx-auto">
         <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden="true">
           <defs>
             <clipPath id="clip-hero-title" clipPathUnits="objectBoundingBox">
