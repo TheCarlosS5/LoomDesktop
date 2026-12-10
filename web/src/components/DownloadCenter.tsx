@@ -88,7 +88,7 @@ export function DownloadCenter({
           <div className="lg:col-span-7 space-y-5">
             {/* Primary Installer */}
             <div
-              className="rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6"
+              className="glass-reveal glass-glint rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6"
               style={{
                 backgroundColor: 'var(--accent)',
                 color: 'var(--accent-ink)',
@@ -111,7 +111,7 @@ export function DownloadCenter({
 
               <a
                 href={setupAsset.browser_download_url}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full text-sm font-semibold bg-[#0B0C0E] text-[#F5F4F0] hover:bg-[#191C24] transition-colors shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full text-sm font-semibold bg-[#091510] text-[#F6F2E8] hover:bg-[#132920] transition-colors shrink-0"
               >
                 <ArrowDownToLine className="w-4 h-4" strokeWidth={2.2} />
                 <span>{t.installerBtn}</span>
@@ -119,7 +119,7 @@ export function DownloadCenter({
             </div>
 
             {/* Secondary Portable */}
-            <div className="rounded-2xl p-6 sm:p-7 border border-[var(--border-strong)] bg-[var(--bg-band)] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="glass-panel glass-glint rounded-2xl p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
               <div className="space-y-1.5">
                 <h3 className="font-display font-bold text-xl text-[var(--text-primary)]">
                   {t.portableTitle}

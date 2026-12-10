@@ -113,7 +113,7 @@ export function PresetComparator({ lang }: PresetComparatorProps) {
             onPointerCancel={() => {
               draggingRef.current = false;
             }}
-            className="relative aspect-[16/9] w-full rounded-2xl overflow-hidden border border-[var(--border-strong)] bg-black select-none touch-none cursor-ew-resize"
+            className="glass-reveal relative aspect-[16/9] w-full rounded-2xl overflow-hidden border border-[var(--border-strong)] bg-black select-none touch-none cursor-ew-resize shadow-[var(--shadow-elevated)]"
           >
             {/* Right / Base layer: macOS Liquid Glass */}
             <img
