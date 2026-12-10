@@ -35,7 +35,27 @@ export function DownloadCenter({
   }).format(new Date(release.published_at));
 
   return (
-    <section id="descarga" className="py-20 sm:py-28 hairline-b">
+    <section
+      id="descarga"
+      className="relative isolate overflow-hidden py-20 sm:py-28 hairline-b"
+    >
+      {/* Golden Forest Valley Backdrop */}
+      <div aria-hidden="true" className="absolute inset-0 -z-10">
+        <img
+          src="./media/forest/forest-gold.jpg"
+          alt=""
+          loading="lazy"
+          className="w-full h-full object-cover opacity-65 scale-105"
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, var(--bg-band) 0%, color-mix(in srgb, var(--bg) 55%, transparent) 48%, var(--bg) 100%)',
+          }}
+        />
+      </div>
+
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
           {/* Left: Approachable Download Narrative + 3-Step Micro-Guide */}
@@ -49,7 +69,7 @@ export function DownloadCenter({
               </p>
             </div>
 
-            <div className="hairline-t hairline-b py-5 flex items-baseline justify-between gap-4">
+            <div className="glass-panel rounded-2xl px-5 py-4 flex items-baseline justify-between gap-4">
               <div>
                 <div className="font-display font-extrabold text-4xl sm:text-5xl tracking-tight text-[var(--accent)] tabular-nums">
                   {release.tag_name}
@@ -70,7 +90,7 @@ export function DownloadCenter({
               {t.steps.map((step, i) => (
                 <li key={step} className="flex items-start gap-3">
                   <span
-                    className="w-5 h-5 rounded-full inline-flex items-center justify-center text-xs font-mono font-semibold shrink-0 mt-0.5"
+                    className="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-mono font-semibold shrink-0 mt-0.5"
                     style={{
                       backgroundColor: 'var(--accent-surface)',
                       color: 'var(--accent)',
@@ -88,7 +108,7 @@ export function DownloadCenter({
           <div className="lg:col-span-7 space-y-5">
             {/* Primary Installer */}
             <div
-              className="glass-reveal glass-glint rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6"
+              className="glass-reveal glass-glint rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 shadow-[var(--shadow-elevated)]"
               style={{
                 backgroundColor: 'var(--accent)',
                 color: 'var(--accent-ink)',
@@ -111,7 +131,7 @@ export function DownloadCenter({
 
               <a
                 href={setupAsset.browser_download_url}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full text-sm font-semibold bg-[#091510] text-[#F6F2E8] hover:bg-[#132920] transition-colors shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full text-sm font-semibold bg-[#0C1F17] text-[#F6F3EA] hover:bg-[#163628] transition-colors shrink-0"
               >
                 <ArrowDownToLine className="w-4 h-4" strokeWidth={2.2} />
                 <span>{t.installerBtn}</span>
@@ -119,7 +139,7 @@ export function DownloadCenter({
             </div>
 
             {/* Secondary Portable */}
-            <div className="glass-panel glass-glint rounded-2xl p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="glass-panel-strong glass-glint rounded-2xl p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
               <div className="space-y-1.5">
                 <h3 className="font-display font-bold text-xl text-[var(--text-primary)]">
                   {t.portableTitle}
@@ -144,8 +164,8 @@ export function DownloadCenter({
               </a>
             </div>
 
-            {/* Clear inline notes */}
-            <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm leading-relaxed text-[var(--text-secondary)]">
+            {/* Clear inline notes inside glass surface */}
+            <div className="glass-panel rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm leading-relaxed text-[var(--text-secondary)]">
               <p className="flex items-start gap-2.5">
                 <AlertTriangle className="w-4 h-4 text-[var(--accent-warm)] shrink-0 mt-0.5" />
                 <span>
