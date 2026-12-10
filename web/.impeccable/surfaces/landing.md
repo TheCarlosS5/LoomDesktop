@@ -1,0 +1,15 @@
+# Surface Brief — LoomDesktop Landing & Download (`src/App.tsx`)
+
+- **Mode:** Persuade
+- **Audience:** Windows 11 power users, customizers (Hyprland / illogical-impulse / crDroid / macOS fans), and developers evaluating a native C++20 desktop shell.
+- **Primary action:** Download `LoomDesktop-Setup-X.Y.Z.exe` or `LoomDesktop-Portable-X.Y.Z.zip` directly from GitHub Releases (`TheCarlosS5/LoomDesktop`) and verify SHA-256.
+- **Pinned constraint:** Preserve the 4-tile interlocking Hero silhouette supplied by the user (`Logo + Nav + CTA` above 4 puzzle-cut tiles: Title+Thumb+Text+2 Buttons, Top-Right Image, Bottom-Wide Image, Bottom-Right Product/Download tile).
+
+## Direction contract
+
+- **THESIS:** Prove LoomDesktop is a real native C++20 compositor—not an AI mockup—by pairing the user's interlocking 4-tile Hero with a live interactive Loom micro-desktop (bar styles, dock bounce, HCT wallpaper color extractor that recolors the page) and an interactive M3E ↔ macOS Liquid Glass split comparator. Refuses dark-on-dark SaaS card soup, glowing AI 3D orbs, 4-box metric strips, and uniform card grids.
+- **OWN-WORLD:** Tactile Swiss/Saville technical catalog precision fused with Material 3 Expressive tonal color fields. True matte obsidian `#0B0C0E` ground contrasted against crisp alabaster `#ECEAE4` editorial stone (Tile 1), deep graphite `#13151C` simulator surfaces, hairline `1px` rules, and a dynamic HCT accent field (`#B4C5FF` default, live-switchable across 5 HCT wallpaper seeds + `macOS Liquid Glass` and `M3E Claro` presets). Display: `Bricolage Grotesque`; Body: `Albert Sans`; Spec/Keys: `JetBrains Mono`.
+- **STORY:** Within 5 seconds the visitor sees real Windows 11 LoomDesktop captures, tests live HCT color/bar/dock behavior inside the Hero, inspects the 1-click M3E ↔ Liquid Glass curtain comparison, reviews real captures and keyboard shortcuts, and downloads a SHA-256 verified binary straight from GitHub Releases with clear StartAllBack and taskbar-recovery reassurance.
+- **FIRST VIEWPORT:** Top capsule header (`Logo + version` left; floating `Navigation + Presets + Lang` and `Descargar` CTA right) over the `1200×650` 4-tile interlocking Hero: crisp alabaster Title tile (headline + dark emblem Thumb + description + 2 pill actions), real Windows 11 capture tile (switchable across 4 live surfaces), live interactive Loom micro-desktop & HCT color bar (bottom-left), and solid HCT-accent GitHub Release tile (`v1.7.1`, size, Setup `.exe`, Portable `.zip`) bottom-right.
+- **FORM:** Candidate 4 (Swiss/Saville Industrial Spec × M3E Tonal Color Fields) raised by `brand-identity-canon-saville-catalog-sleeve` (hairline ledger discipline and color-block coding) and `design-canon-constructivist-agit-train` (interlocking diagonal thrust). `seed:c89049f9f3c6aabd` (user delegated decisions while away).
+- **FINISH:** unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

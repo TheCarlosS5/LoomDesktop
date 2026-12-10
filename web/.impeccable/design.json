@@ -1,0 +1,419 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T13:15:00Z",
+  "title": "Design System: LoomDesktop",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Loom Indigo (M3E Dark Default)",
+        "canonical": "#b4c5ff",
+        "tonalRamp": ["#151f40", "#223266", "#354d99", "#526ecc", "#7c96f0", "#b4c5ff", "#d4deff", "#eef2ff"]
+      },
+      "accent-strong": {
+        "role": "primary",
+        "displayName": "Loom Indigo Hover",
+        "canonical": "#9bb3ff",
+        "tonalRamp": ["#141e3d", "#203063", "#324994", "#4b69c9", "#728eed", "#9bb3ff", "#c4d3ff", "#ebf0ff"]
+      },
+      "accent-ink": {
+        "role": "primary",
+        "displayName": "Deep Navy Ink on Accent",
+        "canonical": "#0b1020",
+        "tonalRamp": ["#0b1020", "#17203d", "#27345e", "#3d4f85", "#5c70ad", "#8598cf", "#b7c4e8", "#e6ebf8"]
+      },
+      "accent-surface": {
+        "role": "primary",
+        "displayName": "Indigo Tint Surface",
+        "canonical": "rgba(180, 197, 255, 0.14)",
+        "tonalRamp": ["#151f40", "#223266", "#354d99", "#526ecc", "#7c96f0", "#b4c5ff", "#d4deff", "#eef2ff"]
+      },
+      "glass-accent": {
+        "role": "primary",
+        "displayName": "macOS Liquid Blue",
+        "canonical": "#006ee6",
+        "tonalRamp": ["#001d40", "#00316b", "#00499e", "#006ee6", "#338fff", "#6eb0ff", "#add2ff", "#e5f1ff"]
+      },
+      "light-accent": {
+        "role": "primary",
+        "displayName": "Cobalt Indigo (M3E Light)",
+        "canonical": "#314ce0",
+        "tonalRamp": ["#0e184f", "#18287d", "#243cc2", "#314ce0", "#5970eb", "#8b9cf2", "#bfc8f9", "#ebeeff"]
+      },
+      "seed-jade-dark": {
+        "role": "secondary",
+        "displayName": "HCT Seed — Jade (Dark)",
+        "canonical": "#7de2c3",
+        "tonalRamp": ["#071d17", "#0d382c", "#145946", "#1d8266", "#3cb592", "#7de2c3", "#b8f2e0", "#e6faf4"]
+      },
+      "seed-terracotta-dark": {
+        "role": "secondary",
+        "displayName": "HCT Seed — Ocaso / Sunset (Dark)",
+        "canonical": "#f5b19c",
+        "tonalRamp": ["#240d07", "#471a0e", "#732c19", "#a84428", "#d96c4e", "#f5b19c", "#fad4c8", "#fdf0ec"]
+      },
+      "seed-amber-dark": {
+        "role": "secondary",
+        "displayName": "HCT Seed — Ámbar (Dark)",
+        "canonical": "#f2ce7e",
+        "tonalRamp": ["#211704", "#453009", "#6e4d0f", "#9e6f18", "#cc9631", "#f2ce7e", "#f8e4b4", "#fdf6e4"]
+      },
+      "seed-mono-dark": {
+        "role": "secondary",
+        "displayName": "HCT Seed — Monocromo (Dark)",
+        "canonical": "#e0e2ea",
+        "tonalRamp": ["#0d0f14", "#20242f", "#393f4f", "#596073", "#81889c", "#b0b6c7", "#e0e2ea", "#f5f6fa"]
+      },
+      "seed-jade-light": {
+        "role": "secondary",
+        "displayName": "HCT Seed — Jade (Light)",
+        "canonical": "#0f7659",
+        "tonalRamp": ["#06241b", "#0a4232", "#0f7659", "#1d9976", "#45bd9b", "#83dec4", "#bef0e1", "#e8faf5"]
+      },
+      "seed-terracotta-light": {
+        "role": "secondary",
+        "displayName": "HCT Seed — Ocaso / Sunset (Light)",
+        "canonical": "#b83e1e",
+        "tonalRamp": ["#331007", "#611f0d", "#993115", "#b83e1e", "#db6546", "#ee9780", "#f8cabd", "#fdede9"]
+      },
+      "seed-amber-light": {
+        "role": "secondary",
+        "displayName": "HCT Seed — Ámbar (Light)",
+        "canonical": "#8f5b00",
+        "tonalRamp": ["#2b1b00", "#523300", "#734800", "#8f5b00", "#ba7c14", "#dfa540", "#f2d191", "#fcf1dc"]
+      },
+      "seed-mono-light": {
+        "role": "secondary",
+        "displayName": "HCT Seed — Monocromo (Light)",
+        "canonical": "#181a22",
+        "tonalRamp": ["#090a0d", "#181a22", "#2d3140", "#494f63", "#6d748c", "#99a0b8", "#c9cedd", "#eef0f5"]
+      },
+      "accent-mint": {
+        "role": "tertiary",
+        "displayName": "Verified Mint (SHA-256 Trust)",
+        "canonical": "#7de2c3",
+        "tonalRamp": ["#071d17", "#0d382c", "#145946", "#1d8266", "#3cb592", "#7de2c3", "#b8f2e0", "#e6faf4"]
+      },
+      "accent-warm": {
+        "role": "tertiary",
+        "displayName": "Warning Rose (StartAllBack Alert)",
+        "canonical": "#f2b8b5",
+        "tonalRamp": ["#2e0d0c", "#591b18", "#8c2b26", "#bd423c", "#de746f", "#f2b8b5", "#f9d9d7", "#fdf0ef"]
+      },
+      "glass-accent-warm": {
+        "role": "tertiary",
+        "displayName": "Warning Coral (Liquid Glass)",
+        "canonical": "#ff7a73",
+        "tonalRamp": ["#3b0f0d", "#6e1c17", "#a62c24", "#d9463d", "#ff7a73", "#ffa8a3", "#ffd4d1", "#fff0ef"]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Obsidian Ground",
+        "canonical": "#0b0c0e",
+        "tonalRamp": ["#0b0c0e", "#14161c", "#21242e", "#363b4a", "#555c70", "#7e8599", "#b3b8c7", "#e6e8ef"]
+      },
+      "bg-band": {
+        "role": "neutral",
+        "displayName": "Slate Band",
+        "canonical": "#111318",
+        "tonalRamp": ["#0c0e12", "#111318", "#1f232e", "#343a4c", "#535b73", "#7d859e", "#b3b9cc", "#e8ebf2"]
+      },
+      "bg-elevated": {
+        "role": "neutral",
+        "displayName": "Graphite Elevated",
+        "canonical": "#161820",
+        "tonalRamp": ["#0e1017", "#161820", "#262a38", "#3d4357", "#5e6680", "#8890ab", "#bbc0d4", "#ebedf5"]
+      },
+      "surface-hero-title": {
+        "role": "neutral",
+        "displayName": "Alabaster Editorial Stone",
+        "canonical": "#eceae4",
+        "tonalRamp": ["#1f1e1a", "#3d3b34", "#615e53", "#8a8679", "#b3afa2", "#d4d1c7", "#eceae4", "#f8f7f4"]
+      },
+      "hero-cta-bg": {
+        "role": "neutral",
+        "displayName": "Hero CTA Obsidian (M3E Dark & Light)",
+        "canonical": "#101218",
+        "tonalRamp": ["#0b0c0e", "#101218", "#1f2330", "#353c52", "#555f7d", "#7f8aa8", "#b5bdd4", "#e8ebf2"]
+      },
+      "glass-hero-cta-bg": {
+        "role": "neutral",
+        "displayName": "Hero CTA Frost (Liquid Glass)",
+        "canonical": "#f5f7fc",
+        "tonalRamp": ["#111726", "#232e47", "#3d4d73", "#60739e", "#8ca0c9", "#bccae6", "#dce4f5", "#f5f7fc"]
+      },
+      "text-primary": {
+        "role": "neutral",
+        "displayName": "Warm Ivory Ink",
+        "canonical": "#f2f1ec",
+        "tonalRamp": ["#1c1b18", "#383732", "#595850", "#828076", "#adaba0", "#d4d2c9", "#f2f1ec", "#faf9f7"]
+      },
+      "text-secondary": {
+        "role": "neutral",
+        "displayName": "Silver Pewter Ink (WCAG AA)",
+        "canonical": "#adb2bf",
+        "tonalRamp": ["#17191f", "#2c303b", "#484d5e", "#697085", "#8a91a6", "#adb2bf", "#d2d5de", "#f0f1f5"]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Slate Steel Ink (WCAG AA)",
+        "canonical": "#9399aa",
+        "tonalRamp": ["#14161c", "#272a36", "#414657", "#5e6478", "#7a8196", "#9399aa", "#c2c6d1", "#eceef2"]
+      },
+      "glass-bg": {
+        "role": "neutral",
+        "displayName": "Liquid Glass Midnight Ground",
+        "canonical": "#07090e",
+        "tonalRamp": ["#07090e", "#101522", "#1c2438", "#2f3b59", "#4b5c85", "#7687b0", "#b0bce0", "#e6ecf9"]
+      },
+      "glass-text-muted": {
+        "role": "neutral",
+        "displayName": "Glass Muted Ink (WCAG AA)",
+        "canonical": "#929eb8",
+        "tonalRamp": ["#121826", "#242e47", "#3b496e", "#566791", "#7383ad", "#929eb8", "#c2cbe0", "#ebeef7"]
+      },
+      "light-bg": {
+        "role": "neutral",
+        "displayName": "Warm Alabaster Ground (Light)",
+        "canonical": "#f4f3ee",
+        "tonalRamp": ["#1c1b17", "#383630", "#5c5950", "#858176", "#b0aca0", "#d4d1c7", "#eae8e0", "#f4f3ee"]
+      },
+      "light-bg-band": {
+        "role": "neutral",
+        "displayName": "Limestone Band (Light)",
+        "canonical": "#eae8e0",
+        "tonalRamp": ["#1f1e19", "#3b3930", "#5e5b4f", "#878374", "#b0ac9c", "#d1cebf", "#eae8e0", "#f7f6f2"]
+      },
+      "light-text-primary": {
+        "role": "neutral",
+        "displayName": "Deep Graphite Ink (Light)",
+        "canonical": "#101218",
+        "tonalRamp": ["#101218", "#222633", "#3a4054", "#575f78", "#7b849e", "#a6adbf", "#d1d5e0", "#f0f2f7"]
+      },
+      "light-text-muted": {
+        "role": "neutral",
+        "displayName": "Graphite Muted Ink (Light WCAG AA)",
+        "canonical": "#4f5466",
+        "tonalRamp": ["#12141a", "#262936", "#3b3f50", "#4f5466", "#70768c", "#979cb0", "#c4c8d6", "#eceef2"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display (Hero H1)",
+        "purpose": "Reserved strictly for the Hero <h1> inside Tile 1 (2.25rem lg to 2.85rem xl), constrained to max-w-[13ch] on desktop for sculptural line breaks."
+      },
+      "headline": {
+        "displayName": "Headline (Section H2 & Version Stamp)",
+        "purpose": "Section <h2> anchors (PresetComparator, SubsystemLedger, GallerySection, ShortcutsSection, DownloadCenter) and oversized GitHub release version numbers."
+      },
+      "title": {
+        "displayName": "Title (Ledger Values & Component Headings)",
+        "purpose": "Subsystem accordion titles, Spec Ledger values, Gallery lead captions, and Download row headings."
+      },
+      "body": {
+        "displayName": "Body (Prose & Footnotes)",
+        "purpose": "Section subtitles, subsystem summaries, shortcut descriptions, and inline safety footnotes."
+      },
+      "label": {
+        "displayName": "Label (Navigation, Ledger Labels & Action Pills)",
+        "purpose": "Navigation links, capsule CTAs, Spec Ledger labels, and theme preset switcher controls."
+      },
+      "mono-spec": {
+        "displayName": "Mono Spec (Telemetry, Modules & Keycaps)",
+        "purpose": "Implementation notes, C++ source module footers, physical keycaps, filter pills, file sizes, release dates, gallery indices, and SHA-256 PowerShell commands."
+      }
+    },
+    "shadows": [
+      {
+        "name": "keycap-lip",
+        "value": "0 2px 0 0 var(--border-subtle)",
+        "purpose": "Physical 2px bottom bevel on tactile .keycap keyboard shortcut badges."
+      },
+      {
+        "name": "comparator-divider",
+        "value": "0 0 24px rgba(0, 0, 0, 0.85)",
+        "purpose": "Halo behind the 2px white M3E vs. Liquid Glass curtain hairline so it stays crisp over bright wallpaper regions."
+      },
+      {
+        "name": "elevated-m3e-dark",
+        "value": "0 24px 52px -24px rgba(0, 0, 0, 0.72)",
+        "purpose": "Theme token --shadow-elevated in m3e-dark for elevated overlays."
+      },
+      {
+        "name": "elevated-glass-dark",
+        "value": "0 28px 60px -20px rgba(0, 0, 0, 0.8)",
+        "purpose": "Theme token --shadow-elevated in glass-dark for translucent floating chrome."
+      },
+      {
+        "name": "elevated-m3e-light",
+        "value": "0 18px 40px -22px rgba(16, 18, 24, 0.16)",
+        "purpose": "Theme token --shadow-elevated in m3e-light for subtle ambient lift."
+      }
+    ],
+    "motion": [
+      {
+        "name": "hero-tile-stagger",
+        "value": "gsap.from('.hero-tile', { opacity: 0, y: 14, duration: 0.55, stagger: 0.07, ease: 'power3.out' })",
+        "purpose": "Initial entrance of the four interlocking Hero tiles; skipped when prefers-reduced-motion matches."
+      },
+      {
+        "name": "theme-crossfade",
+        "value": "240ms cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "Smooth background-color and ink polarity transition on <body> when toggling M3E Dark, Liquid Glass, Light, or HCT seeds."
+      },
+      {
+        "name": "dock-spring",
+        "value": "480ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Squash-and-stretch launch bounce keyframe on Hero Tile 3 Dock icons mirroring LoomDesktop's SpringSpec."
+      },
+      {
+        "name": "control-transition",
+        "value": "150ms–200ms ease",
+        "purpose": "Hover and active state transitions for pill buttons, nav links, accordion arrows, bar styles, and OSD pills."
+      },
+      {
+        "name": "reduced-motion-override",
+        "value": "animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important;",
+        "purpose": "Global @media (prefers-reduced-motion: reduce) safety stop across all elements."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" },
+      { "name": "container-max", "value": "1220px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Accent Pill",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast dynamic HCT accent capsule used for the Navbar download action.",
+      "html": "<a href=\"#descarga\" class=\"ds-btn-primary\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 17V3\"/><path d=\"m6 11 6 6 6-6\"/><path d=\"M19 21H5\"/></svg><span>Descargar</span></a>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; border-radius: 9999px; font-family: 'Albert Sans', system-ui, sans-serif; font-size: 13px; font-weight: 600; text-decoration: none; background-color: var(--accent, #b4c5ff); color: var(--accent-ink, #0b1020); transition: background-color 150ms ease, transform 150ms ease; cursor: pointer; } .ds-btn-primary:hover { background-color: var(--accent-strong, #9bb3ff); } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent, #b4c5ff); outline-offset: 2px; }"
+    },
+    {
+      "name": "Polarity-Adaptive Hero CTA",
+      "kind": "button",
+      "refersTo": "button-hero-cta",
+      "description": "Theme-aware Hero Tile 1 primary pill bound to --hero-cta-bg and --hero-cta-ink (obsidian on alabaster, frost on dark Liquid Glass).",
+      "html": "<a href=\"#setup\" class=\"ds-btn-hero-cta\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 17V3\"/><path d=\"m6 11 6 6 6-6\"/><path d=\"M19 21H5\"/></svg><span>Descargar Setup</span></a>",
+      "css": ".ds-btn-hero-cta { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 16px; border-radius: 9999px; font-family: 'Albert Sans', system-ui, sans-serif; font-size: 13px; font-weight: 600; text-decoration: none; background-color: var(--hero-cta-bg, #101218); color: var(--hero-cta-ink, #f5f4f0); transition: background-color 150ms ease, opacity 150ms ease, transform 150ms ease; cursor: pointer; } .ds-btn-hero-cta:hover { background-color: var(--hero-cta-bg-hover, #1f2330); opacity: 0.92; } .ds-btn-hero-cta:active { transform: scale(0.98); } .ds-btn-hero-cta:focus-visible { outline: 2px solid var(--accent, #b4c5ff); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Hairline Pill",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Unfilled hairline-bordered pill for Portable ZIP downloads, gallery marginalia controls, and GitHub source links.",
+      "html": "<a href=\"#portable\" class=\"ds-btn-secondary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\"/><path d=\"M12 22V12\"/><path d=\"m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7\"/></svg><span>Descargar Portable</span></a>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 20px; border-radius: 9999px; font-family: 'Albert Sans', system-ui, sans-serif; font-size: 14px; font-weight: 600; text-decoration: none; background: transparent; color: var(--text-primary, #f2f1ec); border: 1px solid var(--border-strong, rgba(242, 241, 236, 0.24)); transition: border-color 150ms ease, color 150ms ease; cursor: pointer; } .ds-btn-secondary:hover { border-color: var(--accent, #b4c5ff); color: var(--accent, #b4c5ff); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--accent, #b4c5ff); outline-offset: 2px; }"
+    },
+    {
+      "name": "Floating Capsule Navbar",
+      "kind": "nav",
+      "refersTo": "nav-capsule",
+      "description": "Sticky pill-chrome navigation capsule pairing section links, a 3-way theme preset switcher, and ES/EN toggle.",
+      "html": "<nav class=\"ds-nav-capsule\" aria-label=\"Navegación principal\"><a href=\"#presets\" class=\"ds-nav-link\">Presets</a><a href=\"#arquitectura\" class=\"ds-nav-link\">Arquitectura</a><a href=\"#galeria\" class=\"ds-nav-link\">Capturas</a><span class=\"ds-nav-divider\" aria-hidden=\"true\"></span><div class=\"ds-preset-group\" role=\"group\" aria-label=\"Preset visual\"><button type=\"button\" class=\"ds-preset-btn ds-preset-btn-active\" aria-pressed=\"true\">M3E</button><button type=\"button\" class=\"ds-preset-btn\" aria-pressed=\"false\">Liquid Glass</button><button type=\"button\" class=\"ds-preset-btn\" aria-pressed=\"false\">Claro</button></div></nav>",
+      "css": ".ds-nav-capsule { display: inline-flex; align-items: center; gap: 2px; padding: 6px 8px; border-radius: 9999px; background-color: var(--surface-pill, rgba(20, 22, 29, 0.92)); border: 1px solid var(--border-subtle, rgba(242, 241, 236, 0.12)); backdrop-filter: blur(var(--backdrop-blur, 0px)); font-family: 'Albert Sans', system-ui, sans-serif; } .ds-nav-link { padding: 6px 12px; border-radius: 9999px; font-size: 13px; font-weight: 500; text-decoration: none; color: var(--text-secondary, #adb2bf); transition: color 150ms ease, background-color 150ms ease; } .ds-nav-link:hover { color: var(--text-primary, #f2f1ec); background-color: var(--accent-surface, rgba(180, 197, 255, 0.14)); } .ds-nav-divider { width: 1px; height: 16px; margin: 0 6px; background-color: var(--border-subtle, rgba(242, 241, 236, 0.12)); } .ds-preset-group { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9999px; background-color: rgba(11, 12, 14, 0.7); border: 1px solid var(--border-subtle, rgba(242, 241, 236, 0.12)); } .ds-preset-btn { padding: 4px 10px; border: 0; border-radius: 9999px; font-size: 12px; font-weight: 500; background: transparent; color: var(--text-secondary, #adb2bf); cursor: pointer; transition: color 150ms ease, background-color 150ms ease; } .ds-preset-btn:hover { color: var(--text-primary, #f2f1ec); } .ds-preset-btn-active { background-color: var(--accent, #b4c5ff); color: var(--accent-ink, #0b1020); } .ds-preset-btn:focus-visible, .ds-nav-link:focus-visible { outline: 2px solid var(--accent, #b4c5ff); outline-offset: 2px; }"
+    },
+    {
+      "name": "Mono Filter & Mode Chip",
+      "kind": "chip",
+      "refersTo": "chip-filter",
+      "description": "JetBrains Mono pill toggle used across Gallery filters, Preset Comparator jumps, Hero Tile 2 rail tabs, and ii_bar modes.",
+      "html": "<div class=\"ds-chip-row\"><button type=\"button\" class=\"ds-chip ds-chip-active\" aria-pressed=\"true\">Todas</button><button type=\"button\" class=\"ds-chip\" aria-pressed=\"false\">M3E</button><button type=\"button\" class=\"ds-chip\" aria-pressed=\"false\">macOS Glass</button></div>",
+      "css": ".ds-chip-row { display: inline-flex; gap: 6px; } .ds-chip { padding: 6px 14px; border-radius: 9999px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; font-weight: 500; background: transparent; color: var(--text-secondary, #adb2bf); border: 1px solid var(--border-strong, rgba(242, 241, 236, 0.24)); cursor: pointer; transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease; } .ds-chip:hover { color: var(--text-primary, #f2f1ec); } .ds-chip-active { background-color: var(--accent, #b4c5ff); color: var(--accent-ink, #0b1020); border-color: transparent; font-weight: 600; } .ds-chip:focus-visible { outline: 2px solid var(--accent, #b4c5ff); outline-offset: 2px; }"
+    },
+    {
+      "name": "Tactile Physical Keycap",
+      "kind": "custom",
+      "refersTo": "keycap",
+      "description": "Mechanical keyboard shortcut badge with JetBrains Mono type and a 2px hairline bottom bevel.",
+      "html": "<span class=\"ds-shortcut\"><kbd class=\"ds-keycap\">Ctrl</kbd><span class=\"ds-plus\">+</span><kbd class=\"ds-keycap\">Alt</kbd><span class=\"ds-plus\">+</span><kbd class=\"ds-keycap\">Shift</kbd><span class=\"ds-plus\">+</span><kbd class=\"ds-keycap\">Q</kbd></span>",
+      "css": ".ds-shortcut { display: inline-flex; align-items: center; gap: 4px; } .ds-plus { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: var(--text-muted, #9399aa); } .ds-keycap { display: inline-flex; align-items: center; justify-content: center; min-width: 1.85rem; padding: 0.25rem 0.55rem; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.72rem; font-weight: 500; line-height: 1.1; border-radius: 0.45rem; background-color: var(--bg-elevated, #161820); color: var(--text-primary, #f2f1ec); border: 1px solid var(--border-strong, rgba(242, 241, 236, 0.24)); box-shadow: 0 2px 0 0 var(--border-subtle, rgba(242, 241, 236, 0.12)); }"
+    },
+    {
+      "name": "HCT Release Download Row",
+      "kind": "card",
+      "refersTo": "card-release-primary",
+      "description": "Committed solid HCT accent release container pairing heading-first copy and binary footer telemetry with an obsidian Setup CTA.",
+      "html": "<div class=\"ds-release-card\"><div><h3 class=\"ds-release-title\">Instalador por usuario (recomendado)</h3><p class=\"ds-release-sub\">Sin permisos de administrador · %LOCALAPPDATA%\\LoomDesktop · Detecta StartAllBack</p><div class=\"ds-release-meta\">LoomDesktop-Setup-1.7.1.exe · 11.4 MB</div></div><a href=\"#setup\" class=\"ds-release-cta\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 17V3\"/><path d=\"m6 11 6 6 6-6\"/><path d=\"M19 21H5\"/></svg><span>Descargar Setup</span></a></div>",
+      "css": ".ds-release-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; padding: 28px; border-radius: 16px; background-color: var(--accent, #b4c5ff); color: var(--accent-ink, #0b1020); font-family: 'Albert Sans', system-ui, sans-serif; } .ds-release-title { font-family: 'Bricolage Grotesque', 'Albert Sans', sans-serif; font-size: 24px; font-weight: 700; line-height: 1.15; margin: 0 0 6px; } .ds-release-sub { font-size: 13px; opacity: 0.9; margin: 0 0 8px; max-width: 420px; } .ds-release-meta { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; font-weight: 500; opacity: 0.85; font-variant-numeric: tabular-nums; } .ds-release-cta { display: inline-flex; align-items: center; gap: 8px; padding: 14px 24px; border-radius: 9999px; font-size: 14px; font-weight: 600; text-decoration: none; background-color: #0b0c0e; color: #f5f4f0; transition: background-color 150ms ease; } .ds-release-cta:hover { background-color: #191c24; } .ds-release-cta:focus-visible { outline: 2px solid #0b0c0e; outline-offset: 2px; }"
+    },
+    {
+      "name": "Hairline Spec Ledger Strip",
+      "kind": "custom",
+      "refersTo": "ledger-strip",
+      "description": "Saville-inspired 1px ruled telemetry strip with plain human labels, bold display values, and WCAG AA mono notes.",
+      "html": "<dl class=\"ds-ledger\"><div class=\"ds-ledger-cell\"><dt class=\"ds-ledger-label\">CPU en reposo</dt><dd class=\"ds-ledger-val\">0.0% CPU</dd><dd class=\"ds-ledger-note\">GetMessageW pasivo</dd></div><div class=\"ds-ledger-cell\"><dt class=\"ds-ledger-label\">Memoria residente</dt><dd class=\"ds-ledger-val\">30–55 MB</dd><dd class=\"ds-ledger-note\">Sin runtimes JS/QML</dd></div><div class=\"ds-ledger-cell\"><dt class=\"ds-ledger-label\">Arranque en frío</dt><dd class=\"ds-ledger-val\">&lt; 400 ms</dd><dd class=\"ds-ledger-note\">CRT estático x64</dd></div></dl>",
+      "css": ".ds-ledger { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border-subtle, rgba(242, 241, 236, 0.12)); border-bottom: 1px solid var(--border-subtle, rgba(242, 241, 236, 0.12)); background-color: var(--bg, #0b0c0e); margin: 0; } .ds-ledger-cell { padding: 24px 20px; display: flex; flex-direction: column; gap: 4px; border-right: 1px solid var(--border-subtle, rgba(242, 241, 236, 0.12)); } .ds-ledger-cell:last-child { border-right: 0; } .ds-ledger-label { font-family: 'Albert Sans', system-ui, sans-serif; font-size: 12px; font-weight: 500; color: var(--text-secondary, #adb2bf); } .ds-ledger-val { margin: 0; font-family: 'Bricolage Grotesque', 'Albert Sans', sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; color: var(--text-primary, #f2f1ec); font-variant-numeric: tabular-nums; } .ds-ledger-note { margin: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: var(--text-muted, #9399aa); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Compositor's Sleeve",
+    "overview": "LoomDesktop's web visual system pairs Swiss/Saville industrial catalog discipline with Material 3 Expressive tonal color fields and native macOS Liquid Glass optics. Rather than dressing a native C++20 Windows 11 shell in dark-on-dark SaaS cards, the interface presents itself like an engineered record sleeve and hardware specification sheet: true matte obsidian grounds contrasted against a committed warm alabaster editorial stone tile, razor-crisp `1px` hairlines, tabular technical indices, and a live HCT accent field that recolors the page just as LoomDesktop extracts palettes from a user's wallpaper.\n\nEvery visual plate across the site is an unretouched real Windows 11 LoomDesktop capture—zero synthetic mockups or generated illustrations—paired with a live interactive `ii_bar` + Dynamic Island OSD + bouncing Dock sandbox inside the interlocking hero and a pointer-draggable M3E ↔ Liquid Glass curtain comparator whose controls sit in clean external marginalia outside the screenshot frames. Visual drama comes from scale shifts, high-contrast color blocks, interlocking diagonal geometry, and strict alternating band pacing rather than ambient gradients, glowing 3D orbs, or drop-shadow bloat.",
+    "keyCharacteristics": [
+      "Interlocking 4-tile Hero silhouette on desktop (`1200×650` canvas, `26px` beveled fillets, `z-10` SVG seam overlay) combining alabaster stone, uncropped `object-contain` live screenshots with a dedicated bottom control rail, an unboxed micro-desktop sandbox, and a solid HCT release block.",
+      "Three complete WCAG AA live visual presets (`m3e-dark`, `glass-dark`, `m3e-light`) plus five live HCT wallpaper color seeds (`indigo`, `jade`, `terracotta`, `amber`, `mono`) driving CSS custom properties on `<html>`.",
+      "Editorial hairline ledgers (`1px` rules, `JetBrains Mono` source module footers, tabular numerals) and external plate marginalia replacing generic multi-card feature grids and image-occluding pill overlays.",
+      "Tactile, zero-gimmick micro-motion: GSAP hero tile stagger, a `480ms` squash-and-stretch Dock spring, and a hard `prefers-reduced-motion` safety cutoff."
+    ],
+    "rules": [
+      {
+        "name": "The Committed Color-Block Rule",
+        "body": "Never dilute the dynamic HCT accent into faint glowing blobs or multi-color gradients; commit it cleanly to solid structural containers (Hero Tile 4, the primary installer row, active pills) paired strictly with its high-contrast `--accent-ink` token.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dark-Stage Preservation Rule",
+        "body": "Windows 11 capture frames, the split comparator stage, and the live micro-desktop sandbox stay anchored on deep obsidian surfaces across all three themes so dark desktop screenshots never wash out on light grounds.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Telemetry Rule",
+        "body": "Every version tag, byte count, frame counter, download count, split percentage, date, and gallery index (`01 / 08`) must carry `tabular-nums` (`font-variant-numeric: tabular-nums`) in `JetBrains Mono` or `Bricolage Grotesque` so live GitHub updates and slider interactions never jitter horizontally.",
+        "section": "typography"
+      },
+      {
+        "name": "The No-Kicker Headline Rule",
+        "body": "Section `<h2>`, subsystem `<h3>`, download row `<h3>`, and version stamps stand directly on their own typographic weight without decorative eyebrow tags or metadata kickers stacked above them; technical metadata (C++ modules, filenames, API status) sits cleanly underneath as secondary footers.",
+        "section": "typography"
+      },
+      {
+        "name": "The Zero-Blur M3E Rule",
+        "body": "Keep `--backdrop-blur` strictly `0px` in `m3e-dark` and `m3e-light` for page chrome; reserve `20px` backdrop blur for the `glass-dark` preset and fullscreen modal scrims (`bg-black/90 backdrop-blur-md`).",
+        "section": "elevation"
+      },
+      {
+        "name": "The Hairline-First Rule",
+        "body": "Separate sections, ledger columns, accordion items, shortcut rows, release logs, and the Hero sandbox directly with `1px` `border-subtle` rules instead of nesting bordered cards inside cards.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Unoccluded Plate Rule",
+        "body": "Never float buttons, badges, or legends on top of real Windows 11 screenshots; route switcher tabs into dedicated control rails (Hero Tile 2) and comparison/gallery controls into external hairline marginalia (`PresetComparator`, `GallerySection`).",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep every surface color, text ink, Hero CTA, and accent bound to the `:root` / `[data-theme]` / `[data-seed]` CSS custom properties so `m3e-dark`, `glass-dark`, `m3e-light`, and all 5 HCT seeds preserve WCAG AA contrast with zero orphaned colors.",
+      "Do alternate section grounds between `bg` and `bg-band` separated by `1px` `.hairline-t` / `.hairline-b` rules, keeping content inside `max-w-[1220px]`.",
+      "Do keep every Windows 11 capture plate unoccluded—use real unretouched screenshots, `object-contain` where taskbar/clock edges matter (Hero Tile 2), and external marginalia or dedicated control rails outside the screenshot frame.",
+      "Do apply `tabular-nums` to all versions, sizes, counts, split percentages, timestamps, and gallery indices (`01 / 08`).",
+      "Do keep Windows 11 capture stages and the Hero micro-desktop on dark neutral frames across all presets, including `m3e-light`.",
+      "Do pair every interactive pointer control (split comparator, tabs, filters, lightbox) with full keyboard navigation, ARIA states, and the global `:focus-visible` accent ring.",
+      "Do preserve the `1200/650` 4-tile interlocking Hero polygon geometry, `z-10` SVG seam overlay, and proportional inner clearance zones on desktop (`lg+`), falling back to clean `rounded-3xl` cards with full sandbox parity below `1024px`."
+    ],
+    "donts": [
+      "Don't replace hairline ledgers or asymmetric split sections with generic 3-column or 4-column SaaS card grids, or nest bordered cards inside Hero Tile 3.",
+      "Don't float buttons, legends, or status pills directly over real Windows 11 desktop screenshots.",
+      "Don't add generated illustrations, ambient radial glow blobs, decorative 3D orbs, gradient text fills, or drop shadows on resting layout cards.",
+      "Don't apply backdrop blur to page chrome in `m3e-dark` or `m3e-light` (`--backdrop-blur` must stay `0px` outside `glass-dark` and fullscreen modal scrims).",
+      "Don't stack marketing kickers or metadata eyebrow labels above `<h2>` or `<h3>` headings.",
+      "Don't hard-code single-polarity Hero CTA fills that fail on dark `glass-dark` or light `m3e-light` tiles; always bind to `--hero-cta-bg` / `--hero-cta-ink` or `--accent` / `--accent-ink`.",
+      "Don't bypass `prefers-reduced-motion: reduce` for GSAP timelines or CSS keyframe springs."
+    ]
+  }
+}
