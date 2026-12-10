@@ -37,6 +37,12 @@ public:
 
     bool Init(const m3e::ii::Colors& colors, const sys::AudioState& audio);
     void SetColors(const m3e::ii::Colors& colors);
+    void SetMacOsMode(bool on, bool dark) {
+        if (macos_mode_ == on && dark_ == dark) return;
+        macos_mode_ = on;
+        dark_ = dark;
+        if (IsVisible()) RequestFrame();
+    }
     void SetAudio(const sys::AudioState& audio);
     void OnBrightness(float value);
     void SetEnabled(bool enabled);
@@ -73,6 +79,8 @@ private:
     Services& services_;
     SidebarRight& right_;
     m3e::ii::Colors colors_{};
+    bool macos_mode_ = false;
+    bool dark_ = true;
     sys::AudioState audio_{};
     float brightness_ = 0.5f;
     EdgeStrip strips_[2];  // left, right

@@ -94,6 +94,13 @@ void TrayTooltip::SetColors(const iis::Colors& colors) {
     if (IsVisible()) RequestFrame();
 }
 
+void TrayTooltip::SetMacOsMode(bool on, bool dark) {
+    if (macos_mode_ == on && dark_ == dark) return;
+    macos_mode_ = on;
+    dark_ = dark;
+    if (IsVisible()) RequestFrame();
+}
+
 void TrayTooltip::ShowText(const std::wstring& text, int anchor_x, int top) {
     lines_.clear();
     size_t start = 0;
@@ -167,6 +174,13 @@ bool TrayOverflow::Init(const iis::Colors& colors) {
 
 void TrayOverflow::SetColors(const iis::Colors& colors) {
     colors_ = colors;
+    if (IsVisible()) RequestFrame();
+}
+
+void TrayOverflow::SetMacOsMode(bool on, bool dark) {
+    if (macos_mode_ == on && dark_ == dark) return;
+    macos_mode_ = on;
+    dark_ = dark;
     if (IsVisible()) RequestFrame();
 }
 
@@ -280,9 +294,13 @@ void TrayOverflow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     const float v = std::clamp(reveal_.value, 0.0f, 1.0f);
     const D2D1_RECT_F panel = D2D1::RectF(kElev, kElev - 8.0f * (1.0f - v), w - kElev, h - kElev - 8.0f * (1.0f - v));
     p.PushOpacity(v);
-    p.Shadow(panel, iis::rounding::kSmall, ColorRgba{0, 0, 0, 0.4f});
-    p.FillRoundRect(panel, iis::rounding::kSmall, colors_.layer2);
-    p.StrokeRoundRect(Inset(panel, 0.5f, 0.5f), iis::rounding::kSmall, colors_.layer0_border, 1.0f);
+    if (macos_mode_) {
+        p.GlassPanel(panel, 14.0f, colors_.layer0, dark_, 0.86f, true);
+    } else {
+        p.Shadow(panel, iis::rounding::kSmall, ColorRgba{0, 0, 0, 0.4f});
+        p.FillRoundRect(panel, iis::rounding::kSmall, SurfaceFill(colors_.layer2));
+        p.StrokeRoundRect(Inset(panel, 0.5f, 0.5f), iis::rounding::kSmall, colors_.layer0_border, 1.0f);
+    }
     const float dy = panel.top - kElev;
     for (int i = 0; i < static_cast<int>(items_.size()); ++i) {
         D2D1_RECT_F r = CellRect(i);

@@ -479,7 +479,12 @@ void WallpaperCarousel::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
 
     // Stage
     const D2D1_RECT_F stage = D2D1::RectF(card.left + 14.0f, head.bottom + 8.0f, card.right - 14.0f, card.bottom - 14.0f);
-    p.FillRoundRect(stage, iis::rounding::kNormal, colors_.layer1);
+    if (macos_mode_) {
+        p.FillRoundRect(stage, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, (dark_ ? 0.05f : 0.40f) * SurfaceOpacity()});
+        p.StrokeRoundRect(stage, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.10f : 0.58f}, 1.0f);
+    } else {
+        p.FillRoundRect(stage, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
+    }
 
     if (items_.empty()) {
         p.Icon(L"photo_library", MidX(stage), Center(stage) - 22.0f, 48.0f, colors_.subtext);

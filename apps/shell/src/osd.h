@@ -25,7 +25,7 @@ public:
 
     bool Init(const m3e::ii::Colors& colors);
     void SetColors(const m3e::ii::Colors& colors);
-    void SetMacOsMode(bool on);
+    void SetMacOsMode(bool on, bool dark = true);
 
     /// Seeds initial hardware/system states at startup so no spurious pills appear on launch.
     void SeedState(const sys::BatteryState& battery, const sys::NetworkState& network, const sys::AudioState& audio);
@@ -63,6 +63,7 @@ private:
 
     m3e::ii::Colors colors_{};
     bool macos_mode_ = false;
+    bool dark_ = true;
     ULONGLONG expect_volume_until_ = 0;
     ULONGLONG expect_brightness_until_ = 0;
     ULONGLONG last_wifi_radio_at_ = 0;

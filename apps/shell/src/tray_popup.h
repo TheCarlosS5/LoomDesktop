@@ -42,6 +42,7 @@ class TrayTooltip final : public m3e::DCompWindow {
 public:
     bool Init(const m3e::ii::Colors& colors);
     void SetColors(const m3e::ii::Colors& colors);
+    void SetMacOsMode(bool on, bool dark);
     /// `anchor_x`: screen pixel the tip centers on; `top`: screen pixel row it starts at.
     void ShowText(const std::wstring& text, int anchor_x, int top);
     void Dismiss();
@@ -52,6 +53,8 @@ protected:
 
 private:
     m3e::ii::Colors colors_{};
+    bool macos_mode_ = false;
+    bool dark_ = true;
     std::vector<std::wstring> lines_;
     bool shown_ = false;
     m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
@@ -62,6 +65,7 @@ class TrayOverflow final : public m3e::DCompWindow {
 public:
     bool Init(const m3e::ii::Colors& colors);
     void SetColors(const m3e::ii::Colors& colors);
+    void SetMacOsMode(bool on, bool dark);
     void SetMonochrome(bool mono);
     void Open(std::vector<sys::TrayItem> items, int anchor_x, int top);
     void SetItems(std::vector<sys::TrayItem> items);
@@ -97,6 +101,8 @@ private:
     [[nodiscard]] D2D1_RECT_F CellRect(int index) const;
 
     m3e::ii::Colors colors_{};
+    bool macos_mode_ = false;
+    bool dark_ = true;
     bool mono_ = true;
     std::vector<sys::TrayItem> items_;
     TrayIconCache icons_;

@@ -71,7 +71,7 @@ struct LoomSettings {
     bool replace_alt_tab = true;      // Alt+Tab opens Loom's live DWM window switcher
     bool corner_pill = true;          // Bottom-right floating Show Desktop + Keyboard Language pill
     bool notifications_enabled = true;// Pixel / M3E & macOS Glass floating notification toasts
-    int notifications_pos = 0;        // 0 Top-Right, 1 Top-Center (Pixel Heads-Up), 2 Bottom-Right
+    int notifications_pos = 1;        // 0 Top-Right, 1 Top-Center (Pixel Heads-Up), 2 Bottom-Right
 
     // Updates (GitHub releases, verified with SHA-256)
     bool update_auto = true;          // check every few hours and download new versions in the background

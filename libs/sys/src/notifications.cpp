@@ -213,12 +213,27 @@ void NotificationService::Start(ServiceThread& thread, HWND notify) {
             thread_->Watch(dir_watch_, [this] {
                 FindNextChangeNotification(dir_watch_);
                 if (debounce_) {
+                    pending_retries_ = 2;
                     LARGE_INTEGER due{};
-                    due.QuadPart = -10000LL * 90;  // 90 ms coalesce so WAL commit settles
+                    due.QuadPart = -10000LL * 70;  // 70 ms coalesce so WAL commit settles
                     SetWaitableTimer(debounce_, &due, 0, nullptr, nullptr, FALSE);
                 }
             });
             loom::core::LogInfo(L"Notifications: watching Windows notification stream");
+        }
+    });
+}
+
+void NotificationService::TriggerPoll() {
+    if (!thread_) return;
+    thread_->Post([this] {
+        pending_retries_ = 3;
+        if (debounce_) {
+            LARGE_INTEGER due{};
+            due.QuadPart = -10000LL * 35;  // fast 35 ms read after native toast window wakes
+            SetWaitableTimer(debounce_, &due, 0, nullptr, nullptr, FALSE);
+        } else {
+            Poll(false);
         }
     });
 }
@@ -315,7 +330,14 @@ void NotificationService::Poll(bool initial_seed) {
     last_id_ = max_id;
     seeded_ = true;
     if (!upd.incoming.empty()) {
+        pending_retries_ = 0;
         std::reverse(upd.incoming.begin(), upd.incoming.end());  // chronological order for stacking
+    } else if (!initial_seed && pending_retries_ > 0 && debounce_) {
+        // WpnUserService writes via SQLite WAL: if the row hasn't appeared yet, retry briefly.
+        --pending_retries_;
+        LARGE_INTEGER due{};
+        due.QuadPart = -10000LL * (pending_retries_ >= 2 ? 140 : 280);
+        SetWaitableTimer(debounce_, &due, 0, nullptr, nullptr, FALSE);
     }
     if (changed && notify_) {
         state.Publish(std::move(upd), notify_);

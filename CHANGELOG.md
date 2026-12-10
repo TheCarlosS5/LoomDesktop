@@ -2,6 +2,20 @@
 
 Todos los cambios relevantes de **LoomDesktop** se documentan en este archivo.
 
+## [1.7.2] — 2026-12-10
+
+Notificaciones cubiertas de verdad por Loom (supresión limpia y reversible de los banners nativos de Windows 11, #35), corrección del Explorador de archivos duplicado en el Dock y cierre de todas las brechas de personalización pendientes. Quien tenga `v1.7.0+` recibe esta actualización automáticamente.
+
+### Correcciones y mejoras
+- **Notificaciones cubiertas al 100% por Loom (#35)** (`notification_toasts.*`, `notifications.*`, `settings.h`):
+  - Supresión reversible y en tiempo real de la ventana nativa de notificaciones de Windows 11 (`ShellExperienceHost` `"Notificación nueva"` / `"New notification"`) mientras las notificaciones de Loom estén activas (y restauración automática al salir, en pantalla completa o al desactivar la opción).
+  - Disparo inmediato (`TriggerPoll`) desde el hook nativo + reintentos breves de commit SQLite WAL para que ninguna notificación se pierda en disco.
+  - Posición por defecto cambiada a **Arriba centro (Pixel Heads-Up)** justo debajo de la barra superior, con gesto de deslizar **hacia arriba o hacia los lados** para descartar, lavado tonal M3E y squircle en modo macOS Glass.
+- **Dock sin duplicados con el Explorador de archivos y apps AUMID** (`window_tracker.cpp`):
+  - Agrupación canónica de todas las ventanas de `explorer.exe` (`Microsoft.Windows.Explorer` y diálogos auxiliares) y emparejamiento de pins por `exe_path` normalizado además de AUMID, evitando que el Explorador (o apps Win32/Electron con AUMID en ejecución) aparezca duplicado en el Dock.
+- **Personalización universal completa en superficies secundarias** (`tray_popup.*`, `color_picker.*`, `edge_sliders.*`, `osd.*`, `sidebar_right_quick.cpp`, `wallpaper_carousel.cpp`, `start_menu.cpp`, `ii_bar.cpp`, `main.cpp`):
+  - `TrayOverflow`, `TrayTooltip`, `ColorPicker`, `EdgeSliders`, `SidebarRight` (contenedor de tiles y detalle Wi-Fi/Bluetooth), `WallpaperCarousel` y `StartMenu` ahora responden uniformemente a **transparencia global** (`SurfaceFill`), **modo macOS Liquid Glass** (claro y oscuro) y **cambio de fuente en vivo** en todas las ventanas.
+
 ## [1.7.1] — 2026-12-09
 
 **Uso diario sin sorpresas**: la barra de tareas de Windows, la pantalla completa y el arranque se comportan bien en todos los casos probados. Quien tenga la 1.7.0 recibe esta versión sola.
