@@ -23,6 +23,9 @@ using Microsoft::WRL::ComPtr;
 namespace {
 
 TaskbarHider* g_active = nullptr;  // one hider per process (UI thread)
+constexpr UINT_PTR kWatchTimer = 1;
+constexpr UINT kCheckMessage = WM_APP + 41;
+constexpr int kWatchTicks = 60;  // 2 s ticks for the first 2 minutes (login settles); then WM_SETTINGCHANGE alone
 
 std::wstring LocalDataDir() {
     PWSTR base = nullptr;
@@ -83,6 +86,12 @@ void SetAutoHide(bool on) {
     SHAppBarMessage(ABM_SETSTATE, &abd);
 }
 
+/// Only the primary taskbar is hidden: Loom's bar and dock live on the primary monitor, so a
+/// secondary monitor keeps its own taskbar (auto-hidden: it slides up at the bottom edge).
+bool IsPrimaryTaskbar(HWND hwnd) {
+    return ClassNameOf(hwnd) == L"Shell_TrayWnd";
+}
+
 void ShowTaskbars() {
     for (HWND hwnd : TaskbarWindows()) ShowWindow(hwnd, SW_SHOWNA);
 }
@@ -122,18 +131,6 @@ void TaskbarHider::RestorePending() {
 
 bool TaskbarHider::Hide() {
     if (hiding_) return true;
-    if (!FindExplorerTrayWindow()) return false;  // Explorer is not the shell
-
-    // A pending file means the last run did not restore: its value is the user's real setting.
-    if (ReadPendingAutoHide() < 0) {
-        std::ofstream out{std::filesystem::path(RestoreFile()), std::ios::trunc};
-        out << (GetAutoHide() ? 1 : 0);
-        if (!out) {
-            loom::core::LogWarn(L"Cannot save the taskbar state; keeping the taskbar visible");
-            return false;
-        }
-    }
-
     static const UINT taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
     (void)taskbar_created;
     WNDCLASSW wc{};
@@ -141,19 +138,71 @@ bool TaskbarHider::Hide() {
     wc.hInstance = GetModuleHandleW(nullptr);
     wc.lpszClassName = L"LoomDesktop.TaskbarHider";
     RegisterClassW(&wc);
-    // Top-level (not message-only) so HWND_BROADCAST reaches it; never shown.
+    // Top-level (not message-only) so HWND_BROADCAST ("TaskbarCreated", WM_SETTINGCHANGE)
+    // reaches it; never shown.
     helper_ = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr,
                               wc.hInstance, nullptr);
     g_active = this;
     hiding_ = true;
+    started_ = false;
+    watch_ticks_ = 0;
+    if (helper_) SetTimer(helper_, kWatchTimer, 2000, nullptr);
+    if (!TryStart()) {
+        // At login Loom can be faster than Explorer: start as soon as its taskbar exists.
+        if (!hiding_) return false;
+        loom::core::LogInfo(L"Windows taskbar not there yet; hiding it as soon as Explorer starts");
+    }
+    return true;
+}
+
+bool TaskbarHider::TryStart() {
+    if (started_) return true;
+    if (!FindExplorerTrayWindow()) return false;  // Explorer is not (yet) the shell
+
+    // A pending file means the last run did not restore: its value is the user's real setting.
+    if (ReadPendingAutoHide() < 0) {
+        std::ofstream out{std::filesystem::path(RestoreFile()), std::ios::trunc};
+        out << (GetAutoHide() ? 1 : 0);
+        if (!out) {
+            loom::core::LogWarn(L"Cannot save the taskbar state; keeping the taskbar visible");
+            Restore();
+            return false;
+        }
+    }
+    started_ = true;
     Apply();
     loom::core::LogInfo(L"Windows taskbar hidden (restored on exit)");
     return true;
 }
 
+void TaskbarHider::Check() {
+    if (!hiding_) return;
+    if (!started_) {
+        TryStart();
+        return;
+    }
+    if (!FindExplorerTrayWindow()) return;  // Explorer restarting: "TaskbarCreated" follows
+    if (!GetAutoHide()) {
+        // Explorer (re-applying its saved state at login) or the user turned auto-hide off:
+        // without it the hidden taskbar still reserves its strip and everything floats above
+        // it. That value is now the one to give back on exit.
+        std::ofstream out{std::filesystem::path(RestoreFile()), std::ios::trunc};
+        out << 0;
+        loom::core::LogInfo(L"Taskbar auto-hide was switched off while Loom runs; applying it again");
+        Apply();
+        return;
+    }
+    for (HWND hwnd : TaskbarWindows()) {
+        if (IsPrimaryTaskbar(hwnd) && IsWindowVisible(hwnd)) ShowWindow(hwnd, SW_HIDE);
+    }
+}
+
 void TaskbarHider::Apply() {
     SetAutoHide(true);  // frees the work area the taskbar reserves
-    for (HWND hwnd : TaskbarWindows()) ShowWindow(hwnd, SW_HIDE);
+    for (HWND hwnd : TaskbarWindows()) {
+        if (IsPrimaryTaskbar(hwnd)) ShowWindow(hwnd, SW_HIDE);
+        else ShowWindow(hwnd, SW_SHOWNA);  // older Loom versions hid these too
+    }
     Hook();
 }
 
@@ -174,14 +223,31 @@ void TaskbarHider::Unhook() {
 
 void CALLBACK TaskbarHider::OnShow(HWINEVENTHOOK, DWORD, HWND hwnd, LONG id_object, LONG, DWORD, DWORD) {
     if (!g_active || !g_active->hiding_ || id_object != OBJID_WINDOW || !hwnd) return;
-    if (IsTaskbarClass(hwnd)) ShowWindow(hwnd, SW_HIDE);
+    if (IsPrimaryTaskbar(hwnd) && !IsOwnWindow(hwnd)) ShowWindow(hwnd, SW_HIDE);
 }
 
 LRESULT CALLBACK TaskbarHider::HelperProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     static const UINT taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
     if (msg == taskbar_created && g_active && g_active->hiding_) {
-        // Explorer restarted: new windows, new process.
-        g_active->Apply();
+        // Explorer (re)started: new windows, new process.
+        if (g_active->started_) g_active->Apply();
+        else g_active->TryStart();
+        return 0;
+    }
+    if (msg == WM_SETTINGCHANGE && (wp == SPI_SETWORKAREA || wp == 0) && g_active && g_active->hiding_) {
+        // The work area changed (auto-hide toggled?). Check after this broadcast returns: it
+        // may be Explorer's own, and asking Explorer from inside it would wait on it.
+        PostMessageW(hwnd, kCheckMessage, 0, 0);
+        return 0;
+    }
+    if (msg == kCheckMessage && g_active) {
+        g_active->Check();
+        return 0;
+    }
+    if (msg == WM_TIMER && wp == kWatchTimer && g_active) {
+        // Only while login settles; afterwards the work-area broadcast is enough (0% idle).
+        if (++g_active->watch_ticks_ >= kWatchTicks) KillTimer(hwnd, kWatchTimer);
+        g_active->Check();
         return 0;
     }
     if (msg == WM_ENDSESSION && wp && g_active) g_active->Restore();
@@ -191,8 +257,10 @@ LRESULT CALLBACK TaskbarHider::HelperProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
 void TaskbarHider::Restore() {
     if (!hiding_) return;
     hiding_ = false;
+    started_ = false;
     Unhook();
     RestorePending();
+    if (helper_) KillTimer(helper_, kWatchTimer);
     if (helper_) DestroyWindow(helper_);
     helper_ = nullptr;
     if (g_active == this) g_active = nullptr;

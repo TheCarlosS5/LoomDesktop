@@ -26,3 +26,5 @@ Máquina de estados del actualizador dentro de `loom-shell`. Usa [[updater]] par
   - `on_changed`: refresca [[settings_window]].
 - **Al arrancar:** si existe `pending.json`, queda como «lista para instalar». Si hay `result.json`,
   muestra «Loom se actualizó a X» o el error.
+- **Reintento (v1.7.1):** una comprobación automática o una descarga fallida programa `kTimerRetry` a
+  los 10 min (sin internet al arrancar, Wi-Fi tardío).

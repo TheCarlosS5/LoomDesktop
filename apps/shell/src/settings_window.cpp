@@ -1150,8 +1150,8 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
 
     y = Section(p, y + 10.0f, L"tune", T(L"Windows", L"Windows"));
     y = SwitchRow(p, y, kSwTaskbar, T(L"Hide the Windows taskbar", L"Ocultar la barra de tareas de Windows"),
-                  T(L"Applies the next time Loom starts; it always comes back when Loom exits",
-                    L"Se aplica al volver a iniciar Loom; siempre vuelve al salir de Loom"),
+                  T(L"Applies right away; it always comes back as it was when Loom exits",
+                    L"Se aplica al momento; siempre vuelve como estaba al salir de Loom"),
                   settings_.hide_taskbar);
     const bool start_taken = settings_.replace_start && shortcut_taken && shortcut_taken(kHotkeyStartWin);
     y = SwitchRow(p, y, kSwStart, T(L"Use Loom's Start & Search (Win, Win+Q, Win+S)", L"Usar Inicio y Buscador de Loom (Win, Win+Q, Win+S)"),

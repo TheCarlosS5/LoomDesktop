@@ -30,3 +30,7 @@ tags: [loom/shell]
 - **Rueda:** a la izquierda cambia el brillo; sobre el volumen, el volumen. Muestra el [[osd]].
 - **Navidad:** gorrito en el botón izquierdo ([[seasonal]]).
 - **Textos:** `strings.h` (es/en según el idioma de Windows).
+- **Arrancar durante pantalla completa (v1.7.1):** `CheckFullscreenNow()` mira la ventana activa al
+  arrancar. Como Windows tampoco avisará el final, un temporizador de 1 s (`kFullscreenWatchTimer`) vigila
+  solo ese caso y se apaga.
+- **Explorer reiniciado:** en `TaskbarCreated` vuelve a reservar el borde ([[appbar]]).
