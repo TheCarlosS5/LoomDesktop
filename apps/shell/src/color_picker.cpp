@@ -168,8 +168,13 @@ void ColorPicker::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     const std::wstring hex = Hex();
     if (copied_) {
         const D2D1_RECT_F pill = D2D1::RectF(8.0f, 8.0f, w - 8.0f, h - 8.0f);
-        p.Shadow(pill, 24.0f, ColorRgba{0, 0, 0, 0.35f});
-        p.FillRoundRect(pill, 24.0f, colors_.layer0);
+        if (macos_mode_) {
+            p.GlassPanel(pill, 24.0f, colors_.layer0, dark_, 0.88f, true);
+        } else {
+            p.Shadow(pill, 24.0f, ColorRgba{0, 0, 0, 0.35f});
+            p.FillRoundRect(pill, 24.0f, SurfaceFill(colors_.layer0));
+            p.StrokeRoundRect(pill, 24.0f, colors_.layer0_border, 1.0f);
+        }
         p.FillCircle(pill.left + 26.0f, (pill.top + pill.bottom) * 0.5f, 14.0f, color);
         p.StrokeRoundRect(D2D1::RectF(pill.left + 12.0f, (pill.top + pill.bottom) * 0.5f - 14.0f, pill.left + 40.0f, (pill.top + pill.bottom) * 0.5f + 14.0f),
                           14.0f, colors_.outline_variant, 1.0f);
@@ -203,7 +208,12 @@ void ColorPicker::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     const FontSpec f = Font(iis::font_size::kNormal, 700.0f);
     const float tw = Painter::TextWidth(hex, f) + 56.0f;
     const D2D1_RECT_F tag = D2D1::RectF(cx - tw * 0.5f, lens.bottom + 10.0f, cx + tw * 0.5f, lens.bottom + 44.0f);
-    p.FillRoundRect(tag, 17.0f, colors_.layer0);
+    if (macos_mode_) {
+        p.GlassPanel(tag, 17.0f, colors_.layer0, dark_, 0.88f, true);
+    } else {
+        p.FillRoundRect(tag, 17.0f, SurfaceFill(colors_.layer0));
+        p.StrokeRoundRect(tag, 17.0f, colors_.layer0_border, 1.0f);
+    }
     p.FillCircle(tag.left + 20.0f, (tag.top + tag.bottom) * 0.5f, 9.0f, color);
     p.Text(hex, D2D1::RectF(tag.left + 36.0f, tag.top, tag.right - 10.0f, tag.bottom), colors_.on_layer0, f);
 }

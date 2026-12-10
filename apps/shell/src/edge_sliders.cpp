@@ -302,9 +302,13 @@ void EdgeSliders::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     const float radius = panel_w * 0.5f;
 
     p.PushOpacity(std::min(1.0f, v * 1.6f));
-    p.Shadow(panel, radius, ColorRgba{0, 0, 0, 0.4f});
-    p.FillRoundRect(panel, radius, SurfaceFill(colors_.layer0));
-    p.StrokeRoundRect(panel, radius, colors_.layer0_border, 1.0f);
+    if (macos_mode_) {
+        p.GlassPanel(panel, radius, colors_.layer0, dark_, 0.88f, true);
+    } else {
+        p.Shadow(panel, radius, ColorRgba{0, 0, 0, 0.4f});
+        p.FillRoundRect(panel, radius, SurfaceFill(colors_.layer0));
+        p.StrokeRoundRect(panel, radius, colors_.layer0_border, 1.0f);
+    }
 
     float y = panel.top + kPad;
     for (size_t i = 0; i < kinds.size(); ++i) {
@@ -314,21 +318,33 @@ void EdgeSliders::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         const bool muted = (kind == kVolume && audio_.muted) || (kind == kMic && audio_.mic_muted);
         const float value = drag_ == static_cast<int>(i) && drag_moved_ ? drag_value_ : ValueOf(kind);
         const float tw = t.right - t.left;
-        // Caelestia's FilledSlider: the fill rises from the bottom, the icon rides inside it.
-        p.FillRoundRect(t, tw * 0.5f, hover_ == static_cast<int>(i) ? colors_.secondary_container_hover : colors_.secondary_container);
         const float fill_h = std::max(tw, tw + (kSliderH - tw) * std::clamp(value, 0.0f, 1.0f));
-        p.FillRoundRect(D2D1::RectF(t.left, t.bottom - fill_h, t.right, t.bottom), tw * 0.5f, muted ? colors_.subtext : colors_.primary);
         const wchar_t* icon = kind == kBrightness ? L"light_mode"
                               : kind == kMic      ? (muted ? L"mic_off" : L"mic")
                               : muted             ? L"volume_off"
                               : value < 0.01f     ? L"volume_mute"
                               : value < 0.5f      ? L"volume_down"
                                                   : L"volume_up";
-        p.Icon(icon, MidX(t), t.bottom - tw * 0.5f, 22.0f, muted ? colors_.layer0 : colors_.on_primary, 1.0f);
         const std::wstring pct = std::to_wstring(std::lround(std::clamp(value, 0.0f, 1.0f) * 100.0f));
         const bool covered = fill_h > kSliderH - 26.0f;
-        p.Text(pct, D2D1::RectF(t.left, t.top + 6.0f, t.right, t.top + 24.0f), covered ? colors_.on_primary : colors_.on_secondary_container,
-               Font(iis::font_size::kSmaller, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        if (macos_mode_) {
+            const ColorRgba track_bg = dark_ ? ColorRgba{1.0f, 1.0f, 1.0f, hover_ == static_cast<int>(i) ? 0.18f : 0.13f}
+                                             : ColorRgba{0.0f, 0.0f, 0.0f, hover_ == static_cast<int>(i) ? 0.14f : 0.09f};
+            p.FillRoundRect(t, tw * 0.5f, track_bg);
+            p.FillRoundRect(D2D1::RectF(t.left, t.bottom - fill_h, t.right, t.bottom), tw * 0.5f,
+                            muted ? colors_.subtext.WithAlpha(0.7f) : ColorRgba{0.97f, 0.98f, 1.0f, 0.94f});
+            p.Icon(icon, MidX(t), t.bottom - tw * 0.5f, 22.0f, ColorRgba{0.12f, 0.14f, 0.18f, 0.90f}, 1.0f);
+            p.Text(pct, D2D1::RectF(t.left, t.top + 6.0f, t.right, t.top + 24.0f),
+                   covered ? ColorRgba{0.12f, 0.14f, 0.18f, 0.90f} : colors_.on_layer0,
+                   Font(iis::font_size::kSmaller, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        } else {
+            // Caelestia's FilledSlider: the fill rises from the bottom, the icon rides inside it.
+            p.FillRoundRect(t, tw * 0.5f, hover_ == static_cast<int>(i) ? colors_.secondary_container_hover : colors_.secondary_container);
+            p.FillRoundRect(D2D1::RectF(t.left, t.bottom - fill_h, t.right, t.bottom), tw * 0.5f, muted ? colors_.subtext : colors_.primary);
+            p.Icon(icon, MidX(t), t.bottom - tw * 0.5f, 22.0f, muted ? colors_.layer0 : colors_.on_primary, 1.0f);
+            p.Text(pct, D2D1::RectF(t.left, t.top + 6.0f, t.right, t.top + 24.0f), covered ? colors_.on_primary : colors_.on_secondary_container,
+                   Font(iis::font_size::kSmaller, 600.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
         y += kSliderH + kGap;
     }
     p.PopLayer();

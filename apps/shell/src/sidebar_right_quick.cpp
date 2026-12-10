@@ -512,10 +512,10 @@ void SidebarRight::DrawTile(Painter& p, D2D1_RECT_F tr, const QsTile& tile, int 
 
 void SidebarRight::DrawToggles(Painter& p, D2D1_RECT_F r) {
     if (macos_mode_) {
-        p.FillRoundRect(r, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.05f : 0.36f});
-        p.StrokeRoundRect(r, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.10f : 0.55f}, 1.0f);
+        p.FillRoundRect(r, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, (dark_ ? 0.06f : 0.42f) * SurfaceOpacity()});
+        p.StrokeRoundRect(r, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.11f : 0.58f}, 1.0f);
     } else {
-        p.FillRoundRect(r, iis::rounding::kNormal, colors_.layer1);
+        p.FillRoundRect(r, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
     }
     const float left = r.left + kTileGap, width = r.right - r.left - kTileGap * 2;
     float y = r.top + kTileGap;
@@ -826,7 +826,12 @@ void SidebarRight::DrawSwitch(Painter& p, D2D1_RECT_F r, bool on, bool hover) {
 }
 
 void SidebarRight::DrawDetail(Painter& p, D2D1_RECT_F r) {
-    p.FillRoundRect(r, iis::rounding::kNormal, colors_.layer1);
+    if (macos_mode_) {
+        p.FillRoundRect(r, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, (dark_ ? 0.07f : 0.46f) * SurfaceOpacity()});
+        p.StrokeRoundRect(r, 16.0f, ColorRgba{1.0f, 1.0f, 1.0f, dark_ ? 0.12f : 0.62f}, 1.0f);
+    } else {
+        p.FillRoundRect(r, iis::rounding::kNormal, SurfaceFill(colors_.layer1));
+    }
     const bool wifi = detail_ == Detail::Wifi;
 
     // Header: back, title, (rescan), on/off switch.

@@ -20,6 +20,23 @@ using Microsoft::WRL::ComPtr;
 
 namespace {
 
+std::wstring LowerStr(std::wstring s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
+    return s;
+}
+
+bool IsSharedHostExe(const std::wstring& lower_exe) {
+    return lower_exe.ends_with(L"\\applicationframehost.exe") || lower_exe.ends_with(L"\\wwahost.exe") ||
+           lower_exe.ends_with(L"\\rundll32.exe") || lower_exe.ends_with(L"\\dllhost.exe");
+}
+
+bool IsExplorerIdOrExe(const std::wstring& id, const std::wstring& exe) {
+    const std::wstring lid = LowerStr(id);
+    if (lid == L"microsoft.windows.explorer" || lid.ends_with(L"\\explorer.exe") || lid == L"explorer.exe") return true;
+    const std::wstring lexe = LowerStr(exe);
+    return lexe.ends_with(L"\\explorer.exe") || lexe == L"explorer.exe";
+}
+
 bool LooksLikeAumid(const std::wstring& id) {
     return !id.empty() && id.find(L'\\') == std::wstring::npos && id.find(L':') == std::wstring::npos;
 }
@@ -285,27 +302,52 @@ void WindowTracker::Refresh() {
             cached = window_cache_.emplace(hwnd, WindowInfo{identity.id, identity.launch, identity.exe_path}).first;
         }
         const WindowInfo& info = cached->second;
-        AppEntry& entry = running[info.id];
+        // File Explorer sets ExplicitAumid "Microsoft.Windows.Explorer" on folder windows while
+        // auxiliary explorer.exe windows (copy dialogs, properties) fall back to the exe path:
+        // group them under one canonical key so Explorer never splits into two Dock icons.
+        const std::wstring key = IsExplorerIdOrExe(info.id, info.exe) ? std::wstring(L"Microsoft.Windows.Explorer") : info.id;
+        AppEntry& entry = running[key];
         if (entry.id.empty()) {
-            entry.id = info.id;
+            entry.id = key;
             entry.launch = info.launch;
             entry.exe_path = info.exe;
-            entry.name = NameFor(info.id, info.exe);
-            entry.icon = IconFor(info.id, info.launch, info.exe);
+            entry.name = NameFor(key, info.exe);
+            entry.icon = IconFor(key, info.launch, info.exe);
         }
         entry.windows.push_back(TrackedWindow{hwnd, TitleOf(hwnd)});
-        if (std::find(order_.begin(), order_.end(), info.id) == order_.end()) order_.push_back(info.id);
+        if (std::find(order_.begin(), order_.end(), key) == order_.end()) order_.push_back(key);
     }
 
     TaskState s;
     for (const PinnedApp& pin : pins_) {
         AppEntry entry;
         auto it = running.find(pin.id);
-        if (it == running.end() && !pin.exe.empty()) {
-            // Apps that set an AUMID only on their process (Electron) group by exe path.
-            std::wstring key = pin.exe;
-            std::transform(key.begin(), key.end(), key.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
-            it = running.find(key);
+        const std::wstring pin_id_lower = LowerStr(pin.id);
+        if (it == running.end()) {
+            // Case-insensitive id match (and explicit Explorer alias: c:\windows\explorer.exe <-> Microsoft.Windows.Explorer).
+            const bool pin_is_explorer = IsExplorerIdOrExe(pin.id, !pin.exe.empty() ? pin.exe : pin.launch);
+            for (auto cand = running.begin(); cand != running.end(); ++cand) {
+                if (LowerStr(cand->first) == pin_id_lower || (pin_is_explorer && IsExplorerIdOrExe(cand->first, cand->second.exe_path))) {
+                    it = cand;
+                    break;
+                }
+            }
+        }
+        if (it == running.end()) {
+            const std::wstring pin_exe = LowerStr(!pin.exe.empty() ? pin.exe : ResolveExe(pin.launch));
+            if (!pin_exe.empty() && !IsSharedHostExe(pin_exe)) {
+                it = running.find(pin_exe);
+                if (it == running.end()) {
+                    // Apps that set an explicit AUMID at runtime (Electron, browsers, Explorer) still
+                    // carry their real exe_path on the running entry: match by normalized exe_path.
+                    for (auto cand = running.begin(); cand != running.end(); ++cand) {
+                        if (!cand->second.exe_path.empty() && LowerStr(cand->second.exe_path) == pin_exe) {
+                            it = cand;
+                            break;
+                        }
+                    }
+                }
+            }
         }
         if (it != running.end()) {
             entry = std::move(it->second);

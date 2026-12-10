@@ -287,6 +287,8 @@ void IiBar::ApplySettings(const LoomSettings& s, bool animate) {
     show_util_ = s.utility_buttons;
     show_corners_ = s.screen_corners;
     macos_mode_ = (s.ui_preset == "macos");
+    if (tray_overflow_) tray_overflow_->SetMacOsMode(macos_mode_, dark_);
+    if (tray_tip_) tray_tip_->SetMacOsMode(macos_mode_, dark_);
     bar_style_ = std::clamp(s.bar_style, 0, 2);
     bar_transparency_ = std::clamp(s.bar_transparency, 0, 80);
     bar_center_mode_ = std::clamp(s.bar_center_mode, 0, 1);

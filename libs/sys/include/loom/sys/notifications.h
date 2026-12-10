@@ -39,6 +39,8 @@ public:
     ~NotificationService();
     void Start(ServiceThread& thread, HWND notify);
     void Stop();
+    /// Immediately polls Windows' notification DB (with short WAL-settle retries).
+    void TriggerPoll();
 
     loom::core::StateMailbox<NotificationUpdate> state;
 
@@ -55,6 +57,7 @@ private:
     std::wstring db_path_;
     int64_t last_id_ = 0;
     bool seeded_ = false;
+    int pending_retries_ = 0;
     std::map<std::wstring, std::shared_ptr<const IconPixels>> icon_cache_;
 };
 
