@@ -1,20 +1,21 @@
 export type Lang = 'es' | 'en';
-export type ThemePreset = 'm3e-dark' | 'glass-dark' | 'm3e-light';
-export type HctSeed = 'indigo' | 'jade' | 'terracotta' | 'amber' | 'mono';
+export type ThemePreset = 'forest-gold' | 'glass-dark' | 'm3e-light';
+export type HctSeed = 'forest-gold' | 'loom-indigo' | 'amethyst' | 'sapphire' | 'bronze';
 
 export interface SeedOption {
   id: HctSeed;
   swatch: string;
+  ringBg: string;
   labelEs: string;
   labelEn: string;
 }
 
 export const HCT_SEEDS: SeedOption[] = [
-  { id: 'indigo', swatch: '#B4C5FF', labelEs: 'Índigo', labelEn: 'Indigo' },
-  { id: 'jade', swatch: '#7DE2C3', labelEs: 'Jade', labelEn: 'Jade' },
-  { id: 'terracotta', swatch: '#F5B19C', labelEs: 'Ocaso', labelEn: 'Sunset' },
-  { id: 'amber', swatch: '#F2CE7E', labelEs: 'Ámbar', labelEn: 'Amber' },
-  { id: 'mono', swatch: '#E0E2EA', labelEs: 'Neutro', labelEn: 'Neutral' },
+  { id: 'forest-gold', swatch: '#E0B866', ringBg: '#0B1A14', labelEs: 'Bosque & Oro', labelEn: 'Forest & Gold' },
+  { id: 'loom-indigo', swatch: '#B4C5FF', ringBg: '#0B1022', labelEs: 'Índigo Logo', labelEn: 'Logo Indigo' },
+  { id: 'amethyst', swatch: '#CFB6FF', ringBg: '#160E28', labelEs: 'Amatista', labelEn: 'Amethyst' },
+  { id: 'sapphire', swatch: '#82C8FF', ringBg: '#081524', labelEs: 'Zafiro', labelEn: 'Sapphire' },
+  { id: 'bronze', swatch: '#E8B08E', ringBg: '#1A130F', labelEs: 'Bronce', labelEn: 'Bronze' },
 ];
 
 export interface ShortcutItem {
@@ -68,9 +69,9 @@ export const COPY = {
       cta: 'Descargar gratis',
     },
     themes: {
-      'm3e-dark': 'M3E',
+      'forest-gold': 'Bosque',
       'glass-dark': 'Glass',
-      'm3e-light': 'Claro',
+      'm3e-light': 'Marfil',
     },
     hero: {
       title: 'Tu escritorio. Tus reglas.',
@@ -212,9 +213,9 @@ export const COPY = {
       cta: 'Free download',
     },
     themes: {
-      'm3e-dark': 'M3E',
+      'forest-gold': 'Forest',
       'glass-dark': 'Glass',
-      'm3e-light': 'Light',
+      'm3e-light': 'Ivory',
     },
     hero: {
       title: 'Your desktop. Your rules.',

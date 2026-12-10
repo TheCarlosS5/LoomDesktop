@@ -19,8 +19,8 @@ gsap.registerPlugin(ScrollTrigger, useGSAP);
 
 export function App() {
   const [lang, setLang] = useState<Lang>('es');
-  const [theme, setTheme] = useState<ThemePreset>('m3e-dark');
-  const [seed, setSeed] = useState<HctSeed>('indigo');
+  const [theme, setTheme] = useState<ThemePreset>('forest-gold');
+  const [seed, setSeed] = useState<HctSeed>('forest-gold');
   const containerRef = useRef<HTMLDivElement>(null);
 
   const {
@@ -38,6 +38,15 @@ export function App() {
     document.documentElement.lang = lang;
   }, [theme, seed, lang]);
 
+  function handleChangeTheme(nextTheme: ThemePreset) {
+    setTheme(nextTheme);
+    if (nextTheme === 'glass-dark' && seed === 'forest-gold') {
+      setSeed('loom-indigo');
+    } else if (nextTheme === 'forest-gold' && seed === 'loom-indigo') {
+      setSeed('forest-gold');
+    }
+  }
+
   useGSAP(
     () => {
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -45,11 +54,28 @@ export function App() {
 
       gsap.from('.hero-tile', {
         opacity: 0,
-        y: 14,
-        duration: 0.55,
-        stagger: 0.07,
+        y: 16,
+        scale: 0.985,
+        duration: 0.65,
+        stagger: 0.08,
         ease: 'power3.out',
         clearProps: 'transform,opacity',
+      });
+
+      gsap.utils.toArray<HTMLElement>('.glass-reveal').forEach((el) => {
+        gsap.from(el, {
+          opacity: 0,
+          y: 22,
+          scale: 0.988,
+          duration: 0.72,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: {
+            trigger: el,
+            start: 'top 86%',
+            once: true,
+          },
+        });
       });
     },
     { scope: containerRef }
@@ -61,7 +87,7 @@ export function App() {
         lang={lang}
         onToggleLang={() => setLang((prev) => (prev === 'es' ? 'en' : 'es'))}
         theme={theme}
-        onChangeTheme={setTheme}
+        onChangeTheme={handleChangeTheme}
         version={release.tag_name}
       />
 

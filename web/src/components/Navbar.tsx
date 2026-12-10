@@ -29,7 +29,7 @@ export function Navbar({
   ];
 
   const themeOptions: { id: ThemePreset; label: string; icon: typeof Sparkles }[] = [
-    { id: 'm3e-dark', label: t.themes['m3e-dark'], icon: Sparkles },
+    { id: 'forest-gold', label: t.themes['forest-gold'], icon: Sparkles },
     { id: 'glass-dark', label: t.themes['glass-dark'], icon: Layers },
     { id: 'm3e-light', label: t.themes['m3e-light'], icon: Sun },
   ];
@@ -113,7 +113,7 @@ export function Navbar({
 
           <a
             href="#descarga"
-            className="inline-flex items-center gap-1.5 px-4 xl:px-5 py-2.5 rounded-full text-xs xl:text-sm font-semibold whitespace-nowrap bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-strong)] transition-colors duration-150 shrink-0"
+            className="glass-glint inline-flex items-center gap-1.5 px-4 xl:px-5 py-2.5 rounded-full text-xs xl:text-sm font-semibold whitespace-nowrap bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-strong)] transition-colors duration-150 shrink-0"
           >
             <ArrowDownToLine className="w-4 h-4 shrink-0" strokeWidth={2.2} />
             <span>{t.nav.cta}</span>
@@ -132,10 +132,10 @@ export function Navbar({
           </button>
           <a
             href="#descarga"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold bg-[var(--accent)] text-[var(--accent-ink)]"
+            className="glass-glint inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap bg-[var(--accent)] text-[var(--accent-ink)]"
           >
-            <ArrowDownToLine className="w-3.5 h-3.5" strokeWidth={2} />
-            <span>{t.nav.cta}</span>
+            <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+            <span>{t.nav.download}</span>
           </a>
           <button
             type="button"
