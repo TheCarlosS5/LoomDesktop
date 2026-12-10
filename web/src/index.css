@@ -226,11 +226,24 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    font-size: 16px;
     background-color: var(--bg);
     color: var(--text-primary);
     font-family: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
+  }
+
+  @media (min-width: 1200px) {
+    html {
+      font-size: 19px;
+    }
+  }
+
+  @media (min-width: 1400px) {
+    html {
+      font-size: 20px;
+    }
   }
 
   body {

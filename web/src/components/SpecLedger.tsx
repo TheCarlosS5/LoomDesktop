@@ -13,7 +13,7 @@ export function SpecLedger({ lang }: SpecLedgerProps) {
       aria-label={t.heading}
       className="py-20 sm:py-28 hairline-b"
     >
-      <div className="max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         <div className="max-w-2xl space-y-3">
           <h2 className="font-display font-bold text-3xl sm:text-5xl leading-[1.06] tracking-[-0.03em] text-[var(--text-primary)]">
             {t.heading}
