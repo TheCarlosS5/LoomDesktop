@@ -1469,6 +1469,13 @@ bool Dock::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
         result = 0;
         return true;
     }
+    // Explorer restarted (or started after Loom, at login): it forgot every app bar, so the
+    // space Loom reserves is gone and maximized windows would cover it. Register again.
+    static const UINT kTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+    if (msg == kTaskbarCreated) {
+        Reposition();
+        return false;
+    }
     switch (msg) {
         case sys::AppBar::kCallbackMessage:
             if (wp == ABN_POSCHANGED) Reposition();

@@ -67,6 +67,9 @@ public:
     std::function<void(const m3e::ii::Colors&)> on_theme;
     [[nodiscard]] const sys::MediaState& Media() const { return media_; }
     std::function<void(bool hidden)> on_fullscreen;
+    /// Windows only says when an app enters or leaves full screen (ABN_FULLSCREENAPP). When
+    /// Loom starts (or restarts after a crash) during a game or a video, ask once.
+    void CheckFullscreenNow();
     std::function<void(const sys::ActiveWindowInfo&)> on_foreground;
     /// ii: clicking the bar's left side toggles the left sidebar.
     std::function<void()> on_left_sidebar;
@@ -197,6 +200,8 @@ private:
     std::unique_ptr<ScreenCornerWindow> corner_right_;
     RECT monitor_{};
     bool hidden_for_fullscreen_ = false;
+    bool fullscreen_guessed_ = false;  // hidden by CheckFullscreenNow: Windows won't say when it ends
+    [[nodiscard]] bool ForegroundCoversMonitor() const;
     bool start_open_ = false;
 
     // Theme

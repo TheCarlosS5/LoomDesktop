@@ -34,3 +34,6 @@ secciones, interruptores, opciones segmentadas y muestras de color.
   - **Acerca de:** versión de `loom_version.h`.
 - **Selector de archivos:** para el sticker propio, el WAV y la foto.
 - **Claves de las opciones:** las identifican constantes `kChoice*` y `kSw*`.
+- **Ocultar la barra de tareas:** se aplica al momento ([[taskbar]]).
+- **Escala de interfaz:** el shell llama `AllowSetForegroundWindow(ASFW_ANY)` antes de reiniciarse,
+  para que la Configuración reabierta aparezca delante.

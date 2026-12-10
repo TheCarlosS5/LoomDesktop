@@ -2,6 +2,21 @@
 
 Todos los cambios relevantes de **LoomDesktop** se documentan en este archivo.
 
+## [1.7.1] — 2026-12-09
+
+**Uso diario sin sorpresas**: la barra de tareas de Windows, la pantalla completa y el arranque se comportan bien en todos los casos probados. Quien tenga la 1.7.0 recibe esta versión sola.
+
+### Correcciones
+- **El dock ya no flota encima de una franja vacía** cuando la barra de tareas de Windows estaba fijada. Si Explorer (al iniciar sesión) o el usuario quitan el «ocultar automáticamente» mientras Loom corre, Loom lo vuelve a aplicar en unos 2 s. Al salir, la barra vuelve fijada, como la tenía el usuario.
+- **Explorador reiniciado:** la barra y el dock vuelven a reservar su espacio. Antes, las ventanas maximizadas quedaban debajo de ellos.
+- **Loom arranca antes que Explorer** (inicio de sesión rápido): oculta la barra de Windows en cuanto Explorer aparece.
+- **Loom arranca con un juego o video a pantalla completa:** la barra y el dock se quedan apartados hasta que se cierre. Windows solo avisa cuando una app *entra* en pantalla completa.
+- **Barra de tareas conservada** (`--keep-taskbar` u opción desactivada): la píldora de la esquina ya no tapa el reloj de Windows.
+- **«Ocultar la barra de tareas de Windows»** se aplica al momento, en los dos sentidos, sin reiniciar Loom.
+- **Varios monitores:** solo se oculta la barra del monitor principal. Las de los otros monitores siguen ahí, ocultas automáticamente.
+- **Escala de interfaz:** tras reiniciarse, la Configuración vuelve a abrirse **delante** y no detrás de las demás ventanas.
+- **Actualizaciones:** si la comprobación automática o la descarga fallan (sin internet al arrancar, Wi-Fi tardío), Loom reintenta a los 10 min en vez de esperar 4 h.
+
 ## [1.7.0] — 2026-12-09
 
 **Actualizaciones automáticas**: Loom busca, descarga, verifica e instala sus versiones nuevas por sí mismo. Además se corrigen las issues #23–#30.

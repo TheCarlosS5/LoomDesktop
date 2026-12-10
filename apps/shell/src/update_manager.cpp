@@ -14,6 +14,7 @@ constexpr UINT kMsgRun = WM_APP + 1;
 constexpr UINT kFirstCheckMs = 40 * 1000;           // let Loom settle after start
 constexpr UINT kPeriodicMs = 4 * 60 * 60 * 1000;    // every 4 h (GitHub allows 60 calls/h)
 constexpr UINT kIdlePollMs = 60 * 1000;
+constexpr UINT kRetryMs = 10 * 60 * 1000;           // offline at boot, Wi-Fi late, GitHub hiccup
 constexpr DWORD kIdleInstallMs = 20 * 60 * 1000;    // 20 min without keyboard/mouse
 constexpr size_t kNotesChars = 900;
 
@@ -74,8 +75,8 @@ LRESULT CALLBACK UpdateManager::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
         return 0;
     }
     if (msg == WM_TIMER && self) {
-        if (wp == kTimerFirst) KillTimer(hwnd, kTimerFirst);
-        if (wp == kTimerFirst || wp == kTimerPeriodic) {
+        if (wp == kTimerFirst || wp == kTimerRetry) KillTimer(hwnd, wp);
+        if (wp == kTimerFirst || wp == kTimerPeriodic || wp == kTimerRetry) {
             const State s = self->status().state;
             if (self->auto_update_ && !self->busy_ && s != State::Ready && s != State::Applying && s != State::Downloading) {
                 self->StartWork(false, false);
@@ -186,6 +187,8 @@ void UpdateManager::Work(bool user, bool download_only, bool auto_download, bool
         if (!r.ok) {
             loom::core::LogWarn(L"Update check failed: " + r.error);
             Post([this, user, err = r.error] {
+                // Not 4 h later: the PC may simply have started before its Wi-Fi.
+                if (!user && hwnd_) SetTimer(hwnd_, kTimerRetry, kRetryMs, nullptr);
                 SetState([&](Status& s) {
                     // Background checks fail quietly (offline, rate limit): keep what was known.
                     if (user || s.state == State::Checking) s.state = user ? State::Error : State::Idle;
@@ -244,6 +247,7 @@ void UpdateManager::Work(bool user, bool download_only, bool auto_download, bool
     if (!d.ok) {
         loom::core::LogWarn(L"Update download failed: " + d.error);
         Post([this, err = d.error] {
+            if (hwnd_) SetTimer(hwnd_, kTimerRetry, kRetryMs, nullptr);
             SetState([&](Status& s) {
                 s.state = State::Error;
                 s.error = err;

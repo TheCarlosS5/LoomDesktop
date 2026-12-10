@@ -55,3 +55,14 @@ Cosas que ya fallaron. Léelo antes de tocar ventanas o hablar con Windows.
 18. **Escapes en scripts de edición.** Al editar C++ con Python desde una heredoc de Bash, `\n` y `\\` se
     pueden convertir en saltos reales y romper literales. Escribe el script en un archivo con cadenas
     crudas de Python (`r"..."`), o usa la herramienta de edición.
+19. **Quitar el auto-ocultar con la barra de tareas oculta** deja reservada su franja en el área de
+    trabajo: el dock flota encima de un hueco vacío. Explorer lo hace al iniciar sesión, después de que
+    Loom arranque. [[taskbar]] lo vigila y lo reaplica.
+20. **Explorer olvida todas las AppBars al reiniciarse.** Hay que volver a registrarlas en
+    `TaskbarCreated` ([[appbar]]).
+21. **Winlogon reinicia Explorer en ~2 s** si se mata, así que «Loom antes que Explorer» casi no se puede
+    reproducir a mano. Un Explorer matado tampoco guarda un cambio de auto-ocultar recién hecho.
+22. **`ABN_FULLSCREENAPP` solo avisa de cambios.** Si Loom arranca con un juego ya a pantalla completa,
+    nunca llega: [[ii_bar]] lo revisa al arrancar.
+23. **Un proceso recién lanzado no puede pasar al frente.** Antes de reiniciarse, el proceso que tiene
+    el clic del usuario debe llamar `AllowSetForegroundWindow` ([[settings_window]]).

@@ -17,3 +17,5 @@ maximizadas se paran ahí.
   registrar la AppBar al reposicionar.
 - **Avisos:** `ABN_POSCHANGED` y `ABN_FULLSCREENAPP` llegan por `kCallbackMessage`.
 - **Si Loom muere:** Explorer suelta la reserva.
+- **Explorer reiniciado (v1.7.1):** [[ii_bar]] y [[dock]] escuchan `TaskbarCreated` y se reposicionan;
+  sin eso las reservas se perdían y las ventanas maximizadas quedaban debajo.

@@ -85,6 +85,11 @@ Resumen de los hitos de `docs/BITACORA.md`; los detalles están allí.
     - Panel derecho estilo Pixel: notificaciones que se deslizan, deslizadores plegables, botones en
       páginas.
     - CI en `windows-2022`.
+15. **2026-12-09 (v1.7.1):** casos de uso diario.
+    - La barra de tareas fijada ya no deja el dock flotando ([[taskbar]]).
+    - Reservas tras reiniciar Explorer ([[appbar]]), arranque durante pantalla completa ([[ii_bar]]).
+    - Píldora con la barra de Windows visible ([[corner_pill]]), opción en vivo, varios monitores.
+    - Configuración delante tras cambiar la escala, reintento del actualizador sin internet.
 
 **Meta a largo plazo (nivel crDroid):**
 - Personalización profunda tipo Custom ROM: más relojes, más widgets, tonos de notificación, barra

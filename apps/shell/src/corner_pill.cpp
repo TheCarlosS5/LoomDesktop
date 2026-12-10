@@ -1,5 +1,7 @@
 #include "corner_pill.h"
 
+#include "loom/sys/taskbar.h"
+
 #include <shldisp.h>
 #include <wrl/client.h>
 
@@ -13,6 +15,19 @@ using namespace loom::m3e;
 namespace iis = loom::m3e::ii;
 
 namespace {
+
+/// Explorer's taskbar is on screen along the bottom (Loom keeps it, or it is not hidden yet).
+/// An auto-hidden one only peeks 2 px and does not count.
+bool WindowsTaskbarShown() {
+    const HWND tray = sys::FindExplorerTrayWindow();
+    if (!tray || !IsWindowVisible(tray)) return false;
+    RECT r{};
+    GetWindowRect(tray, &r);
+    HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(monitor, &mi);
+    return r.top > mi.rcMonitor.top && r.top < mi.rcMonitor.bottom - 8 && r.bottom >= mi.rcMonitor.bottom - 8;
+}
 
 constexpr float kElev = 8.0f;
 constexpr float kPillH = 42.0f;
@@ -158,7 +173,9 @@ void CornerPill::SetForegroundHwnd(HWND hwnd) {
 
 void CornerPill::ApplyVisibility() {
     if (!Hwnd()) return;
-    if (enabled_ && !fullscreen_hidden_ && !borderless_hidden_) {
+    // Windows' own taskbar already has the language and Show desktop in that corner: the
+    // pill would sit on top of its clock.
+    if (enabled_ && !fullscreen_hidden_ && !borderless_hidden_ && !WindowsTaskbarShown()) {
         Reposition();
         Show();
         RequestFrame();
@@ -277,6 +294,11 @@ void CornerPill::OnPointerUp(PointerButton button, float x, float y) {
 }
 
 bool CornerPill::OnMessage(UINT msg, WPARAM, LPARAM, LRESULT& result) {
+    if (msg == WM_SETTINGCHANGE) {
+        // The taskbar was hidden, shown or switched to auto-hide: the work area changed.
+        ApplyVisibility();
+        return false;
+    }
     if (msg == WM_DISPLAYCHANGE || msg == WM_DPICHANGED) {
         Reposition();
         result = 0;

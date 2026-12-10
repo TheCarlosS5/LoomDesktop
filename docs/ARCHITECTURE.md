@@ -41,9 +41,15 @@ does not replace or patch Windows' shell:
 
 - Start, Alt+Tab, Task View and toasts stay. The bar reserves its edge with the documented AppBar API
   (`SHAppBarMessage`), so maximized windows end below it.
-- The one exception: while Loom runs, Explorer's taskbar is hidden so the ii dock takes its place
-  (`TaskbarHider`: taskbar auto-hide on, taskbar windows hidden, re-hidden on `TaskbarCreated` and when
-  Explorer shows them). The user's original setting is saved to `%LOCALAPPDATA%\LoomDesktop\taskbar-restore`
+- The one exception: while Loom runs, Explorer's primary taskbar is hidden so the ii dock takes its place
+  (`TaskbarHider`: taskbar auto-hide on, `Shell_TrayWnd` hidden, re-hidden on `TaskbarCreated` and when
+  Explorer shows it; secondary-monitor taskbars stay, auto-hidden). A helper window keeps watching:
+  `WM_SETTINGCHANGE(SPI_SETWORKAREA)` plus a 2 s timer for the first 2 minutes re-apply auto-hide if
+  Explorer (at sign-in) or the user turns it off. Otherwise the work area reserves the taskbar strip again
+  and the dock floats above an empty band. The new choice is written to `taskbar-restore`. If Explorer is
+  not up yet, hiding waits for `TaskbarCreated`. After an Explorer restart the bar and dock re-register
+  their AppBars on `TaskbarCreated`, because Explorer forgets them. The setting applies live from
+  Settings. The user's original setting is saved to `%LOCALAPPDATA%\LoomDesktop\taskbar-restore`
   before anything changes and restored on exit, from the crash handler, by `loom-host` when the shell
   dies, on the next start, or with `loom-shell --restore-taskbar`. `--keep-taskbar` opts out. Tray icons
   are not visible meanwhile (Loom has no tray yet).
