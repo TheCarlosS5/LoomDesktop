@@ -92,38 +92,50 @@ colors:
   seed-mono-light-strong: "#000000"
 typography:
   display:
-    fontFamily: "Bricolage Grotesque, Albert Sans, sans-serif"
-    fontSize: "2.85rem"
+    fontFamily: "Spectral, Georgia, serif"
+    fontSize: "3.6rem"
     fontWeight: 700
     lineHeight: 1.02
-    letterSpacing: "-0.035em"
+    letterSpacing: "-0.03em"
   headline:
-    fontFamily: "Bricolage Grotesque, Albert Sans, sans-serif"
+    fontFamily: "Spectral, Georgia, serif"
     fontSize: "3rem"
     fontWeight: 700
     lineHeight: 1.04
     letterSpacing: "-0.03em"
   title:
-    fontFamily: "Bricolage Grotesque, Albert Sans, sans-serif"
+    fontFamily: "Spectral, Georgia, serif"
     fontSize: "1.5rem"
     fontWeight: 600
     lineHeight: 1.25
     letterSpacing: "-0.02em"
   body:
-    fontFamily: "Albert Sans, system-ui, -apple-system, sans-serif"
-    fontSize: "0.9375rem"
+    fontFamily: "Hanken Grotesk, system-ui, -apple-system, sans-serif"
+    fontSize: "18.5px"
     fontWeight: 400
     lineHeight: 1.625
     letterSpacing: "0em"
+  body-xl:
+    fontFamily: "Hanken Grotesk, system-ui, -apple-system, sans-serif"
+    fontSize: "19.5px"
+    fontWeight: 400
+    lineHeight: 1.625
+    letterSpacing: "0em"
+  body-mobile:
+    fontFamily: "Hanken Grotesk, system-ui, -apple-system, sans-serif"
+    fontSize: "16px"
+    fontWeight: 400
+    lineHeight: 1.6
+    letterSpacing: "0em"
   label:
-    fontFamily: "Albert Sans, system-ui, -apple-system, sans-serif"
-    fontSize: "0.8125rem"
+    fontFamily: "Hanken Grotesk, system-ui, -apple-system, sans-serif"
+    fontSize: "0.875rem"
     fontWeight: 500
     lineHeight: 1.2
     letterSpacing: "0em"
   mono-spec:
     fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, monospace"
-    fontSize: "0.75rem"
+    fontSize: "11px"
     fontWeight: 500
     lineHeight: 1.2
     letterSpacing: "0.06em"

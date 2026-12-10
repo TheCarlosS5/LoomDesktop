@@ -26,11 +26,11 @@ export function FaqSection({ lang }: FaqSectionProps) {
           </p>
         </div>
 
-        <div className="lg:col-span-8 hairline-t">
+        <div className="lg:col-span-8 glass-panel rounded-2xl px-5 sm:px-7 divide-y divide-[var(--border-subtle)]">
           {FAQ_ITEMS.map((item) => {
             const isOpen = openId === item.id;
             return (
-              <div key={item.id} className="hairline-b">
+              <div key={item.id}>
                 <button
                   type="button"
                   onClick={() => setOpenId(isOpen ? '' : item.id)}
