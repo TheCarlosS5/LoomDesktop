@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowDownToLine,
-  ArrowUpRight,
   Code2,
   Compass,
   FolderOpen,
@@ -15,7 +15,6 @@ import {
 import { COPY, HCT_SEEDS, HctSeed, Lang, ThemePreset } from '../data/content';
 import {
   formatBytes,
-  GITHUB_REPO_URL,
   GithubRelease,
   ReleaseAsset,
 } from '../hooks/useGithubRelease';
@@ -114,7 +113,6 @@ function buildNormalizedClipPath(
   return parts.join(' ');
 }
 
-// 1200x650 canvas geometry faithful to the user's interlocking Hero sketch
 const TILE_TITLE_PTS: Point[] = [
   [0, 0],
   [594, 0],
@@ -160,10 +158,10 @@ const BOXES = {
 
 const DOCK_APPS = [
   { id: 'terminal', label: 'Terminal', icon: Terminal },
-  { id: 'files', label: 'Explorer', icon: FolderOpen },
-  { id: 'browser', label: 'Brave', icon: Compass },
-  { id: 'code', label: 'VS Code', icon: Code2 },
-  { id: 'settings', label: 'Loom', icon: Settings },
+  { id: 'files', label: 'Archivos', icon: FolderOpen },
+  { id: 'browser', label: 'Navegador', icon: Compass },
+  { id: 'code', label: 'Editor', icon: Code2 },
+  { id: 'settings', label: 'Ajustes', icon: Settings },
 ] as const;
 
 export function InterlockingHero({
@@ -218,7 +216,7 @@ export function InterlockingHero({
     setActiveApp(appId);
     setBouncingApp(null);
     window.requestAnimationFrame(() => setBouncingApp(appId));
-    flashOsd(`${appLabel} · WindowFX`);
+    flashOsd(`${t.sandbox.osdApp} · ${appLabel}`);
   }
 
   const activeSurface =
@@ -246,18 +244,18 @@ export function InterlockingHero({
     if (barStyle === 'pills') {
       return (
         <div className="flex items-center justify-between gap-2 w-full">
-          <div className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-medium flex items-center gap-1.5 ${pillBase}`}>
+          <div className={`px-3 py-1 rounded-full text-xs font-medium flex items-center gap-1.5 ${pillBase}`}>
             <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: 'var(--accent)' }} />
             <span className="truncate">{isGlass ? 'Finder' : 'Escritorio 1'}</span>
           </div>
           {!compact && (
-            <div className={`hidden sm:flex px-3 py-1 rounded-full text-[11px] font-mono items-center gap-1.5 ${pillBase}`}>
-              <Music className="w-3 h-3 shrink-0" style={{ color: 'var(--accent)' }} />
-              <span className="tabular-nums">LRCLIB · 120 FPS</span>
+            <div className={`hidden sm:flex px-3 py-1 rounded-full text-xs font-medium items-center gap-1.5 ${pillBase}`}>
+              <Music className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+              <span>{lang === 'es' ? 'Música en vivo' : 'Now Playing'}</span>
             </div>
           )}
-          <div className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-mono flex items-center gap-1.5 tabular-nums ${pillBase}`}>
-            <Wifi className="w-3 h-3 shrink-0" style={{ color: 'var(--accent)' }} />
+          <div className={`px-3 py-1 rounded-full text-xs font-mono flex items-center gap-1.5 tabular-nums ${pillBase}`}>
+            <Wifi className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
             <span>12:47</span>
           </div>
         </div>
@@ -266,7 +264,7 @@ export function InterlockingHero({
 
     return (
       <div
-        className={`w-full px-3.5 py-1.5 flex items-center justify-between text-[11px] transition-all duration-200 ${
+        className={`w-full px-3.5 py-1.5 flex items-center justify-between text-xs transition-all duration-200 ${
           barStyle === 'floating' ? 'rounded-full' : 'rounded-lg'
         } ${pillBase}`}
       >
@@ -280,7 +278,7 @@ export function InterlockingHero({
           <span className="w-1.5 h-1.5 rounded-full bg-white/30" />
         </div>
         <div className="flex items-center gap-2 font-mono tabular-nums">
-          <Wifi className="w-3 h-3" style={{ color: 'var(--accent)' }} />
+          <Wifi className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
           <span>12:47</span>
         </div>
       </div>
@@ -343,7 +341,6 @@ export function InterlockingHero({
 
         {/* DESKTOP INTERLOCKING HERO (lg+) */}
         <div className="hidden lg:block relative w-full aspect-[1200/650]">
-          {/* Base fills underneath clipped HTML tiles */}
           <svg
             viewBox="0 0 1200 650"
             className="absolute inset-0 w-full h-full pointer-events-none"
@@ -355,9 +352,9 @@ export function InterlockingHero({
             <path d={paths.productSvg} fill="var(--accent)" />
           </svg>
 
-          {/* TILE 1: Committed Alabaster Editorial Title + Thumb + Text + 2 Buttons */}
+          {/* TILE 1: Consumer-First Title + Thumb + Copy + 2 CTAs */}
           <div
-            className="hero-tile absolute flex flex-col justify-center gap-6 xl:gap-7 p-6 xl:p-8"
+            className="hero-tile absolute flex flex-col justify-center gap-5 xl:gap-7 p-6 xl:p-8"
             style={{
               left: '0%',
               top: '0%',
@@ -367,13 +364,12 @@ export function InterlockingHero({
               color: 'var(--hero-title-ink)',
             }}
           >
-            <h1 className="font-display font-bold text-[2.25rem] xl:text-[2.85rem] leading-[1.02] tracking-[-0.035em] max-w-[13ch]">
+            <h1 className="font-display font-bold text-[2.45rem] xl:text-[3.05rem] leading-[1.01] tracking-[-0.035em] max-w-[12ch]">
               {t.title}
             </h1>
 
-            <div className="grid grid-cols-[106px_1fr] xl:grid-cols-[114px_1fr] gap-4 items-stretch pr-[10%]">
-              {/* Emblem Thumb */}
-              <div className="rounded-2xl bg-[#11131A] text-[#F2F1EC] border border-black/15 p-2.5 xl:p-3 flex flex-col items-center justify-between text-center">
+            <div className="grid grid-cols-[110px_1fr] xl:grid-cols-[118px_1fr] gap-4 items-stretch pr-[10%]">
+              <div className="rounded-2xl bg-[#11131A] text-[#F2F1EC] border border-black/15 p-3 flex flex-col items-center justify-between text-center">
                 <img
                   src="./media/logo.png"
                   alt="LoomDesktop"
@@ -381,21 +377,20 @@ export function InterlockingHero({
                 />
                 <div>
                   <div
-                    className="font-mono text-[11px] xl:text-xs font-semibold tabular-nums"
+                    className="font-mono text-xs font-semibold tabular-nums"
                     style={{ color: 'var(--accent)' }}
                   >
                     {t.thumbValue}
                   </div>
-                  <div className="text-[10px] text-white/70 leading-tight mt-0.5 font-mono">
+                  <div className="text-[11.5px] text-white/75 leading-tight mt-0.5">
                     {t.thumbSub}
                   </div>
                 </div>
               </div>
 
-              {/* Description + 2 CTA Buttons (theme-aware contrast tokens) */}
               <div className="flex flex-col justify-between gap-3">
                 <p
-                  className="text-[12.5px] xl:text-[13.5px] leading-relaxed"
+                  className="text-[13px] xl:text-sm leading-relaxed"
                   style={{ color: 'var(--hero-title-muted)' }}
                 >
                   {t.description}
@@ -403,7 +398,7 @@ export function InterlockingHero({
                 <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={setupAsset.browser_download_url}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs xl:text-[13px] font-semibold transition-opacity hover:opacity-90"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs xl:text-sm font-semibold transition-opacity hover:opacity-90"
                     style={{
                       backgroundColor: 'var(--hero-cta-bg)',
                       color: 'var(--hero-cta-ink)',
@@ -413,17 +408,15 @@ export function InterlockingHero({
                     <span>{t.btnPrimary}</span>
                   </a>
                   <a
-                    href={GITHUB_REPO_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs xl:text-[13px] font-medium transition-colors"
+                    href="#presets"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs xl:text-sm font-medium transition-colors"
                     style={{
                       color: 'var(--hero-title-ink)',
                       border: '1px solid var(--hero-title-border)',
                     }}
                   >
                     <span>{t.btnSecondary}</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <ArrowDown className="w-3.5 h-3.5" strokeWidth={1.9} />
                   </a>
                 </div>
               </div>
@@ -441,7 +434,6 @@ export function InterlockingHero({
               clipPath: 'url(#clip-hero-top-image)',
             }}
           >
-            {/* Full capture framed cleanly without slicing the right-hand 12:47 clock */}
             <div className="flex-1 min-h-0 overflow-hidden bg-[#0A0C12] flex items-center justify-center">
               <img
                 key={activeSurface.src}
@@ -451,8 +443,7 @@ export function InterlockingHero({
               />
             </div>
 
-            {/* Dedicated bottom surface-switcher rail — never covers the real Loom Dock */}
-            <div className="shrink-0 h-11 pl-[11%] pr-[28%] flex items-center bg-[#12141A] border-t border-white/10">
+            <div className="shrink-0 h-11 pl-[11%] pr-[26%] flex items-center bg-[#12141A] border-t border-white/10">
               <div
                 role="tablist"
                 aria-label="Vistas reales de LoomDesktop"
@@ -467,10 +458,10 @@ export function InterlockingHero({
                       role="tab"
                       aria-selected={selected}
                       onClick={() => setSurfaceId(tab.id)}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-medium transition-colors cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                         selected
-                          ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                          : 'text-white/75 hover:text-white'
+                          ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-semibold'
+                          : 'text-white/80 hover:text-white'
                       }`}
                     >
                       {tab.label}
@@ -481,7 +472,7 @@ export function InterlockingHero({
             </div>
           </div>
 
-          {/* TILE 3: Interactive Live Loom Shell Sandbox (proportional width, zero nested card) */}
+          {/* TILE 3: Interactive Live Loom Desktop Sandbox */}
           <div
             className="hero-tile absolute flex flex-col justify-between p-[2.2%] xl:p-6 text-[#F2F1EC]"
             style={{
@@ -492,8 +483,7 @@ export function InterlockingHero({
               clipPath: 'url(#clip-hero-bottom-image)',
             }}
           >
-            {/* Upper shoulder (proportionally inside x: 0..52% under Tile 1) */}
-            <div className="w-[52%] flex items-center justify-between gap-2">
+            <div className="w-[53%] flex items-center justify-between gap-2">
               <div className="flex items-center gap-1">
                 {t.sandbox.styles.map((st) => {
                   const active = barStyle === st.id;
@@ -502,10 +492,10 @@ export function InterlockingHero({
                       key={st.id}
                       type="button"
                       onClick={() => handleBarStyle(st.id as BarStyle, st.label)}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-mono transition-colors cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-full text-xs transition-colors cursor-pointer ${
                         active
                           ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-semibold'
-                          : 'bg-white/7 text-white/80 hover:text-white border border-white/10'
+                          : 'bg-white/8 text-white/85 hover:text-white border border-white/10'
                       }`}
                     >
                       {st.label}
@@ -514,9 +504,9 @@ export function InterlockingHero({
                 })}
               </div>
 
-              <div className="flex items-center gap-1.5" role="group" aria-label={t.sandbox.hctLabel}>
-                <span className="text-[10.5px] font-mono text-white/65 mr-0.5 hidden xl:inline">
-                  HCT
+              <div className="flex items-center gap-1.5" role="group" aria-label={t.sandbox.colorLabel}>
+                <span className="text-xs text-white/70 mr-0.5 hidden xl:inline">
+                  {t.sandbox.colorLabel}
                 </span>
                 {HCT_SEEDS.map((s) => {
                   const selected = seed === s.id;
@@ -542,26 +532,20 @@ export function InterlockingHero({
               </div>
             </div>
 
-            {/* Proportional micro-desktop directly on Tile 3 (no nested card border, safe at 1024px–1440px+) */}
             <div className="w-[74%] pt-2 border-t border-white/10 flex flex-col justify-between gap-2.5">
               {renderLiveBar()}
 
-              <div className="h-6 flex items-center justify-center">
+              <div className="h-7 flex items-center justify-center">
                 <div
-                  className={`inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-black border border-white/15 text-[11px] font-mono text-white transition-all duration-200 ${
-                    osdMessage ? 'opacity-100 scale-100' : 'opacity-80 scale-95'
+                  className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-black border border-white/15 text-xs text-white transition-all duration-200 ${
+                    osdMessage ? 'opacity-100 scale-100' : 'opacity-85 scale-95'
                   }`}
                 >
                   <span
                     className="w-1.5 h-1.5 rounded-full shrink-0"
                     style={{ backgroundColor: 'var(--accent)' }}
                   />
-                  <span className="truncate">
-                    {osdMessage ??
-                      (lang === 'es'
-                        ? 'Prueba un color HCT, cambia la barra o pulsa el Dock'
-                        : 'Click an HCT seed, switch the bar or launch a Dock app')}
-                  </span>
+                  <span className="truncate">{osdMessage ?? t.sandbox.idleHint}</span>
                 </div>
               </div>
 
@@ -569,7 +553,7 @@ export function InterlockingHero({
             </div>
           </div>
 
-          {/* TILE 4: Committed Dynamic HCT Accent Product Tile (inner wrapper makes % padding relative to tile width) */}
+          {/* TILE 4: Committed Dynamic Accent Download Tile */}
           <div
             className="hero-tile absolute"
             style={{
@@ -581,10 +565,10 @@ export function InterlockingHero({
               color: 'var(--accent-ink)',
             }}
           >
-            <div className="w-full h-full flex flex-col justify-end gap-2 xl:gap-3 pl-[32%] pr-[6%] pb-[6%]">
-              <div className="flex items-start justify-between gap-2 pl-[12%]">
+            <div className="w-full h-full flex flex-col justify-end gap-2 xl:gap-3 pl-[31%] pr-[5.5%] pb-[5.5%]">
+              <div className="flex items-start justify-between gap-2 pl-[16%]">
                 <div className="min-w-0">
-                  <div className="inline-flex items-center gap-1.5 text-[10px] xl:text-[11px] font-mono font-semibold opacity-85">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-medium opacity-85">
                     <span
                       className="w-1.5 h-1.5 rounded-full shrink-0"
                       style={{ backgroundColor: 'var(--accent-ink)' }}
@@ -596,8 +580,8 @@ export function InterlockingHero({
                   <div className="font-display font-extrabold text-xl xl:text-[1.75rem] leading-tight mt-0.5 tabular-nums">
                     {release.tag_name}
                   </div>
-                  <div className="text-[10.5px] xl:text-xs font-medium opacity-85 tabular-nums">
-                    Win 11 x64 · {formatBytes(setupAsset.size)}
+                  <div className="text-xs font-medium opacity-85 tabular-nums">
+                    {formatBytes(setupAsset.size)} · 64 bits
                   </div>
                 </div>
                 <img
@@ -608,21 +592,21 @@ export function InterlockingHero({
               </div>
 
               <div className="space-y-1.5 xl:space-y-2">
-                <div className="flex items-center gap-1.5 text-[10px] xl:text-[11px] font-medium opacity-90 pl-[4%]">
+                <div className="flex items-center gap-1.5 text-xs font-medium opacity-90 pl-[4%]">
                   <ShieldCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
-                  <span>{t.productVerified}</span>
+                  <span className="truncate">{t.productVerified}</span>
                 </div>
                 <div className="flex items-center gap-1.5 xl:gap-2">
                   <a
                     href={setupAsset.browser_download_url}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-full text-[11px] xl:text-xs font-semibold bg-[#0B0C0E] text-[#F5F4F0] hover:bg-[#191C24] transition-colors whitespace-nowrap"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 xl:px-3 py-2 rounded-full text-xs font-semibold bg-[#0B0C0E] text-[#F5F4F0] hover:bg-[#191C24] transition-colors whitespace-nowrap"
                   >
                     <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
                     <span>{t.productSetup}</span>
                   </a>
                   <a
                     href={portableAsset.browser_download_url}
-                    className="inline-flex items-center justify-center gap-1 px-2.5 xl:px-3 py-1.5 xl:py-2 rounded-full text-[11px] xl:text-xs font-semibold border border-current/30 hover:bg-black/10 transition-colors whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-1 px-2.5 xl:px-3 py-2 rounded-full text-xs font-semibold border border-current/30 hover:bg-black/10 transition-colors whitespace-nowrap"
                     title={portableAsset.name}
                   >
                     <Package className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
@@ -633,7 +617,6 @@ export function InterlockingHero({
             </div>
           </div>
 
-          {/* Crisp 1px interlocking seam lines rendered OVER all four clipped tiles */}
           <svg
             viewBox="0 0 1200 650"
             className="absolute inset-0 w-full h-full pointer-events-none z-10"
@@ -648,7 +631,6 @@ export function InterlockingHero({
 
         {/* MOBILE / TABLET RESPONSIVE STACK (< lg) */}
         <div className="lg:hidden grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          {/* Mobile Title Card */}
           <div
             className="sm:col-span-2 rounded-3xl p-6 space-y-5 border border-[var(--border-subtle)]"
             style={{
@@ -656,7 +638,7 @@ export function InterlockingHero({
               color: 'var(--hero-title-ink)',
             }}
           >
-            <h1 className="font-display font-bold text-3xl sm:text-4xl leading-[1.04] tracking-[-0.03em]">
+            <h1 className="font-display font-bold text-3xl sm:text-4xl leading-[1.03] tracking-[-0.03em]">
               {t.title}
             </h1>
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3.5">
@@ -669,7 +651,7 @@ export function InterlockingHero({
                   >
                     {t.thumbValue}
                   </div>
-                  <div className="text-[10.5px] font-mono text-white/70">{t.thumbSub}</div>
+                  <div className="text-xs text-white/75">{t.thumbSub}</div>
                 </div>
               </div>
               <p className="text-sm leading-relaxed" style={{ color: 'var(--hero-title-muted)' }}>
@@ -689,19 +671,16 @@ export function InterlockingHero({
                 <span>{t.btnPrimary}</span>
               </a>
               <a
-                href={GITHUB_REPO_URL}
-                target="_blank"
-                rel="noreferrer"
+                href="#presets"
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-sm font-medium"
                 style={{ border: '1px solid var(--hero-title-border)' }}
               >
                 <span>{t.btnSecondary}</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
+                <ArrowDown className="w-3.5 h-3.5" />
               </a>
             </div>
           </div>
 
-          {/* Mobile Live Capture Card (object-contain so clock & dock stay unclipped) */}
           <div className="rounded-3xl overflow-hidden border border-[var(--border-subtle)] bg-[#0E1016] flex flex-col">
             <div className="aspect-[16/9] overflow-hidden bg-black">
               <img
@@ -710,13 +689,13 @@ export function InterlockingHero({
                 className="w-full h-full object-contain"
               />
             </div>
-            <div className="p-2.5 flex flex-wrap gap-1 bg-[#12141A] border-t border-white/10">
+            <div className="p-2.5 flex flex-wrap gap-1.5 bg-[#12141A] border-t border-white/10">
               {t.surfaceTabs.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setSurfaceId(tab.id)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono ${
+                  className={`px-3 py-1 rounded-full text-xs ${
                     tab.id === activeSurface.id
                       ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-semibold'
                       : 'text-white/80 bg-white/8'
@@ -728,7 +707,6 @@ export function InterlockingHero({
             </div>
           </div>
 
-          {/* Mobile Product Accent Card */}
           <div
             className="rounded-3xl p-5 flex flex-col justify-between gap-4"
             style={{
@@ -738,14 +716,14 @@ export function InterlockingHero({
           >
             <div className="flex items-start justify-between">
               <div>
-                <div className="font-mono text-xs font-semibold opacity-85">
+                <div className="text-xs font-semibold opacity-85">
                   {isLive ? t.productLive : t.productCached}
                 </div>
                 <div className="font-display font-extrabold text-2xl mt-0.5 tabular-nums">
                   {release.tag_name}
                 </div>
                 <div className="text-xs opacity-85 tabular-nums">
-                  Win 11 x64 · {formatBytes(setupAsset.size)}
+                  {formatBytes(setupAsset.size)} · {t.productVerified}
                 </div>
               </div>
               <ShieldCheck className="w-5 h-5" />
@@ -768,7 +746,6 @@ export function InterlockingHero({
             </div>
           </div>
 
-          {/* Mobile Interactive Sandbox with full parity (bar styles + HCT + OSD + Dock) */}
           <div className="sm:col-span-2 rounded-3xl p-4 bg-[#13151C] text-[#F2F1EC] border border-[var(--border-subtle)] space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-1">
@@ -779,10 +756,10 @@ export function InterlockingHero({
                       key={st.id}
                       type="button"
                       onClick={() => handleBarStyle(st.id as BarStyle, st.label)}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-mono ${
+                      className={`px-2.5 py-1 rounded-full text-xs ${
                         active
                           ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-semibold'
-                          : 'bg-white/8 text-white/80'
+                          : 'bg-white/8 text-white/85'
                       }`}
                     >
                       {st.label}
@@ -813,17 +790,12 @@ export function InterlockingHero({
             {renderLiveBar(true)}
 
             <div className="flex items-center justify-center">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black border border-white/15 text-[11px] font-mono text-white/90">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black border border-white/15 text-xs text-white/90">
                 <span
                   className="w-1.5 h-1.5 rounded-full shrink-0"
                   style={{ backgroundColor: 'var(--accent)' }}
                 />
-                <span>
-                  {osdMessage ??
-                    (lang === 'es'
-                      ? 'Pulsa un color HCT o icono del Dock'
-                      : 'Tap an HCT seed or Dock icon')}
-                </span>
+                <span>{osdMessage ?? t.sandbox.mobileHint}</span>
               </div>
             </div>
 
