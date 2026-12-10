@@ -87,7 +87,7 @@ export function GallerySection({ lang }: GallerySectionProps) {
         </div>
 
         <div className="space-y-4">
-          <div className="relative aspect-[16/9] w-full rounded-2xl overflow-hidden border border-[var(--border-strong)] bg-black">
+          <div className="glass-reveal relative aspect-[16/9] w-full rounded-2xl overflow-hidden border border-[var(--border-strong)] bg-black shadow-[var(--shadow-elevated)]">
             <img
               key={current.id}
               src={current.src}

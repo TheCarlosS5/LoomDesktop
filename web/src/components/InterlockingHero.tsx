@@ -180,6 +180,7 @@ export function InterlockingHero({
   const [activeApp, setActiveApp] = useState<string>('code');
   const [bouncingApp, setBouncingApp] = useState<string | null>(null);
   const [osdMessage, setOsdMessage] = useState<string | null>(null);
+  const [glintTick, setGlintTick] = useState<number>(0);
   const osdTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -188,6 +189,7 @@ export function InterlockingHero({
     } else if (surfaceId === 'glass') {
       setSurfaceId('m3e');
     }
+    setGlintTick((n) => n + 1);
   }, [theme]);
 
   useEffect(() => {
@@ -199,12 +201,21 @@ export function InterlockingHero({
   function flashOsd(msg: string) {
     setOsdMessage(msg);
     if (osdTimerRef.current) window.clearTimeout(osdTimerRef.current);
-    osdTimerRef.current = window.setTimeout(() => setOsdMessage(null), 2200);
+    osdTimerRef.current = window.setTimeout(() => setOsdMessage(null), 2400);
   }
 
   function handleSeedPick(nextSeed: HctSeed, label: string) {
     onChangeSeed(nextSeed);
+    setGlintTick((n) => n + 1);
     flashOsd(`${t.sandbox.osdSeed} · ${label}`);
+  }
+
+  function handlePointerGlass(e: React.PointerEvent<HTMLDivElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    e.currentTarget.style.setProperty('--mx', `${x.toFixed(1)}%`);
+    e.currentTarget.style.setProperty('--my', `${y.toFixed(1)}%`);
   }
 
   function handleBarStyle(nextStyle: BarStyle, label: string) {
@@ -237,9 +248,8 @@ export function InterlockingHero({
 
   const renderLiveBar = (compact = false) => {
     const isGlass = theme === 'glass-dark';
-    const pillBase = isGlass
-      ? 'bg-white/12 border border-white/20 backdrop-blur-md text-white'
-      : 'bg-[#1D202A] border border-white/12 text-[#F2F1EC]';
+    const pillBase =
+      'bg-white/8 border border-white/15 backdrop-blur-md text-[#F4F1E8] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]';
 
     if (barStyle === 'pills') {
       return (
@@ -298,8 +308,8 @@ export function InterlockingHero({
             onClick={() => handleDockClick(app.id, app.label)}
             title={app.label}
             aria-label={app.label}
-            className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-150 hover:-translate-y-1 hover:scale-110 cursor-pointer ${
-              isBouncing ? 'animate-dock-spring' : ''
+            className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 hover:-translate-y-1 hover:scale-110 cursor-pointer ${
+              isBouncing ? 'animate-dock-lift' : ''
             }`}
             style={{
               backgroundColor: isOpen ? 'var(--accent)' : 'rgba(255,255,255,0.08)',
@@ -369,7 +379,10 @@ export function InterlockingHero({
             </h1>
 
             <div className="grid grid-cols-[110px_1fr] xl:grid-cols-[118px_1fr] gap-4 items-stretch pr-[10%]">
-              <div className="rounded-2xl bg-[#11131A] text-[#F2F1EC] border border-black/15 p-3 flex flex-col items-center justify-between text-center">
+              <div
+                className="rounded-2xl text-[#F4F1E8] border border-black/15 p-3 flex flex-col items-center justify-between text-center"
+                style={{ backgroundColor: 'var(--surface-hero-image-a)' }}
+              >
                 <img
                   src="./media/logo.png"
                   alt="LoomDesktop"
@@ -398,7 +411,7 @@ export function InterlockingHero({
                 <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={setupAsset.browser_download_url}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs xl:text-sm font-semibold transition-opacity hover:opacity-90"
+                    className="glass-glint inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs xl:text-sm font-semibold transition-opacity hover:opacity-95"
                     style={{
                       backgroundColor: 'var(--hero-cta-bg)',
                       color: 'var(--hero-cta-ink)',
@@ -443,7 +456,10 @@ export function InterlockingHero({
               />
             </div>
 
-            <div className="shrink-0 h-11 pl-[11%] pr-[26%] flex items-center bg-[#12141A] border-t border-white/10">
+            <div
+              className="shrink-0 h-11 pl-[11%] pr-[26%] flex items-center border-t border-white/10"
+              style={{ backgroundColor: 'var(--bg-band)' }}
+            >
               <div
                 role="tablist"
                 aria-label="Vistas reales de LoomDesktop"
@@ -472,18 +488,32 @@ export function InterlockingHero({
             </div>
           </div>
 
-          {/* TILE 3: Interactive Live Loom Desktop Sandbox */}
+          {/* TILE 3: Interactive Live Loom Desktop Sandbox with cursor-reactive Glass sheen */}
           <div
-            className="hero-tile absolute flex flex-col justify-between p-[2.2%] xl:p-6 text-[#F2F1EC]"
+            onPointerMove={handlePointerGlass}
+            className="hero-tile glass-reactive absolute flex flex-col justify-between p-[2.2%] xl:p-6 text-[#F4F1E8]"
             style={{
               left: '0%',
               top: '57.53%',
               width: '80.0%',
               height: '42.46%',
               clipPath: 'url(#clip-hero-bottom-image)',
+              backdropFilter: 'blur(var(--backdrop-blur))',
+              WebkitBackdropFilter: 'blur(var(--backdrop-blur))',
             }}
           >
-            <div className="w-[53%] flex items-center justify-between gap-2">
+            {glintTick > 0 && (
+              <span
+                key={`g3-${glintTick}`}
+                aria-hidden="true"
+                className="animate-glass-sweep pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(112deg, transparent 32%, var(--glass-sheen) 50%, transparent 68%)',
+                }}
+              />
+            )}
+            <div className="w-[54%] flex items-center justify-between gap-2 relative z-10">
               <div className="flex items-center gap-1">
                 {t.sandbox.styles.map((st) => {
                   const active = barStyle === st.id;
@@ -495,7 +525,7 @@ export function InterlockingHero({
                       className={`px-2.5 py-1 rounded-full text-xs transition-colors cursor-pointer ${
                         active
                           ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-semibold'
-                          : 'bg-white/8 text-white/85 hover:text-white border border-white/10'
+                          : 'bg-white/8 text-white/85 hover:text-white border border-white/12'
                       }`}
                     >
                       {st.label}
@@ -505,7 +535,7 @@ export function InterlockingHero({
               </div>
 
               <div className="flex items-center gap-1.5" role="group" aria-label={t.sandbox.colorLabel}>
-                <span className="text-xs text-white/70 mr-0.5 hidden xl:inline">
+                <span className="text-xs text-white/75 mr-0.5 hidden xl:inline">
                   {t.sandbox.colorLabel}
                 </span>
                 {HCT_SEEDS.map((s) => {
@@ -520,12 +550,15 @@ export function InterlockingHero({
                       title={lang === 'es' ? s.labelEs : s.labelEn}
                       aria-label={lang === 'es' ? s.labelEs : s.labelEn}
                       aria-pressed={selected}
-                      className={`w-4 h-4 xl:w-5 xl:h-5 rounded-full transition-transform cursor-pointer ${
+                      className={`w-5 h-5 rounded-full transition-transform cursor-pointer border-2 ${
                         selected
-                          ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#13151C]'
-                          : 'opacity-85 hover:opacity-100'
+                          ? 'scale-115 ring-2 ring-white ring-offset-2 ring-offset-[#0B1A14]'
+                          : 'opacity-85 hover:opacity-100 hover:scale-105'
                       }`}
-                      style={{ backgroundColor: s.swatch }}
+                      style={{
+                        background: `linear-gradient(135deg, ${s.ringBg} 38%, ${s.swatch} 38%)`,
+                        borderColor: s.swatch,
+                      }}
                     />
                   );
                 })}
@@ -553,9 +586,9 @@ export function InterlockingHero({
             </div>
           </div>
 
-          {/* TILE 4: Committed Dynamic Accent Download Tile */}
+          {/* TILE 4: Committed Dynamic Accent Download Tile with Glass Sheen */}
           <div
-            className="hero-tile absolute"
+            className="hero-tile glass-glint absolute"
             style={{
               left: '65.83%',
               top: '60.30%',
@@ -565,6 +598,17 @@ export function InterlockingHero({
               color: 'var(--accent-ink)',
             }}
           >
+            {glintTick > 0 && (
+              <span
+                key={`g4-${glintTick}`}
+                aria-hidden="true"
+                className="animate-glass-sweep pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(112deg, transparent 30%, rgba(255,255,255,0.34) 50%, transparent 70%)',
+                }}
+              />
+            )}
             <div className="w-full h-full flex flex-col justify-end gap-2 xl:gap-3 pl-[31%] pr-[5.5%] pb-[5.5%]">
               <div className="flex items-start justify-between gap-2 pl-[16%]">
                 <div className="min-w-0">
@@ -642,7 +686,10 @@ export function InterlockingHero({
               {t.title}
             </h1>
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3.5">
-              <div className="rounded-2xl bg-[#11131A] text-[#F2F1EC] px-3 py-2.5 flex items-center gap-2.5 shrink-0">
+              <div
+                className="rounded-2xl text-[#F4F1E8] px-3 py-2.5 flex items-center gap-2.5 shrink-0"
+                style={{ backgroundColor: 'var(--surface-hero-image-a)' }}
+              >
                 <img src="./media/logo.png" alt="LoomDesktop" className="w-9 h-9 rounded-lg" />
                 <div>
                   <div
@@ -689,7 +736,10 @@ export function InterlockingHero({
                 className="w-full h-full object-contain"
               />
             </div>
-            <div className="p-2.5 flex flex-wrap gap-1.5 bg-[#12141A] border-t border-white/10">
+            <div
+              className="p-2.5 flex flex-wrap gap-1.5 border-t border-white/10"
+              style={{ backgroundColor: 'var(--bg-band)' }}
+            >
               {t.surfaceTabs.map((tab) => (
                 <button
                   key={tab.id}
@@ -746,7 +796,10 @@ export function InterlockingHero({
             </div>
           </div>
 
-          <div className="sm:col-span-2 rounded-3xl p-4 bg-[#13151C] text-[#F2F1EC] border border-[var(--border-subtle)] space-y-3.5">
+          <div
+            className="sm:col-span-2 rounded-3xl p-4 text-[#F4F1E8] border border-[var(--border-subtle)] space-y-3.5"
+            style={{ backgroundColor: 'var(--bg-band)' }}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-1">
                 {t.sandbox.styles.map((st) => {
@@ -776,12 +829,15 @@ export function InterlockingHero({
                       handleSeedPick(s.id, lang === 'es' ? s.labelEs : s.labelEn)
                     }
                     aria-label={lang === 'es' ? s.labelEs : s.labelEn}
-                    className={`w-5 h-5 rounded-full ${
+                    className={`w-5 h-5 rounded-full border-2 ${
                       seed === s.id
-                        ? 'ring-2 ring-white ring-offset-2 ring-offset-[#13151C]'
+                        ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0B1A14]'
                         : ''
                     }`}
-                    style={{ backgroundColor: s.swatch }}
+                    style={{
+                      background: `linear-gradient(135deg, ${s.ringBg} 38%, ${s.swatch} 38%)`,
+                      borderColor: s.swatch,
+                    }}
                   />
                 ))}
               </div>
