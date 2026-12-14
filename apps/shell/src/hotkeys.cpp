@@ -105,7 +105,7 @@ LRESULT CALLBACK Hotkeys::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         auto* self = reinterpret_cast<Hotkeys*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
         if (self) {
             for (const Binding& b : self->bindings_) {
-                if (b.id != static_cast<int>(wp) || !b.run || (self->suspended_ && !b.always)) continue;
+                if (b.id != static_cast<int>(wp) || !b.registered || !b.run || (self->suspended_ && !b.always)) continue;
                 const auto run = b.run;  // the action may change the bindings
                 run();
                 break;

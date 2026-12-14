@@ -14,3 +14,5 @@ tags: [loom/sys]
 - **Un solo servicio en el shell:** lo tiene [[sidebar_right]]; [[edge_sliders]] y la [[ii_bar]]
   pasan por él.
 - **Lectura:** algunos monitores dicen 0 aunque no lo estén.
+
+El hilo conserva su estado si el controlador tarda más de tres segundos en cerrar. El panel obtiene las lecturas con Consume().

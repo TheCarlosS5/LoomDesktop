@@ -31,10 +31,12 @@ struct MediaService::Impl {
         using namespace winrt::Windows::Storage::Streams;
         if (!ref) return nullptr;
         const auto stream = ref.OpenReadAsync().get();
+        if (!stream) return nullptr;
         const uint64_t size = stream.Size();
         if (!size || size > 16u * 1024u * 1024u) return nullptr;
         Buffer buffer(static_cast<uint32_t>(size));
         const auto read = stream.ReadAsync(buffer, static_cast<uint32_t>(size), InputStreamOptions::None).get();
+        if (!read || !read.Length()) return nullptr;
         const std::string_view bytes(reinterpret_cast<const char*>(read.data()), read.Length());
         return DecodeImage(bytes, 512, 512);
     }
@@ -112,15 +114,15 @@ struct MediaService::Impl {
                             position += std::chrono::duration_cast<seconds>(now - updated).count();
                         }
                     }
-                    s.position_s = std::clamp(position, 0.0, s.duration_s > 0.0 ? s.duration_s : position);
+                    s.position_s = s.duration_s > 0.0 ? std::clamp(position, 0.0, s.duration_s) : std::max(0.0, position);
                 }
             }
         } catch (const winrt::hresult_error& e) {
             loom::core::LogWarn(L"Media refresh failed: " + std::wstring(e.message()));
-            session = nullptr;
+            Unbind();
             s.has_session = false;
         } catch (...) {
-            session = nullptr;
+            Unbind();
             s.has_session = false;
         }
         owner->state.Publish(std::move(s), notify);
@@ -162,6 +164,11 @@ void MediaService::Start(ServiceThread& thread, HWND notify) {
                 }
             });
             impl->manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
+            if (!impl->manager) {
+                loom::core::LogWarn(L"Media session manager returned null");
+                impl->Refresh();
+                return;
+            }
             impl->sessions_changed = impl->manager.SessionsChanged([impl](auto&&, auto&&) {
                 impl->thread->Post([impl] { impl->Bind(); impl->Refresh(); });
             });

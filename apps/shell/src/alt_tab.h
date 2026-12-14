@@ -37,6 +37,7 @@ public:
 
 protected:
     bool OnTick(float dt) override;
+    void OnTimer(UINT_PTR id) override;
     void OnRender(ID2D1DeviceContext5* ctx, float width_dip, float height_dip) override;
     void OnPointerMove(float x, float y) override;
     void OnPointerLeave() override;
@@ -44,9 +45,11 @@ protected:
     bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
 
 private:
+    friend struct AltTabStress;
     struct Entry {
         HWND hwnd = nullptr;
         std::wstring title;
+        size_t rank = 0;
         HTHUMBNAIL thumb = nullptr;
         SIZE source{};
         D2D1_RECT_F card{};
@@ -54,7 +57,8 @@ private:
     };
 
     void CollectWindows();
-    void LayoutAndPosition();
+    void ShowPage();
+    void CloseSession();
     void PushThumbnails();
     void ReleaseThumbnails();
     void ActivateTarget(HWND target);
@@ -67,8 +71,10 @@ private:
     uint32_t active_seq_ = 0;
     int selected_ = 0;
     int hover_ = -1;
-    ULONGLONG opened_at_ = 0;
+    int first_ = 0;
+    int end_ = 0;
     ULONGLONG last_step_at_ = 0;
+    HWND pending_origin_ = nullptr;
     HWND pending_activate_ = nullptr;
     ULONGLONG pending_activate_at_ = 0;
     D2D1_RECT_F panel_{};

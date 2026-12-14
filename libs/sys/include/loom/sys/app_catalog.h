@@ -24,6 +24,11 @@ struct CatalogApp {
     std::wstring folded;  // lower case, accents removed: for matching
 };
 
+struct RecentDocument {
+    std::wstring name;
+    std::wstring path;
+};
+
 /// Lower case and strips diacritics ("Cámara" -> "camara").
 std::wstring FoldForSearch(std::wstring_view text);
 
@@ -43,20 +48,15 @@ public:
 
     /// Re-enumerates; `done` runs on the UI thread.
     void Refresh(std::function<void(std::vector<CatalogApp>)> done);
+    /// Local documents from Windows Recent, read on the catalog's STA.
+    void Recent(std::function<void(std::vector<RecentDocument>)> done);
     /// Decodes one icon (cached after the first time); `done` runs on the UI thread.
     void LoadIcon(const std::wstring& id, int px, std::function<void(std::shared_ptr<const IconPixels>)> done);
 
 private:
-    void Run();
-    void Post(std::function<void()> task);
-
-    Deliver deliver_;
+    struct Worker;
+    std::shared_ptr<Worker> worker_;
     std::thread thread_;
-    std::mutex mutex_;
-    std::condition_variable wake_;
-    std::deque<std::function<void()>> tasks_;
-    bool stop_ = false;
-    std::map<std::wstring, std::shared_ptr<const IconPixels>> icons_;  // worker thread only
 };
 
 } // namespace loom::sys

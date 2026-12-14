@@ -16,7 +16,7 @@ tags: [loom/agentes]
 - **Entorno:** `vcvars64.bat`, y luego `C:\Program Files\LLVM\bin` al frente del PATH.
 - **Configurar:** `cmake --preset clang-release`.
 - **Compilar un objetivo:** `cmake --build --preset clang-release --target loom-shell`.
-- **Pruebas:** compila todo y ejecuta `ctest` (4 pruebas; ver [[Pruebas]]).
+- **Pruebas:** compila todo y ejecuta `ctest` (7 pruebas; ver [[Pruebas]]).
 - **Cierra Loom antes de enlazar.** Con `loom-shell.exe` abierto, el enlazado falla con «permission
   denied».
 

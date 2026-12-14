@@ -1,11 +1,18 @@
 # Guía de uso de LoomDesktop
 
 LoomDesktop (Loom) es un escritorio para Windows 11 con el aspecto de *illogical-impulse* (ii, de
-end-4) sobre un motor propio en C++ (Direct2D + DirectComposition). Convive con Windows: Inicio,
-Alt+Tab y las notificaciones siguen siendo los de Windows.
+end-4) sobre un motor propio en C++ (Direct2D + DirectComposition). Convive con Windows y puede encargarse del Inicio, de Alt+Tab y de las notificaciones.
 
 Esta guía describe lo que hay **hoy**. El historial de cambios, con el porqué de cada decisión, está en
 [BITACORA.md](BITACORA.md); los detalles técnicos, en [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Cambiar de ventana
+
+Mantén pulsada **Alt** y pulsa **Tab** para recorrer las ventanas. Usa **Shift+Tab** para
+retroceder. Al llegar al borde de una página, Loom muestra el siguiente grupo de miniaturas.
+El contador indica la posición en la lista completa, incluidas las ventanas minimizadas.
+Suelta **Alt** para cambiar o pulsa **Esc** para cancelar. El ratón solo cambia la selección al
+hacer clic en una miniatura. Puedes desactivar **Usar selector Alt+Tab de Loom** en Configuración.
 
 ## Arrancar y salir
 
@@ -62,23 +69,30 @@ Loom en lugar del de Windows. Al
 cerrar Loom (o si falla) el de Windows vuelve solo. Se desactiva en Configuración de Loom → Sistema →
 «Usar el Inicio de Loom en lugar del de Windows», al momento y sin reiniciar.
 
-Aparece centrado encima del dock, con el estilo de ii:
+El panel se abre centrado sobre el dock. Puedes escribir en cuanto aparece.
 
-- **Buscar:** escribe directamente; la primera letra abre el [buscador](#buscador-altespacio) con lo
-  que escribas (apps, calculadora, comandos, web).
-- **Anclados:** cuadrícula de hasta 24 apps. La primera vez se llena con las apps fijadas en la barra
-  de tareas de Windows, las que más abriste desde el buscador y algunas de Windows. Clic derecho en una
-  app: anclar/desanclar y, si es un programa de escritorio, ejecutar como administrador.
-- **Todas las apps:** la lista completa por orden alfabético con letras de grupo; rueda para desplazar.
-- **Abajo:** tu nombre y los botones Configuración de Loom, Explorador de archivos, Configuración de
-  Windows y Energía (Bloquear, Suspender, Reiniciar, Apagar, Cerrar sesión).
-- **Teclado:** flechas para moverte, `Enter` abre, `Escape` cierra el menú abierto, vuelve de «Todas
-  las apps» o cierra el Inicio.
+- **Buscar** filtra aplicaciones, documentos recientes, carpetas y ajustes. Por ejemplo, «audio»
+  lleva a Sonido y «imagenes» encuentra Imágenes. Al final de la lista puedes continuar en el
+  [buscador](#buscador-altespacio). Los prefijos de calculadora, comandos, web, aplicaciones y
+  acciones (`=`, `$`, `?`, `>`, `/`) abren ese buscador directamente.
+- **Anclados** admite hasta 24 apps. Haz clic derecho en una app para anclarla, quitarla o, si es
+  un programa de escritorio, ejecutarla como administrador.
+- **Archivos** reúne ocho ubicaciones y hasta doce documentos y archivos multimedia locales
+  recientes. Si has desactivado el historial de documentos en Windows, solo verás las ubicaciones.
+- **Sistema** incluye 22 accesos directos: ajustes de Loom, información del sistema, pantalla,
+  audio, dispositivos, impresoras, red, personalización, aplicaciones instaladas y de inicio,
+  almacenamiento, batería, cuentas, fecha y hora, idioma, accesibilidad, privacidad, Seguridad de
+  Windows, actualizaciones, Administrador de tareas, Administrador de dispositivos y Panel de
+  control. Al elegir una opción se abre la herramienta correspondiente.
+- **Todas las apps** agrupa las aplicaciones por letra. Usa la rueda para desplazarte.
+- En la parte inferior están tu nombre, los ajustes de Loom, el Explorador, los ajustes de Windows
+  y el menú de energía.
+- Usa `Tab` o `Mayús+Tab` para cambiar de sección, las flechas para seleccionar y `Enter` para
+  abrir. `Esc` cierra el menú contextual o vuelve a los anclados. Desde allí cierra Inicio.
 
-> Cómo funciona: un gancho de teclado convierte la pulsación sola de Win en una combinación que Windows
-> no usa (por eso su Inicio no se abre) y que Loom tiene registrada. Si tienes delante una ventana de
-> administrador, Windows no deja que el gancho vea el teclado; en ese caso el Inicio de Windows llega a
-> abrirse un instante y Loom lo sustituye por el suyo.
+El reemplazo depende de que Loom esté activo y Windows entregue las teclas. En un escritorio seguro
+o con algunas ventanas elevadas puede intervenir la interfaz de Windows. Al cerrar Loom, Windows
+recupera la tecla.
 
 ## Barra superior
 
@@ -331,6 +345,11 @@ completa y gasta unos 7 % de un núcleo mientras nieva.
 | Acerca de | Versión, créditos y enlaces a esta guía y a la bitácora |
 
 ## Actualizaciones automáticas
+
+Las preferencias de actualizaciones, la versión omitida y los filtros de efectos se guardan
+al cambiar la configuración. Si una compilación anterior perdió esos valores, revisa las opciones
+en **Actualizar** y en **Efectos**. Puedes usar el Inicio de Windows y el selector Alt+Tab
+de Loom de forma independiente.
 
 Desde la **v1.7.0** Loom se actualiza solo; no hace falta volver a GitHub a descargar cada versión.
 (La v1.6.1 y anteriores no traían el actualizador: desde ellas hay que instalar la 1.7.0 a mano una vez.)

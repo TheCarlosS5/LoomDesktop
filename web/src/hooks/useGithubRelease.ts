@@ -81,7 +81,7 @@ const FALLBACK_RECENT_RELEASES: GithubRelease[] = [
 ];
 
 export function formatBytes(bytes: number): string {
-  if (!bytes || bytes <= 0) return '11.2 MB';
+  if (!bytes || bytes <= 0) return '—';
   const mb = bytes / (1024 * 1024);
   return `${mb.toFixed(2)} MB`;
 }
@@ -104,7 +104,7 @@ export function useGithubRelease() {
 
     async function load() {
       try {
-        const [latestRes, listRes] = await Promise.all([
+        const [latestRes, listRes] = await Promise.allSettled([
           fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
             signal: controller.signal,
             headers: { Accept: 'application/vnd.github+json' },
@@ -115,24 +115,24 @@ export function useGithubRelease() {
           }),
         ]);
 
-        if (latestRes.ok) {
-          const latestData = (await latestRes.json()) as GithubRelease;
-          if (latestData?.tag_name && Array.isArray(latestData.assets)) {
+        if (latestRes.status === 'fulfilled' && latestRes.value.ok) {
+          const latestData = (await latestRes.value.json()) as GithubRelease;
+          if (!controller.signal.aborted && latestData?.tag_name && Array.isArray(latestData.assets)) {
             setRelease(latestData);
             setIsLive(true);
           }
         }
 
-        if (listRes.ok) {
-          const listData = (await listRes.json()) as GithubRelease[];
-          if (Array.isArray(listData) && listData.length > 0) {
+        if (listRes.status === 'fulfilled' && listRes.value.ok) {
+          const listData = (await listRes.value.json()) as GithubRelease[];
+          if (!controller.signal.aborted && Array.isArray(listData) && listData.length > 0) {
             setRecentReleases(listData);
           }
         }
       } catch {
         // Silent fallback to known v1.7.1 release metadata when offline or rate-limited
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
@@ -140,12 +140,13 @@ export function useGithubRelease() {
     return () => controller.abort();
   }, []);
 
-  const setupAsset =
-    release.assets.find((a) => /setup.*\.exe$/i.test(a.name)) ?? FALLBACK_RELEASE.assets[0];
-  const portableAsset =
-    release.assets.find((a) => /portable.*\.zip$/i.test(a.name)) ?? FALLBACK_RELEASE.assets[1];
-  const checksumAsset =
-    release.assets.find((a) => /sha256sums\.txt$/i.test(a.name)) ?? FALLBACK_RELEASE.assets[2];
+  // A missing asset must never point at a different version under the current release tag.
+  const asset = (pattern: RegExp): ReleaseAsset =>
+    release.assets.find((a) => a?.browser_download_url && pattern.test(a.name)) ??
+    { name: release.tag_name, size: 0, download_count: 0, browser_download_url: release.html_url || GITHUB_RELEASES_URL };
+  const setupAsset = asset(/setup.*\.exe$/i);
+  const portableAsset = asset(/portable.*\.zip$/i);
+  const checksumAsset = asset(/sha256sums\.txt$/i);
 
   return {
     release,

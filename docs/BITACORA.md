@@ -8,6 +8,57 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-14 · Causa raíz de la fuga de tecla Win y menú Inicio completo
+
+**Pedido:** corregir el fallo persistente donde al pulsar la tecla Windows rápidamente (o con paneles de Loom en foco) aparecía el Inicio/Buscador nativo de Windows en lugar del de Loom, y completar el menú Inicio de Loom para no depender del de Windows.
+
+- **Causa raíz (`osd.*`, `start_blocker.*`, `main.cpp`):**
+  - `Osd::OnCreated()` registraba Raw Input de teclado (`HID_USAGE_GENERIC_KEYBOARD` con `RIDEV_INPUTSINK`) dentro de `loom-shell.exe` solo para detectar Bloq Mayús / Bloq Num / Bloq Despl.
+  - En Windows 10/11, cuando el proceso en primer plano tiene registrado Raw Input de teclado **y** además es el titular del gancho `WH_KEYBOARD_LL`, el kernel omite entregar eventos de teclado al gancho `WH_KEYBOARD_LL` de ese mismo proceso.
+  - Al pulsar `Win` rápidamente dos veces, la primera pulsación abría `LoomDesktop Start` (poniendo `loom-shell.exe` en primer plano) y la segunda pulsación —o cualquier pulsación con `Start`/`Settings` en foco— se saltaba `StartBlocker::Proc` por completo y abría `SearchHost.exe` / Inicio nativo.
+  - **Solución:** se eliminó el registro incondicional de Raw Input en `Osd::OnCreated()`. Mientras `StartBlocker` está activo, `StartBlocker::Proc` reenvía de forma pasiva (sin tragar la tecla) los eventos de `VK_CAPITAL`, `VK_NUMLOCK` y `VK_SCROLL` al OSD mediante `kWmLockKey`. `Osd::SetRawKeyboardWatch(bool)` solo activa Raw Input (y lo retira con `RIDEV_REMOVE`) cuando el gancho de teclado está apagado. Se retiró el gancho temporal de diagnóstico `ChainTest`.
+- **Inicio de Loom más completo (`start_content.*`, `start_menu.*`):**
+  - Búsqueda integrada con `TextField` (incluyendo pegar directo con `Ctrl+V` desde Anclados), secciones **Anclados**, **Archivos** (carpetas + hasta 12 documentos recientes locales), **Sistema** (ampliado a 22 accesos directos: Ajustes de Loom, Sistema e información, Pantalla, Sonido, Bluetooth, Impresoras, Red, Personalización, Apps instaladas, Apps de inicio, Almacenamiento, Energía, Cuentas, Fecha y hora, Idioma, Accesibilidad, Privacidad, Seguridad de Windows, Windows Update, Administrador de tareas, Administrador de dispositivos y Panel de control) y **Todas las apps**.
+- **Verificación:**
+  - Compilación `clang-release` limpia (0 errores), `ctest` **8/8** (incluyendo comprobación de reenvío pasivo de teclas de bloqueo en `loom_alt_tab_hook_test` y búsqueda/secciones en `loom_start_content_test`) y bucle de estrés de 20 repeticiones.
+  - Despliegue local con respaldo y verificación SHA-256 de los 6 archivos de configuración.
+  - Prueba en vivo en el escritorio real sin ganchos externos: 12/12 escenarios aprobados (pulsaciones desde ventana externa, desde `LoomDesktop Start`, desde `LoomDesktop Settings`, `LWin` y `RWin`, y ráfagas rápidas de 2 a 10 pulsaciones con pausas de 0–20 ms): **0 fugas de tecla Win**, **0 apariciones de `SearchHost`/`StartMenuExperienceHost`**, **0 eventos de `Start recovery`** en el registro.
+
+---
+
+## 2026-12-14 · Auditoría del escritorio y los servicios
+
+La [auditoría de estabilidad](AUDITORIA-2026-12-14.md) incluye hallazgos, alcance y reproducción.
+Se corrigieron ocho preferencias que se perdían al guardar, interferencias de Inicio con Alt+Tab,
+el cierre de hilos y ventanas, la escritura de archivos, el procesamiento de JSON y versiones,
+y enlaces de descarga de la web. Pasaron 140 ejecuciones de CTest, cinco ciclos locales de
+servicios y la prueba gráfica. La instalación respondió a las 3.636 sondas tras el reinicio.
+
+---
+
+## 2026-12-14 · Estabilidad de Alt+Tab bajo carga
+
+- Al mantener Alt y pulsar Tab repetidamente faltaban ventanas. La prueba original encontró 10 de
+  24 porque el selector recortaba la lista antes de navegar. Ahora conserva todas las ventanas
+  elegibles, incluidas las que usan WS_EX_APPWINDOW con propietario. Registra miniaturas DWM solo
+  para la página visible, con un máximo de diez. El Dock mantiene su filtro anterior.
+- Una sesión que terminaba en el hilo de interfaz podía borrar la siguiente en el hilo de teclado.
+  El cierre compara el identificador y los pasos tardíos se descartan. El puntero puede resaltar
+  una tarjeta sin cambiar la selección del teclado. Un temporizador detecta si se soltó Alt
+  aunque haya acabado la animación. La activación usa la misma rutina que el Dock.
+- Compilación clang-release. Se recuperaron las comprobaciones de muelles y paleta que Release
+  omitía. Pasaron las cinco pruebas de CTest en 20 repeticiones, incluidas 20.000 sesiones
+  sintéticas de teclado. En tres ejecuciones de loom_alt_tab_stress se recorrieron 24 de 24
+  ventanas y 14.400 pasos con miniaturas registradas. El número de handles entre el calentamiento
+  y el final varió entre 0 y +3 por ejecución. La prueba también cubre escalas 100 % y 250 %,
+  cancelación, confirmación y recuperación si se pierde el evento de soltar Alt.
+- Tras el reinicio local, 36 ventanas de Loom respondieron a 3.600 mensajes WM_NULL sin agotar
+  el tiempo de espera. Se comprobaron los archivos de ajustes, widgets y anclajes por hash.
+  La prueba aislada valida el destino solicitado. Queda por comprobar el foco real con teclado
+  físico y aplicaciones elevadas.
+
+---
+
 ## 2026-12-10 · LoomDesktop v1.7.2: notificaciones nativas cubiertas (#35), Explorador en el Dock y cierre de personalización
 
 **Pedido:** analizar y corregir sin romper nada de `v1.7.0`/`v1.7.1` ni de la web: la issue abierta `#35` (seguían saliendo banners de Windows abajo a la derecha en vez de Loom arriba), el fallo del Dock con el Explorador de archivos abierto y las superficies que aún no estaban 100% conectadas a la personalización.

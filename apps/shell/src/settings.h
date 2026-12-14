@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace loom::shell {
 
@@ -85,6 +86,8 @@ struct LoomSettings {
     [[nodiscard]] double ContrastLevel() const noexcept { return contrast == 2 ? 1.0 : contrast == 1 ? 0.5 : 0.0; }
 };
 
+LoomSettings ParseSettings(std::string_view text);
+std::string SerializeSettings(const LoomSettings& s);
 LoomSettings LoadSettings();
 void SaveSettings(const LoomSettings& s);
 

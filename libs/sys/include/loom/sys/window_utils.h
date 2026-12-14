@@ -11,7 +11,8 @@ namespace loom::sys {
 /// A window the user would see in a taskbar: visible, unowned, titled, not a tool window,
 /// not Loom's own. Windows cloaked by the shell (on another virtual desktop) count;
 /// anything cloaked otherwise (suspended UWP frames) does not.
-bool IsAppWindow(HWND hwnd);
+/// Alt+Tab also includes owned windows explicitly marked WS_EX_APPWINDOW.
+bool IsAppWindow(HWND hwnd, bool include_owned_apps = false);
 
 std::wstring ClassNameOf(HWND hwnd);
 /// Caption without sending WM_GETTEXT to another process (cannot hang).

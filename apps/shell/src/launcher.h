@@ -36,6 +36,7 @@ public:
     // Shared with Loom's Start (one catalog, one icon cache).
     /// The app list, refreshed when stale; `done` runs on the UI thread.
     void WithApps(std::function<void(const std::vector<sys::CatalogApp>&)> done);
+    void WithRecent(std::function<void(std::vector<sys::RecentDocument>)> done) { catalog_.Recent(std::move(done)); }
     void LoadAppIcon(const std::wstring& id, std::function<void(std::shared_ptr<const sys::IconPixels>)> done);
     /// Counts a launch (orders search results and seeds Start's pins).
     void RecordUse(const std::wstring& id);

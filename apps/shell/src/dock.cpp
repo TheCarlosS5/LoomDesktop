@@ -6,6 +6,7 @@
 #include "loom/core/log.h"
 #include "loom/m3e/render/gpu.h"
 #include "loom/sys/system_info.h"
+#include "loom/sys/secrets.h"
 #include "loom/sys/taskbar.h"
 #include "loom/sys/window_utils.h"
 
@@ -74,14 +75,6 @@ std::wstring PinsPath() {
         path += L"\\dock-pins.tsv";
     }
     return path;
-}
-
-std::string ToUtf8(const std::wstring& w) {
-    if (w.empty()) return {};
-    const int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
-    std::string out(static_cast<size_t>(n), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), n, nullptr, nullptr);
-    return out;
 }
 
 std::wstring FromUtf8(const std::string& s) {
@@ -1241,11 +1234,11 @@ bool Dock::IsActiveApp(const sys::AppEntry& app) const {
 }
 
 void Dock::SavePins() const {
-    const std::wstring path = PinsPath();
-    std::ofstream out(std::filesystem::path(path), std::ios::binary | std::ios::trunc);
+    std::wstring out;
     for (const auto& p : pins_) {
-        out << ToUtf8(p.id) << '\t' << ToUtf8(p.launch) << '\t' << ToUtf8(p.name) << '\t' << ToUtf8(p.exe) << "\n";
+        out += p.id + L'\t' + p.launch + L'\t' + p.name + L'\t' + p.exe + L'\n';
     }
+    if (!sys::WriteTextFile(PinsPath(), out)) core::LogWarn(L"Could not save dock pins");
 }
 
 void Dock::TogglePin(size_t index) {

@@ -274,7 +274,7 @@ void SidebarRight::OnTimer(UINT_PTR id) {
 }
 
 void SidebarRight::OnSystemStateDirty() {
-    if (auto b = brightness_.state.Consume()) {
+    if (auto b = brightness_.Consume()) {
         bright_ = *b;
         if (on_brightness && bright_.available) on_brightness(bright_.value);
     }

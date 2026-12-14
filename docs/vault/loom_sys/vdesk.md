@@ -13,3 +13,5 @@ Escritorios virtuales solo por medios documentados:
 - **Colocación de ventanas:** `IVirtualDesktopManager`.
 - **Cambiar de escritorio:** con los atajos Ctrl+Win+Flechas de Windows.
 - **Se muestran en:** la [[ii_bar]].
+
+La limpieza registrada en AtStop libera la interfaz COM, el evento y la clave antes de finalizar el hilo.

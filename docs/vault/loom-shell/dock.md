@@ -37,3 +37,5 @@ El dock de ii, abajo en el centro. Reemplaza a la barra de tareas mientras Loom 
 - **`DockPreview`:** miniaturas DWM en vivo de las ventanas de una app, con botón de cerrar.
 - **Navidad:** gorrito de Santa en el botón de inicio ([[seasonal]]).
 - **Explorer reiniciado (v1.7.1):** en `TaskbarCreated` vuelve a reservar el borde inferior ([[appbar]]).
+
+SavePins guarda los anclajes con WriteTextFile para conservar la copia anterior si falla la escritura.

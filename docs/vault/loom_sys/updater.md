@@ -36,3 +36,5 @@ Lógica pura del actualizador automático, sin interfaz. La usan [[update_manage
 - **Pruebas:** `tests/update_test.cpp` ([[Pruebas]]).
 
 Ver [[Compilar, probar y empaquetar]] para las reglas de publicación que este módulo exige.
+
+La lectura de versiones admite el formato corto 2.0 y rechaza componentes incompletos o texto sobrante.

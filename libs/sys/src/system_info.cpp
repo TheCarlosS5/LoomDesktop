@@ -149,7 +149,7 @@ void LaunchShell(const wchar_t* target, const wchar_t* args) {
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         const auto result = reinterpret_cast<INT_PTR>(
             ShellExecuteW(nullptr, L"open", t.c_str(), a.empty() ? nullptr : a.c_str(), nullptr, SW_SHOWNORMAL));
-        if (result <= 32) loom::core::LogWarn(L"Could not open " + t);
+        if (result <= 32) loom::core::LogWarn(L"Shell open failed, code " + std::to_wstring(result));
         CoUninitialize();
     }).detach();
 }

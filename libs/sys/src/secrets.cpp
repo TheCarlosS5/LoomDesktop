@@ -5,6 +5,7 @@
 #include <dpapi.h>
 #include <shlobj_core.h>
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -68,10 +69,22 @@ std::wstring ReadTextFile(const std::wstring& path) {
 }
 
 bool WriteTextFile(const std::wstring& path, std::wstring_view text) {
-    std::ofstream file{std::filesystem::path(path), std::ios::binary | std::ios::trunc};
+    if (path.empty() || text.size() > INT_MAX) return false;
     const std::string data = loom::core::ToUtf8(text);
-    file.write(data.data(), static_cast<std::streamsize>(data.size()));
-    return static_cast<bool>(file);
+    if (!text.empty() && data.empty()) return false;
+    // A failed or interrupted write must not truncate the previous settings or pins.
+    static std::atomic<unsigned> serial{0};
+    const auto temp = path + L"." + std::to_wstring(GetCurrentProcessId()) + L"." +
+                      std::to_wstring(++serial) + L".tmp";
+    HANDLE file = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    const bool complete = WriteFile(file, data.data(), static_cast<DWORD>(data.size()), &written, nullptr) &&
+                          written == data.size();
+    const bool closed = CloseHandle(file) != FALSE;
+    if (complete && closed && MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
+    DeleteFileW(temp.c_str());
+    return false;
 }
 
 } // namespace loom::sys

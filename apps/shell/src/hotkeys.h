@@ -17,6 +17,7 @@ enum HotkeyId : int {
     kHotkeyWallpapers,     // Ctrl+Win+Shift+W (wallpaper carousel)
     kHotkeyDarkMode,       // Ctrl+Win+Shift+D (ii's shortcut)
     kHotkeyStartWin,       // 0x97: a lone Win press, turned into this by sys::StartBlocker
+    kHotkeyStartRecovery,  // focus already requested by the native overlay watcher
     kHotkeyStartCtrlEsc,   // Ctrl+0x97: Ctrl+Esc, likewise
     kHotkeyPowerOverlay,   // 0x98: Desktop Alt+F4 (released Alt race fallback)
     kHotkeyPowerOverlayAlt,// Alt+0x98: Desktop Alt+F4 while Alt is held
