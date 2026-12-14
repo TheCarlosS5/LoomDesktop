@@ -19,7 +19,9 @@ Píldora M3E estilo Dynamic Island / notificación iOS centrada justo debajo de 
   - Energía conectada / usando batería (con %) y ahorro de batería (`WM_POWERBROADCAST`).
   - Wi-Fi activado/desactivado, conexión/desconexión con SSID, y Ethernet.
   - Bluetooth activado/desactivado (`RadioService`).
-  - Bloq Mayús, Bloq Num y Bloq Despl mediante Raw Input (`RIDEV_INPUTSINK`, 0% CPU en reposo).
+  - Bloq Mayús, Bloq Num y Bloq Despl: recibidos pasivamente desde [[start_blocker]] (`kWmLockKey`)
+    mientras el gancho está activo, o por Raw Input (`RIDEV_INPUTSINK`) solo cuando el gancho está apagado
+    (evita el conflicto de Windows donde Raw Input de teclado en el mismo proceso omite `WH_KEYBOARD_LL` en foco).
   - Silencio de sonido / micrófono y cambio de modo oscuro/claro.
 
 Lo alimentan [[ii_bar]] y [[sidebar_right]] a través de [[shell-main]] (sembrando el estado inicial

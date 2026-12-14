@@ -126,31 +126,33 @@ export function DeveloperSection({
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border-subtle)]">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Terminal className="w-4 h-4 text-[var(--accent)] shrink-0" />
-                  <code className="text-xs sm:text-sm text-[var(--text-primary)] truncate">
-                    {verifyCommand}
-                  </code>
+              {setupAsset.size > 0 && (
+                <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border-subtle)]">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Terminal className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                    <code className="text-xs sm:text-sm text-[var(--text-primary)] truncate">
+                      {verifyCommand}
+                    </code>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopy}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent)] shrink-0 cursor-pointer"
+                  >
+                    {copiedCmd ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[var(--accent-mint)]" />
+                        <span>{t.copied}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>{t.copy}</span>
+                      </>
+                    )}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent)] shrink-0 cursor-pointer"
-                >
-                  {copiedCmd ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-[var(--accent-mint)]" />
-                      <span>{t.copied}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>{t.copy}</span>
-                    </>
-                  )}
-                </button>
-              </div>
+              )}
             </div>
           </div>
         </div>

@@ -34,3 +34,5 @@ así que un archivo viejo o incompleto sigue cargando.
 **Quién la usa:**
 - Se carga en [[shell-main]].
 - Se edita en [[settings_window]]: cada cambio se guarda y se aplica en vivo.
+
+ParseSettings y SerializeSettings se prueban en memoria, incluidos los ocho campos de efectos y actualizaciones.

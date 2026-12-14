@@ -31,8 +31,9 @@ std::wstring TitleOf(HWND hwnd) {
     return text;
 }
 
-bool IsAppWindow(HWND hwnd) {
-    if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER)) return false;
+bool IsAppWindow(HWND hwnd, bool include_owned_apps) {
+    if (!IsWindowVisible(hwnd)) return false;
+    if (GetWindow(hwnd, GW_OWNER) && !(include_owned_apps && (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_APPWINDOW))) return false;
     // Child windows have no owner either: Chromium's per-tab "Chrome Legacy Window"
     // (Chrome_RenderWidgetHostHWND) is one, shown each time a tab opens.
     if ((GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CHILD) || GetAncestor(hwnd, GA_ROOT) != hwnd) return false;

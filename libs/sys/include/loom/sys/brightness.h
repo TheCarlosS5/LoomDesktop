@@ -6,6 +6,7 @@
 
 #include <condition_variable>
 #include <mutex>
+#include <memory>
 #include <thread>
 
 namespace loom::sys {
@@ -33,19 +34,12 @@ public:
     void Set(float value);
     void Step(float delta);
 
-    loom::core::StateMailbox<BrightnessState> state;
+    std::optional<BrightnessState> Consume();
 
 private:
-    void Run();
-
+    struct Worker;
+    std::shared_ptr<Worker> worker_;
     std::thread thread_;
-    std::mutex mutex_;
-    std::condition_variable wake_;
-    bool stop_ = false;
-    bool refresh_ = false;
-    float pending_ = -1.0f;
-    float step_ = 0.0f;
-    HWND notify_ = nullptr;
 };
 
 } // namespace loom::sys

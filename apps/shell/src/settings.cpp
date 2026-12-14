@@ -1,6 +1,7 @@
 #include "settings.h"
 
 #include "loom/core/json.h"
+#include "loom/core/log.h"
 #include "loom/sys/secrets.h"
 
 #include <windows.h>
@@ -18,12 +19,12 @@ const wchar_t* kFile = L"settings.json";
 
 void ReadBool(const Json& j, const char* key, bool& out) {
     const Json& v = j[key];
-    if (!v.IsNull()) out = v.boolean();
+    out = v.boolean(out);
 }
 
 void ReadInt(const Json& j, const char* key, int& out, int lo, int hi) {
     const Json& v = j[key];
-    if (!v.IsNull()) out = std::clamp(static_cast<int>(v.num()), lo, hi);
+    if (v.type() == Json::Type::Number) out = static_cast<int>(std::clamp(v.num(), double(lo), double(hi)));
 }
 
 std::string Bool(bool v) { return v ? "true" : "false"; }
@@ -39,18 +40,22 @@ bool LoomSettings::Christmas() const {
 }
 
 LoomSettings LoadSettings() {
+    return ParseSettings(core::ToUtf8(sys::ReadTextFile(sys::LoomDataPath(kFile))));
+}
+
+LoomSettings ParseSettings(std::string_view text) {
     LoomSettings s;
-    const Json j = Json::Parse(core::ToUtf8(sys::ReadTextFile(sys::LoomDataPath(kFile))));
+    const Json j = Json::Parse(text);
     if (!j.IsObject()) return s;
     if (!j["uiPreset"].IsNull()) s.ui_preset = j["uiPreset"].str("m3e");
     ReadBool(j, "dark", s.dark);
     ReadBool(j, "wallpaperColor", s.wallpaper_color);
-    if (!j["accent"].IsNull()) s.accent = 0xFF000000u | (static_cast<uint32_t>(j["accent"].num()) & 0xFFFFFFu);
-    if (!j["variant"].IsNull()) {
-        const int v = static_cast<int>(j["variant"].num());
-        if (v >= 0 && v <= static_cast<int>(m3e::SchemeVariant::Rainbow)) s.variant = static_cast<m3e::SchemeVariant>(v);
-    }
-    if (!j["contrast"].IsNull()) s.contrast = std::clamp(static_cast<int>(j["contrast"].num()), 0, 2);
+    const double accent = j["accent"].num(-1);
+    if (accent >= 0 && accent <= UINT32_MAX) s.accent = 0xFF000000u | static_cast<uint32_t>(accent);
+    const double variant = j["variant"].num(-1);
+    if (variant >= 0 && variant <= static_cast<int>(m3e::SchemeVariant::Rainbow))
+        s.variant = static_cast<m3e::SchemeVariant>(static_cast<int>(variant));
+    ReadInt(j, "contrast", s.contrast, 0, 2);
     if (!j["uiFont"].IsNull()) s.ui_font = j["uiFont"].str("Google Sans Flex");
     if (!j["wallpaperDir"].IsNull()) s.wallpaper_dir = j["wallpaperDir"].wstr();
     ReadInt(j, "uiScale", s.ui_scale, 70, 175);
@@ -105,7 +110,7 @@ LoomSettings LoadSettings() {
     return s;
 }
 
-void SaveSettings(const LoomSettings& s) {
+std::string SerializeSettings(const LoomSettings& s) {
     std::string out = "{\n";
     out += "  \"uiPreset\": " + core::JsonQuote(std::string_view(s.ui_preset)) + ",\n";
     out += "  \"dark\": " + Bool(s.dark) + ",\n";
@@ -155,9 +160,22 @@ void SaveSettings(const LoomSettings& s) {
     out += "  \"replaceAltTab\": " + Bool(s.replace_alt_tab) + ",\n";
     out += "  \"cornerPill\": " + Bool(s.corner_pill) + ",\n";
     out += "  \"notificationsEnabled\": " + Bool(s.notifications_enabled) + ",\n";
-    out += "  \"notificationsPos\": " + std::to_string(s.notifications_pos) + "\n";
+    out += "  \"notificationsPos\": " + std::to_string(s.notifications_pos) + ",\n";
+    out += "  \"fxOpenClose\": " + Bool(s.fx_open_close) + ",\n";
+    out += "  \"fxMinimize\": " + Bool(s.fx_minimize) + ",\n";
+    out += "  \"fxMaximize\": " + Bool(s.fx_maximize) + ",\n";
+    out += "  \"fxExclude\": " + core::JsonQuote(s.fx_exclude) + ",\n";
+    out += "  \"updateAuto\": " + Bool(s.update_auto) + ",\n";
+    out += "  \"updateAutoInstall\": " + Bool(s.update_auto_install) + ",\n";
+    out += "  \"updateBeta\": " + Bool(s.update_beta) + ",\n";
+    out += "  \"updateSkip\": " + core::JsonQuote(s.update_skip) + "\n";
     out += "}\n";
-    sys::WriteTextFile(sys::LoomDataPath(kFile), core::FromUtf8(out));
+    return out;
+}
+
+void SaveSettings(const LoomSettings& s) {
+    if (!sys::WriteTextFile(sys::LoomDataPath(kFile), core::FromUtf8(SerializeSettings(s))))
+        core::LogWarn(L"Could not save settings.json");
 }
 
 } // namespace loom::shell

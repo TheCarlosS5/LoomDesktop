@@ -9,7 +9,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <memory>
+#include <mutex>
+#include <unordered_map>
 #include <vector>
 
 namespace loom::m3e {
@@ -36,11 +39,24 @@ namespace {
 
 constexpr UINT kWmUiTask = WM_APP + 2;
 
+// Keep ownership of outstanding callbacks when Windows discards the queued messages
+// of a destroyed window. Never run or destroy a callback while holding the registry lock.
+using TaskQueue = std::deque<std::function<void()>>;
+std::mutex g_tasks_mutex;
+std::unordered_map<HWND, TaskQueue> g_tasks;
+
+void DropUiTasks(HWND hwnd) {
+    TaskQueue pending;
+    std::lock_guard lock(g_tasks_mutex);
+    if (auto it = g_tasks.find(hwnd); it != g_tasks.end()) {
+        pending.swap(it->second);
+        g_tasks.erase(it);
+    }
+}
+
 constexpr wchar_t kWindowClassName[] = L"LoomDesktop.DCompWindow";
 
 // Every live DCompWindow. All of them live on the UI thread, which owns the message loop.
-void SetSurfaceTransparency(int percent) noexcept;
-
 std::vector<DCompWindow*>& Windows() {
     static std::vector<DCompWindow*> windows;
     return windows;
@@ -79,6 +95,7 @@ DCompWindow::~DCompWindow() {
     all.erase(std::remove(all.begin(), all.end(), this), all.end());
     DropSurface();
     if (hwnd_) {
+        DropUiTasks(hwnd_);
         SetWindowLongPtrW(hwnd_, GWLP_USERDATA, 0);
         DestroyWindow(hwnd_);
         hwnd_ = nullptr;
@@ -121,6 +138,10 @@ bool DCompWindow::Create(const wchar_t* title, int x, int y, int width, int heig
 
     if (!BuildSurface()) {
         return false;
+    }
+    {
+        std::lock_guard lock(g_tasks_mutex);
+        g_tasks.try_emplace(hwnd_);
     }
     OnCreated();
     return true;
@@ -264,7 +285,12 @@ bool IsRestorableFocusTarget(HWND hwnd) {
     if (SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked) return false;
     DWORD pid = 0;
     GetWindowThreadProcessId(hwnd, &pid);
-    if (!pid || pid == GetCurrentProcessId()) return false;
+    if (!pid) return false;
+    if (pid == GetCurrentProcessId()) {
+        // The settings window remains usable under transient panels. Other
+        // Loom overlays dismiss on focus loss and must not be reactivated.
+        return hwnd == FindWindowW(L"LoomDesktop.DCompWindow", L"LoomDesktop Settings");
+    }
     HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (proc) {
         wchar_t path[MAX_PATH * 2]{};
@@ -293,8 +319,8 @@ void DCompWindow::ShowActivated() {
     if (!hwnd_) return;
     visible_ = true;
     const HWND previous = GetForegroundWindow();
-    if (previous && previous != hwnd_ && IsRestorableFocusTarget(previous)) focus_return_ = previous;
-    else focus_return_ = nullptr;
+    // Reopening during the hide animation must keep the original return target.
+    if (previous != hwnd_) focus_return_ = IsRestorableFocusTarget(previous) ? previous : nullptr;
     ShowWindow(hwnd_, SW_SHOW);
     SetForegroundWindow(hwnd_);
     SetFocus(hwnd_);
@@ -302,11 +328,10 @@ void DCompWindow::ShowActivated() {
 }
 
 bool DCompWindow::PostUiTask(HWND hwnd, std::function<void()> task) {
-    auto* heap = new std::function<void()>(std::move(task));
-    if (!hwnd || !PostMessageW(hwnd, kWmUiTask, 0, reinterpret_cast<LPARAM>(heap))) {
-        delete heap;
-        return false;
-    }
+    std::lock_guard lock(g_tasks_mutex);
+    const auto it = g_tasks.find(hwnd);
+    if (it == g_tasks.end() || !PostMessageW(hwnd, kWmUiTask, 0, 0)) return false;
+    it->second.push_back(std::move(task));
     return true;
 }
 
@@ -513,8 +538,15 @@ LRESULT DCompWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
 
         case kWmUiTask: {
-            std::unique_ptr<std::function<void()>> task(reinterpret_cast<std::function<void()>*>(lp));
-            if (task && *task) (*task)();
+            std::function<void()> task;
+            {
+                std::lock_guard lock(g_tasks_mutex);
+                auto it = g_tasks.find(hwnd_);
+                if (it == g_tasks.end() || it->second.empty()) return 0;
+                task.swap(it->second.front());
+                it->second.pop_front();
+            }
+            if (task) task();
             return 0;
         }
 
@@ -529,6 +561,7 @@ LRESULT DCompWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
 
         case WM_NCDESTROY:
+            DropUiTasks(hwnd_);
             SetWindowLongPtrW(hwnd_, GWLP_USERDATA, 0);
             hwnd_ = nullptr;
             return 0;

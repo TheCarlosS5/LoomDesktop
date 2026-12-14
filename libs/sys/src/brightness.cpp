@@ -146,53 +146,79 @@ private:
 
 } // namespace
 
+// Keep driver-facing state alive if a slow DDC/CI operation finishes after Stop.
+struct BrightnessService::Worker {
+    void Run();
+    void Publish(BrightnessState value) {
+        std::lock_guard lock(mutex_);
+        if (!stop_) state.Publish(value, notify_);
+    }
+    loom::core::StateMailbox<BrightnessState> state;
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    bool stop_ = false;
+    bool refresh_ = false;
+    float pending_ = -1.0f;
+    float step_ = 0.0f;
+    HWND notify_ = nullptr;
+};
+
+std::optional<BrightnessState> BrightnessService::Consume() {
+    return worker_ ? worker_->state.Consume() : std::nullopt;
+}
+
 BrightnessService::~BrightnessService() {
     Stop();
 }
 
 void BrightnessService::Start(HWND notify) {
-    notify_ = notify;
-    thread_ = std::thread([this] { Run(); });
+    if (thread_.joinable()) return;
+    worker_ = std::make_shared<Worker>();
+    worker_->notify_ = notify;
+    thread_ = std::thread([worker = worker_] { worker->Run(); });
 }
 
 void BrightnessService::Stop() {
     if (!thread_.joinable()) return;
     {
-        std::lock_guard lock(mutex_);
-        stop_ = true;
+        std::lock_guard lock(worker_->mutex_);
+        worker_->stop_ = true;
     }
-    wake_.notify_all();
+    worker_->wake_.notify_all();
     // A DDC/CI call stuck in a driver must not hang shutdown.
     if (WaitForSingleObject(thread_.native_handle(), 3000) == WAIT_OBJECT_0) thread_.join();
     else thread_.detach();
 }
 
 void BrightnessService::Refresh() {
+    if (!worker_) return;
     {
-        std::lock_guard lock(mutex_);
-        refresh_ = true;
+        std::lock_guard lock(worker_->mutex_);
+        worker_->refresh_ = true;
     }
-    wake_.notify_all();
+    worker_->wake_.notify_all();
 }
 
 void BrightnessService::Set(float value) {
+    if (!worker_) return;
     {
-        std::lock_guard lock(mutex_);
-        pending_ = std::clamp(value, 0.0f, 1.0f);
-        step_ = 0.0f;
+        std::lock_guard lock(worker_->mutex_);
+        worker_->pending_ = std::clamp(value, 0.0f, 1.0f);
+        worker_->step_ = 0.0f;
     }
-    wake_.notify_all();
+    worker_->wake_.notify_all();
 }
 
 void BrightnessService::Step(float delta) {
+    if (!worker_) return;
     {
-        std::lock_guard lock(mutex_);
-        step_ += delta;
+        std::lock_guard lock(worker_->mutex_);
+        worker_->step_ += delta;
     }
-    wake_.notify_all();
+    worker_->wake_.notify_all();
 }
 
-void BrightnessService::Run() {
+void BrightnessService::Worker::Run() {
     SetThreadDescription(GetCurrentThread(), L"loom-brightness");
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     {
@@ -201,7 +227,7 @@ void BrightnessService::Run() {
         const bool has_wmi = wmi.Open();
         const bool has_ddc = !has_wmi && ddc.Open();
         float current = has_wmi ? wmi.Read() / 100.0f : has_ddc ? ddc.Read() : 0.0f;
-        state.Publish(BrightnessState{has_wmi || has_ddc, current}, notify_);
+        Publish(BrightnessState{has_wmi || has_ddc, current});
         loom::core::LogInfo(has_wmi ? L"Brightness: built-in panel (WMI)"
                             : has_ddc ? L"Brightness: external monitor (DDC/CI)"
                                       : L"Brightness: not controllable");
@@ -232,7 +258,7 @@ void BrightnessService::Run() {
                 // DDC/CI monitors need a breather between writes.
                 if (has_ddc) Sleep(50);
             }
-            state.Publish(BrightnessState{true, current}, notify_);
+            Publish(BrightnessState{true, current});
         }
     }
     CoUninitialize();

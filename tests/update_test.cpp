@@ -41,6 +41,10 @@ int main() {
     ExpectParse(L"latest", false, 0, 0, 0, L"");
     ExpectParse(L"", false, 0, 0, 0, L"");
 
+    for (const auto* bad : {L"1.", L"1..2", L"1.2.3.4", L"2junk", L"2.0-", L"1.7.2-beta..1", L"2.0+",
+                            L"1.0+build+bad", L"99999999999999999999999.2"})
+        ExpectParse(bad, false, 0, 0, 0, L"");
+    ExpectOrder(L"2.0-beta.1000000000000000000000", L"2.0-beta.999999999999999999999", 1);
     ExpectOrder(L"1.6.1", L"1.7.0", -1);
     ExpectOrder(L"v1.7.0", L"1.7.0", 0);
     ExpectOrder(L"1.10.0", L"1.9.9", 1);

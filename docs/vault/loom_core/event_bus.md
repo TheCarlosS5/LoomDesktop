@@ -13,3 +13,5 @@ tags: [loom/core]
 - **`kWmStateDirty`:** `WM_APP + 1`, el aviso al hilo de UI.
 
 Ver [[Hilos y StateMailbox]].
+
+Cada buzón envía un aviso por ventana hasta consumir la instantánea. La entrega y el vaciado comparten el mismo bloqueo.

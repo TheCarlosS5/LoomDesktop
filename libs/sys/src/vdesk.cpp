@@ -81,6 +81,14 @@ void VirtualDesktopService::Start(ServiceThread& thread, HWND notify) {
     thread_ = &thread;
     notify_ = notify;
     thread.Post([this] {
+        thread_->AtStop([this] {
+            if (manager_) manager_->Release();
+            if (key_) RegCloseKey(key_);
+            if (reg_event_) CloseHandle(reg_event_);
+            manager_ = nullptr;
+            key_ = nullptr;
+            reg_event_ = nullptr;
+        });
         if (RegCreateKeyExW(HKEY_CURRENT_USER, kDesktopsKey, 0, nullptr, 0, KEY_READ | KEY_NOTIFY, nullptr, &key_, nullptr) == ERROR_SUCCESS) {
             reg_event_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
             ArmRegistryWatch();
@@ -120,7 +128,6 @@ void VirtualDesktopService::Refresh() {
     }
 
     if (!manager_) {
-        // Lives as long as the process; never released after the worker's CoUninitialize.
         CoCreateInstance(kClsidVirtualDesktopManager, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&manager_));
     }
     struct Ctx { IVirtualDesktopManager* manager; const std::vector<GUID>* ids; uint64_t mask; } ctx{manager_, &ids_, 0};

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(LoomDesktop VERSION 1.7.2 LANGUAGES CXX)
+project(LoomDesktop VERSION 1.7.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -49,10 +49,8 @@ elseif(MSVC)
 endif()
 
 # 2. Meta Yoga Flexbox (MIT)
-set(BUILD_TESTING_SAVED ${BUILD_TESTING})
-set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
-add_subdirectory("${YOGA_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/yoga" EXCLUDE_FROM_ALL)
-set(BUILD_TESTING ${BUILD_TESTING_SAVED} CACHE BOOL "" FORCE)
+# Yoga's top-level project fetches GoogleTest even when BUILD_TESTING is off.
+add_subdirectory("${YOGA_DIR}/yoga" "${CMAKE_CURRENT_BINARY_DIR}/yoga/yoga" EXCLUDE_FROM_ALL)
 
 # 3. loom_core (logging, minidumps, StateMailbox, WinRT safety)
 add_library(loom_core STATIC
@@ -163,6 +161,7 @@ add_executable(loom-shell WIN32
     apps/shell/src/launcher.cpp
     apps/shell/src/hotkeys.cpp
     apps/shell/src/start_menu.cpp
+    apps/shell/src/start_content.cpp
     apps/shell/src/tray_popup.cpp
     apps/shell/src/lyrics.cpp
     apps/shell/src/widgets.cpp
@@ -223,3 +222,35 @@ add_test(NAME loom_calc_test COMMAND loom_calc_test)
 add_executable(loom_update_test tests/update_test.cpp)
 target_link_libraries(loom_update_test PRIVATE loom_sys)
 add_test(NAME loom_update_test COMMAND loom_update_test)
+
+# These suites rely on assert even in the release preset used by CI.
+target_compile_options(loom_spring_test PRIVATE /UNDEBUG)
+target_compile_options(loom_palette_test PRIVATE /UNDEBUG)
+
+add_executable(loom_alt_tab_hook_test tests/alt_tab_hook_test.cpp)
+target_link_libraries(loom_alt_tab_hook_test PRIVATE loom_sys)
+add_test(NAME loom_alt_tab_hook_test COMMAND loom_alt_tab_hook_test)
+
+add_executable(loom_start_content_test tests/start_content_test.cpp apps/shell/src/start_content.cpp)
+target_include_directories(loom_start_content_test PRIVATE apps/shell/src)
+target_link_libraries(loom_start_content_test PRIVATE loom_sys)
+target_compile_options(loom_start_content_test PRIVATE /UNDEBUG)
+add_test(NAME loom_start_content_test COMMAND loom_start_content_test)
+
+add_executable(loom_settings_test tests/settings_test.cpp apps/shell/src/settings.cpp)
+target_include_directories(loom_settings_test PRIVATE apps/shell/src)
+target_link_libraries(loom_settings_test PRIVATE loom_sys loom_m3e)
+add_test(NAME loom_settings_test COMMAND loom_settings_test)
+
+add_executable(loom_services_test tests/services_test.cpp)
+target_link_libraries(loom_services_test PRIVATE loom_sys)
+add_test(NAME loom_services_test COMMAND loom_services_test)
+set_tests_properties(loom_services_test PROPERTIES TIMEOUT 30)
+
+add_executable(loom_windows_services_smoke EXCLUDE_FROM_ALL tests/windows_services_smoke.cpp)
+target_link_libraries(loom_windows_services_smoke PRIVATE loom_sys)
+
+# Requires a Windows graphics session. Run explicitly, outside headless CI.
+add_executable(loom_alt_tab_stress EXCLUDE_FROM_ALL tests/alt_tab_stress.cpp apps/shell/src/alt_tab.cpp)
+target_include_directories(loom_alt_tab_stress PRIVATE apps/shell/src)
+target_link_libraries(loom_alt_tab_stress PRIVATE loom_m3e loom_sys)

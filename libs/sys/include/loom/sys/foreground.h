@@ -19,6 +19,8 @@ struct ActiveWindowInfo {
     bool shell_overlay = false;
     /// The overlay is Windows' Start or search (not the notification center).
     bool start_overlay = false;
+    bool search_overlay = false;
+    HWND overlay_hwnd = nullptr;  // actual overlay, distinct from the last application's hwnd
 };
 
 /// Follows the foreground window through WinEvents (no polling): focus changes,

@@ -16,6 +16,7 @@
 #include <cwctype>
 #include <filesystem>
 #include <mutex>
+#include <limits>
 #include <vector>
 
 namespace loom::sys::update {
@@ -155,24 +156,45 @@ std::optional<fs::path> PackageRoot(const fs::path& stage) {
 
 Version ParseVersion(std::wstring_view text) {
     Version v;
-    size_t i = 0;
-    while (i < text.size() && std::iswspace(text[i])) ++i;
-    if (i < text.size() && (text[i] == L'v' || text[i] == L'V')) ++i;
-    int* parts[] = {&v.major, &v.minor, &v.patch};
-    int count = 0;
-    for (int k = 0; k < 3; ++k) {
-        if (i >= text.size() || !std::iswdigit(text[i])) break;
-        int n = 0;
-        while (i < text.size() && std::iswdigit(text[i]) && n < 100000) n = n * 10 + (text[i++] - L'0');
-        *parts[k] = n;
-        ++count;
-        if (i < text.size() && text[i] == L'.') ++i;
-        else break;
+    while (!text.empty() && std::iswspace(text.front())) text.remove_prefix(1);
+    while (!text.empty() && std::iswspace(text.back())) text.remove_suffix(1);
+    if (text.starts_with(L'v') || text.starts_with(L'V')) text.remove_prefix(1);
+    auto digit = [](wchar_t c) { return c >= L'0' && c <= L'9'; };
+    auto identifiers = [digit](std::wstring_view value) {
+        bool empty = true;
+        for (wchar_t c : value) {
+            if (c == L'.') {
+                if (empty) return false;
+                empty = true;
+            } else {
+                if (!(digit(c) || (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || c == L'-')) return false;
+                empty = false;
+            }
+        }
+        return !empty;
+    };
+    if (const auto plus = text.find(L'+'); plus != text.npos) {
+        if (!identifiers(text.substr(plus + 1))) return {};
+        text = text.substr(0, plus);
     }
-    if (count == 0) return v;
-    if (i < text.size() && text[i] == L'-') {
-        const size_t end = text.find(L'+', i + 1);
-        v.pre = std::wstring(text.substr(i + 1, end == std::wstring_view::npos ? std::wstring_view::npos : end - i - 1));
+    if (const auto dash = text.find(L'-'); dash != text.npos) {
+        if (!identifiers(text.substr(dash + 1))) return {};
+        v.pre = text.substr(dash + 1);
+        text = text.substr(0, dash);
+    }
+    // Preserve short versions such as 2.0, but never accept a partial parse.
+    int* parts[] = {&v.major, &v.minor, &v.patch};
+    for (int* part : parts) {
+        if (text.empty() || !digit(text.front())) return {};
+        while (!text.empty() && digit(text.front())) {
+            const int n = text.front() - L'0';
+            if (*part > (std::numeric_limits<int>::max() - n) / 10) return {};
+            *part = *part * 10 + n;
+            text.remove_prefix(1);
+        }
+        if (text.empty()) break;
+        if (part == &v.patch || text.front() != L'.') return {};
+        text.remove_prefix(1);
     }
     v.valid = true;
     return v;
@@ -194,7 +216,9 @@ int CompareVersions(const Version& a, const Version& b) {
         const bool na = !pa.empty() && std::all_of(pa.begin(), pa.end(), [](wchar_t c) { return std::iswdigit(c); });
         const bool nb = !pb.empty() && std::all_of(pb.begin(), pb.end(), [](wchar_t c) { return std::iswdigit(c); });
         if (na && nb) {
-            const long long x = std::wcstoll(pa.c_str(), nullptr, 10), y = std::wcstoll(pb.c_str(), nullptr, 10);
+            const auto x = std::wstring_view(pa).substr(std::min(pa.find_first_not_of(L'0'), pa.size()));
+            const auto y = std::wstring_view(pb).substr(std::min(pb.find_first_not_of(L'0'), pb.size()));
+            if (x.size() != y.size()) return x.size() < y.size() ? -1 : 1;
             if (x != y) return x < y ? -1 : 1;
         } else if (na != nb) {
             return na ? -1 : 1;  // numeric identifiers sort first (semver)
