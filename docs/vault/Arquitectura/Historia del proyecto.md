@@ -91,6 +91,11 @@ Resumen de los hitos de `docs/BITACORA.md`; los detalles están allí.
     - Píldora con la barra de Windows visible ([[corner_pill]]), opción en vivo, varios monitores.
     - Configuración delante tras cambiar la escala, reintento del actualizador sin internet.
 
+16. **2026-12-14** · [[alt_tab]] recorre todas las ventanas por páginas. [[Pruebas]] incluye sesiones de teclado solapadas y estrés gráfico en un escritorio aislado.
+
+17. **2026-12-14** · Auditoría de estabilidad. Persistencia de efectos y actualizaciones,
+    independencia de Inicio y Alt+Tab, cierre de servicios y pruebas de carga en [[Pruebas]].
+
 **Meta a largo plazo (nivel crDroid):**
 - Personalización profunda tipo Custom ROM: más relojes, más widgets, tonos de notificación, barra
   superior configurable (activar/reordenar elementos) y **pantalla de apagado centrada estilo

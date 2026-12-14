@@ -275,9 +275,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             // Global shortcuts: work over any app, released while a full-screen app is in front.
             loom::shell::Hotkeys hotkeys;
             const bool hotkeys_ok = hotkeys.Init();
+            HWND pending_overlay = nullptr;
+            uint32_t recovery_seq = 0;
             const auto apply_start = [&](bool replace_start, bool replace_alt_tab) {
                 using namespace loom::shell;
                 hotkeys.SetEnabled(kHotkeyStartWin, replace_start && start_ok);
+                pending_overlay = nullptr;
+                hotkeys.SetEnabled(kHotkeyStartRecovery, replace_start && start_ok);
                 hotkeys.SetEnabled(kHotkeyStartCtrlEsc, replace_start && start_ok);
                 hotkeys.SetEnabled(kHotkeySearchWin, replace_start && launcher_ok);
                 hotkeys.SetEnabled(kHotkeyLangWin, replace_start && corner_ok);
@@ -286,13 +290,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 hotkeys.SetEnabled(kHotkeyAltTabShift, replace_alt_tab && alt_tab_ok);
                 hotkeys.SetEnabled(kHotkeyAltTabAltShift, replace_alt_tab && alt_tab_ok);
                 // Never block Windows' Start without a working replacement: the hook runs only
-                // while Win+0x97 is registered to Loom (or while Loom's Alt+Tab switcher is enabled).
+                // while 0x97 is registered to Loom (or while Loom's Alt+Tab switcher is enabled).
                 const bool start_ready = replace_start && start_ok && hotkeys.Registered(kHotkeyStartWin);
                 const bool alt_tab_ready = replace_alt_tab && alt_tab_ok;
-                start_blocker.SetReplaceStart(start_ready);
+                start_blocker.SetReplaceStart(start_ready, hotkeys.Registered(kHotkeyStartCtrlEsc),
+                                              hotkeys.Registered(kHotkeySearchWin), hotkeys.Registered(kHotkeyLangWin));
                 start_blocker.SetAltTabTarget(alt_tab_ready ? alt_tab.Hwnd() : nullptr);
-                if (start_ready || alt_tab_ready) start_blocker.Start();
-                else start_blocker.Stop();
+                if (!alt_tab_ready && alt_tab_ok) alt_tab.CancelSession(0);
+                if (start_ready || alt_tab_ready) {
+                    // Keyboard Raw Input in the same process causes Windows to skip this process's
+                    // WH_KEYBOARD_LL hook whenever a Loom window is foreground; route lock keys via the hook instead.
+                    if (osd_ok) osd.SetRawKeyboardWatch(false);
+                    start_blocker.SetLockKeyTarget(osd_ok ? osd.Hwnd() : nullptr);
+                    if (!start_blocker.Start() && osd_ok) {
+                        start_blocker.SetLockKeyTarget(nullptr);
+                        osd.SetRawKeyboardWatch(true);
+                    }
+                } else {
+                    start_blocker.SetLockKeyTarget(nullptr);
+                    start_blocker.Stop();
+                    if (osd_ok) osd.SetRawKeyboardWatch(true);
+                }
             };
             // Loom's own notification area: apps' background icons in the bar (everything is also
             // forwarded to Explorer's, so nothing is lost when Loom exits).
@@ -731,6 +749,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     // into a modifier-free 0x97 trigger; these stay registered over full-screen apps.
                     hotkeys.Add(kHotkeyStartWin, 0, loom::sys::StartBlocker::kTriggerVk, L"0x97", L"Loom Start",
                                 [&start] { start.Toggle(); }, false, true);
+                    hotkeys.Add(kHotkeyStartRecovery, 0, loom::sys::StartBlocker::kRecoverVk, L"0x9C", L"Loom Start",
+                                [&start, &pending_overlay, &recovery_seq, &start_blocker] {
+                                    const HWND overlay = pending_overlay;
+                                    pending_overlay = nullptr;
+                                    if (overlay && overlay == GetForegroundWindow() && start_blocker.ReplacesStart() &&
+                                        recovery_seq == start_blocker.TapSequence())
+                                        start.Recover();
+                                }, false, true);
                     hotkeys.Add(kHotkeyStartCtrlEsc, MOD_CONTROL, loom::sys::StartBlocker::kTriggerVk, L"Ctrl+0x97", L"Loom Start",
                                 [&start] { start.Toggle(); }, false, true);
                 }
@@ -768,28 +794,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 }
             }
             apply_start(settings.replace_start, settings.replace_alt_tab);
-            // If Windows' Start opens anyway (keys typed into an admin window never reach the hook),
-            // replace it: Loom's Start takes the foreground and Windows' closes on its own.
+            // A delayed foreground event is never a second Win tap. Grant focus
+            // separately and check the actual overlay again at delivery time.
             ULONGLONG last_replace = 0;
-            bar.on_foreground = [&dock, &start, &start_blocker, &last_replace, &widgets, &corner_pill, &alt_tab, &window_fx, dock_ok,
-                                 start_ok, widgets_ok, corner_ok, alt_tab_ok, fx_ok](const loom::sys::ActiveWindowInfo& info) {
+            bar.on_foreground = [&dock, &start, &start_blocker, &last_replace, &pending_overlay, &recovery_seq, &hotkeys, &widgets,
+                                 &corner_pill, &alt_tab, &window_fx, dock_ok, start_ok, widgets_ok, corner_ok,
+                                 alt_tab_ok, fx_ok](const loom::sys::ActiveWindowInfo& info) {
+                if (start_ok && info.start_overlay && info.overlay_hwnd == GetForegroundWindow() &&
+                    start_blocker.ReplacesStart() && (!info.search_overlay || !start_blocker.RecentWinCombo())) {
+                    const auto now = GetTickCount64();
+                    if (!last_replace || now - last_replace >= 100) {
+                        last_replace = now;
+                        if (hotkeys.Registered(loom::shell::kHotkeyStartRecovery)) {
+                            recovery_seq = start_blocker.TapSequence();
+                            loom::core::LogInfo(L"Start recovery, tap sequence " + std::to_wstring(recovery_seq));
+                            pending_overlay = info.overlay_hwnd;
+                            start_blocker.RecoverStart();
+                        } else {
+                            start.Recover();
+                        }
+                    }
+                }
                 if (dock_ok) dock.SetForeground(info);
                 if (widgets_ok) widgets.OnForeground(info);
                 if (corner_ok) corner_pill.SetForegroundHwnd(info.hwnd);
                 if (alt_tab_ok) alt_tab.NoteForeground(info.hwnd);
                 if (fx_ok) window_fx.NoteForeground(info.hwnd);
-                if (start_ok && info.start_overlay && start_blocker.running() && !start_blocker.RecentWinCombo() && !start.IsOpen()) {
-                    const ULONGLONG now = GetTickCount64();
-                    if (start.RecentlyDismissed(800) && now - last_replace > 200) {
-                        last_replace = now;
-                        loom::core::LogInfo(L"Windows Start flashed right after Loom Start closed; dismissing it");
-                        loom::sys::StartBlocker::DismissWindowsStart();
-                    } else if (now - last_replace > 1500) {
-                        last_replace = now;
-                        loom::core::LogInfo(L"Windows Start opened past the hook (admin window in front?); replacing it");
-                        loom::sys::StartBlocker::Trigger();
-                    }
-                }
             };
             bar.on_fullscreen = [&dock, &hotkeys, &edge, &snow, &corner_pill, &toasts, &window_fx, &settings, dock_ok, edge_ok, snow_ok,
                                  corner_ok, toasts_ok, fx_ok, &fullscreen_now](bool hidden) {
@@ -843,6 +873,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             updater.on_changed = nullptr;
             updater.on_ready = nullptr;
             updater.on_apply = nullptr;
+            updater.on_skip = nullptr;
             updater.quiet_now = nullptr;
             corner_pill.on_language_changed = nullptr;
             left.on_tabs_changed = nullptr;

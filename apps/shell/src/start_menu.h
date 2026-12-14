@@ -1,6 +1,7 @@
 #pragma once
 
 #include "launcher.h"
+#include "start_content.h"
 
 #include "loom/m3e/motion/spring.h"
 #include "loom/m3e/render/dcomp_window.h"
@@ -20,10 +21,8 @@
 namespace loom::shell {
 
 /// Loom's own Start, shown instead of Windows' while Loom runs (the Win key and Ctrl+Esc,
-/// see sys::StartBlocker). In ii's style: a search pill (typing hands over to the
-/// launcher), a grid of pinned apps, "All apps" in alphabetical groups, and the user with
-/// settings, files and power at the bottom. It opens centered above the dock.
-/// The app list and icons come from the launcher's catalog (shared).
+/// see sys::StartBlocker). Search, files and system links share the pinned
+/// panel. The app catalog and advanced search are shared with Launcher.
 class StartMenu final : public m3e::DCompWindow {
 public:
     explicit StartMenu(Launcher& launcher);
@@ -33,14 +32,12 @@ public:
     void Open();
     void Dismiss();
     [[nodiscard]] bool IsOpen() const noexcept { return open_; }
-    [[nodiscard]] bool RecentlyDismissed(ULONGLONG ms = 600) const noexcept {
-        return last_dismiss_at_ != 0 && GetTickCount64() - last_dismiss_at_ < ms;
-    }
+    void Recover();
     void SetColors(const m3e::ii::Colors& colors);
     void SetChristmas(bool on) { christmas_ = on; }
     void SetMacOsMode(bool on, bool dark) { macos_mode_ = on; dark_ = dark; if (IsVisible()) RequestFrame(); }
 
-    /// Typing or a click on the search pill: open the launcher with this text.
+    /// Advanced search and launcher prefixes.
     std::function<void(const std::wstring&)> on_search;
     std::function<void()> on_loom_settings;
     /// Power button in Start footer: opens the centered PowerOverlay instead of the mini popup.
@@ -61,7 +58,7 @@ protected:
     bool OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override;
 
 private:
-    enum class HotId { None, Search, AllApps, Pinned, AppRow, Footer, PowerItem, MenuItem, Panel };
+    enum class HotId { None, Search, Page, Pinned, AppRow, Footer, PowerItem, MenuItem, Panel };
     struct Hot {
         D2D1_RECT_F rect{};
         HotId id = HotId::None;
@@ -72,12 +69,6 @@ private:
         Microsoft::WRL::ComPtr<ID2D1Bitmap1> bitmap;
         uint64_t generation = 0;
         bool requested = false;
-    };
-    /// One line of "All apps": a letter header or an app.
-    struct ListRow {
-        bool header = false;
-        std::wstring text;  // letter or app name
-        std::wstring id;
     };
     struct MenuItem {
         const wchar_t* icon;
@@ -96,7 +87,10 @@ private:
     void RunFooter(int index);
     void OpenContextMenu(const std::wstring& id, float x, float y);
     void RunMenuItem(int action);
-    void ShowAllApps(bool all);
+    void ShowPage(StartPage page);
+    void RebuildRows();
+    void ActivateRow(size_t index);
+    void SearchChanged();
     void UpdateBodyHeight(bool snap);
     void MoveSelection(int dx, int dy);
     void ScrollToSelection();
@@ -123,12 +117,15 @@ private:
     std::map<std::wstring, std::wstring> names_;  // id -> name
     std::vector<std::wstring> pins_;
     bool pins_loaded_ = false;
-    std::vector<ListRow> rows_;
+    std::vector<StartRow> rows_;
+    std::vector<sys::RecentDocument> recent_;
+    m3e::TextField field_;
+    StartPage page_ = StartPage::Pinned;
+    bool loading_recent_ = false;
     std::map<std::wstring, IconSlot> icons_;
 
     bool open_ = false;
-    bool all_apps_ = false;
-    ULONGLONG last_dismiss_at_ = 0;
+    ULONGLONG explicit_close_ = 0;
     m3e::SpringValue reveal_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};
     m3e::SpringValue view_{0.0f, m3e::ii::motion::kElementMoveFast, 0.002f};  // 0 pinned, 1 all apps
     m3e::SpringValue scroll_{0.0f, m3e::springs::kFastSpatial, 0.3f};

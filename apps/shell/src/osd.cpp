@@ -1,5 +1,7 @@
 #include "osd.h"
 
+#include "loom/sys/start_blocker.h"
+
 #include <shellscalingapi.h>
 
 #include <algorithm>
@@ -58,14 +60,18 @@ void Osd::OnCreated() {
     caps_on_ = (GetKeyState(VK_CAPITAL) & 1) != 0;
     num_on_ = (GetKeyState(VK_NUMLOCK) & 1) != 0;
     scroll_on_ = (GetKeyState(VK_SCROLL) & 1) != 0;
+}
 
-    // Receive keyboard events without a hook (0% idle CPU, works across normal windows).
+void Osd::SetRawKeyboardWatch(bool enabled) {
+    if (!Hwnd() || raw_keyboard_registered_ == enabled) return;
     RAWINPUTDEVICE rid{};
     rid.usUsagePage = 0x01;  // HID_USAGE_PAGE_GENERIC
     rid.usUsage = 0x06;      // HID_USAGE_GENERIC_KEYBOARD
-    rid.dwFlags = RIDEV_INPUTSINK;
-    rid.hwndTarget = Hwnd();
-    RegisterRawInputDevices(&rid, 1, sizeof(rid));
+    rid.dwFlags = enabled ? RIDEV_INPUTSINK : RIDEV_REMOVE;
+    rid.hwndTarget = enabled ? Hwnd() : nullptr;
+    if (RegisterRawInputDevices(&rid, 1, sizeof(rid))) {
+        raw_keyboard_registered_ = enabled;
+    }
 }
 
 void Osd::SetColors(const iis::Colors& colors) {
@@ -292,6 +298,11 @@ void Osd::OnTimer(UINT_PTR id) {
 
 bool Osd::OnMessage(UINT msg, WPARAM, LPARAM lp, LRESULT& result) {
     switch (msg) {
+        case sys::StartBlocker::kWmLockKey:
+            // Brief delay so Windows commits the toggled lock state before GetKeyState().
+            SetTimer(Hwnd(), kLockTimer, 25, nullptr);
+            result = 0;
+            return true;
         case WM_INPUT: {
             RAWINPUT raw{};
             UINT size = sizeof(raw);

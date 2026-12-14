@@ -11,7 +11,9 @@ namespace {
 
 constexpr ULONG_PTR kTag = 0x4C4F4F4D;  // 'LOOM': our own injected keys pass untouched
 
-enum class EmitKind { StartTrigger, PowerTrigger, SearchTrigger, AltTabTrigger, LangTrigger, ComboStart, SingleKey };
+constexpr UINT kRenewHook = WM_APP + 64;
+
+enum class EmitKind { StartTrigger, RecoverStart, PowerTrigger, SearchTrigger, AltTabTrigger, LangTrigger, ComboStart, SingleKey };
 
 struct EmitTask {
     EmitKind kind = EmitKind::StartTrigger;
@@ -27,7 +29,7 @@ struct HookState {
     bool win_down = false;
     ULONGLONG win_down_at = 0;
     DWORD win_vk = 0;
-    bool win_forwarded = false;          // true once Win-down has been sent to Windows (combo in progress)
+    unsigned win_mask = 0;             // physical Win keys down, including overlaps
     bool combo_queuing = false;          // true when combo started via emit_q: keep FIFO order until Win-up
     bool win_consumed_by_loom = false;   // Win+Q / Win+S handled by Loom: don't open Start on Win-up
     DWORD search_swallowed_vk = 0;       // Q or S swallowed on down: swallow its key-up too
@@ -36,11 +38,16 @@ struct HookState {
     bool alt_held = false;               // explicit Alt state tracked in hook (never lags behind GetAsyncKeyState)
     ULONGLONG alt_held_at = 0;
     bool tab_swallowed = false;          // Tab down was swallowed for Alt+Tab: swallow its key-up too
-    std::atomic<bool> alt_tab_active{false};  // Loom Alt+Tab switcher is held open
+    std::atomic<uint32_t> alt_tab_active{0};  // active session, zero while closed
     uint32_t alt_tab_seq = 0;            // monotonic Alt+Tab session id (prevents stale Commit/Step races)
-    std::atomic<bool> replace_start{true};
+    std::atomic<bool> replace_start{false};
+    std::atomic<bool> ctrl_esc{false};
+    std::atomic<bool> search{false};
+    std::atomic<bool> language{false};
     std::atomic<HWND> alt_tab_hwnd{nullptr};
+    std::atomic<HWND> lock_key_hwnd{nullptr};
     std::atomic<ULONGLONG> last_combo{0};
+    std::atomic<uint32_t> tap_sequence{0};
 
     // Dedicated emitter queue so the WH_KEYBOARD_LL hook thread NEVER calls SendInput() itself
     // and never hits Windows' LowLevelHooksTimeout, while keeping Win+key combos in strict FIFO order.
@@ -149,16 +156,28 @@ void StartBlocker::Stop() {
     }
 }
 
-void StartBlocker::SetReplaceStart(bool on) noexcept {
+bool StartBlocker::ReplacesStart() const noexcept {
+    return running() && g_state.replace_start.load();
+}
+
+void StartBlocker::SetReplaceStart(bool on, bool ctrl_esc, bool search, bool language) noexcept {
+    g_state.ctrl_esc.store(on && ctrl_esc);
+    g_state.search.store(on && search);
+    g_state.language.store(on && language);
     g_state.replace_start.store(on);
 }
 
 void StartBlocker::SetAltTabTarget(HWND hwnd) noexcept {
     g_state.alt_tab_hwnd.store(hwnd);
+    if (!hwnd) g_state.alt_tab_active.store(0);
 }
 
-void StartBlocker::ResetAltTab() noexcept {
-    g_state.alt_tab_active.store(false);
+void StartBlocker::SetLockKeyTarget(HWND hwnd) noexcept {
+    g_state.lock_key_hwnd.store(hwnd);
+}
+
+void StartBlocker::ResetAltTab(uint32_t seq) noexcept {
+    g_state.alt_tab_active.compare_exchange_strong(seq, 0);
 }
 
 void StartBlocker::EmitLoop() {
@@ -174,6 +193,8 @@ void StartBlocker::EmitLoop() {
         }
         if (task.kind == EmitKind::StartTrigger) {
             EmitTap(StartBlocker::kTriggerVk);
+        } else if (task.kind == EmitKind::RecoverStart) {
+            if (g_state.replace_start.load()) EmitTap(StartBlocker::kRecoverVk);
         } else if (task.kind == EmitKind::PowerTrigger) {
             EmitTap(StartBlocker::kPowerTriggerVk);
         } else if (task.kind == EmitKind::SearchTrigger) {
@@ -200,20 +221,29 @@ void StartBlocker::Run(HANDLE ready) {
     MSG msg{};
     PeekMessageW(&msg, nullptr, WM_USER, WM_USER, PM_NOREMOVE);
     thread_id_ = GetCurrentThreadId();
-    g_state.win_down = g_state.win_forwarded = g_state.combo_queuing = g_state.win_consumed_by_loom = false;
+    g_state.win_mask = 0;
+    g_state.win_down = g_state.combo_queuing = g_state.win_consumed_by_loom = false;
     g_state.esc_swallowed = g_state.f4_swallowed = false;
-    g_state.alt_tab_active.store(false);
+    g_state.alt_tab_active.store(0);
     g_state.alt_held = g_state.tab_swallowed = false;
     g_state.alt_held_at = 0;
-    g_state.alt_tab_seq = 0;
     g_state.search_swallowed_vk = 0;
     g_state.win_down_at = 0;
     g_state.win_vk = 0;
     g_state.last_combo = 0;
-    g_state.hook = SetWindowsHookExW(WH_KEYBOARD_LL, &StartBlocker::Proc, GetModuleHandleW(nullptr), 0);
+    g_state.hook = SetWindowsHookExW(WH_KEYBOARD_LL, &StartBlocker::Proc, nullptr, 0);
     SetEvent(ready);
     if (!g_state.hook) return;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (msg.message == kRenewHook) {
+            // A low-level hook can silently time out. Install first so a failure
+            // never removes a working hook. Both callbacks run on this thread.
+            if (HHOOK next = SetWindowsHookExW(WH_KEYBOARD_LL, &StartBlocker::Proc, nullptr, 0)) {
+                UnhookWindowsHookEx(g_state.hook);
+                g_state.hook = next;
+            }
+            continue;
+        }
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
@@ -226,13 +256,94 @@ bool StartBlocker::RecentWinCombo() const noexcept {
     return t != 0 && GetTickCount64() - t < 2000;
 }
 
-void StartBlocker::Trigger() {
-    QueueEmit(EmitTask{EmitKind::StartTrigger});
+uint32_t StartBlocker::TapSequence() noexcept {
+    return g_state.tap_sequence.load();
 }
 
-void StartBlocker::DismissWindowsStart() {
-    INPUT in[] = {Key(VK_ESCAPE, false), Key(VK_ESCAPE, true)};
-    SendInput(ARRAYSIZE(in), in, sizeof(INPUT));
+void StartBlocker::RecoverStart() {
+    if (!ReplacesStart()) return;
+    PostThreadMessageW(thread_id_.load(), kRenewHook, 0, 0);
+    QueueEmit(EmitTask{EmitKind::RecoverStart});
+}
+
+bool StartBlocker::HandleAltTab(WPARAM wp, const KBDLLHOOKSTRUCT& key) {
+    HookState& s = g_state;
+    const DWORD vk = key.vkCode;
+    // Track Alt explicitly so multi-Tab holds never miss Alt-held due to GetAsyncKeyState lag.
+    if (vk == VK_LMENU || vk == VK_RMENU || vk == VK_MENU) {
+        if (Down(wp)) {
+            s.alt_held = true;
+            s.alt_held_at = GetTickCount64();
+        } else if (Up(wp)) {
+            if ((vk == VK_LMENU && Held(VK_RMENU)) || (vk == VK_RMENU && Held(VK_LMENU)))
+                return false;
+            s.alt_held = false;
+            if (s.alt_tab_active.exchange(0)) {
+                if (HWND at_hwnd = s.alt_tab_hwnd.load()) {
+                    PostMessageW(at_hwnd, kWmAltTabCommit, static_cast<WPARAM>(s.alt_tab_seq), 0);
+                    QueueEmit(EmitTask{EmitKind::AltTabTrigger});
+                }
+            }
+        }
+    } else if (s.alt_held && !s.alt_tab_active.load() && GetTickCount64() - s.alt_held_at > 200 &&
+               !Held(VK_MENU) && !Held(VK_LMENU) && !Held(VK_RMENU)) {
+        s.alt_held = false;
+    }
+
+    // Native Loom Alt+Tab switcher: single ordered message channel (Open/Step/Commit/Cancel tagged with session seq).
+    //    AltTabTrigger (0x9A) ONLY grants WM_HOTKEY kernel foreground rights and never double-steps.
+    if (HWND at_hwnd = s.alt_tab_hwnd.load()) {
+        const bool active = s.alt_tab_active.load();
+        const bool alt_down = ((key.flags & LLKHF_ALTDOWN) != 0) || s.alt_held || Held(VK_LMENU) || Held(VK_RMENU) || Held(VK_MENU);
+        const bool ctrl_down = Held(VK_LCONTROL) || Held(VK_RCONTROL);
+        if (vk == VK_TAB) {
+            if (Down(wp) && !s.win_down && (active || (alt_down && !ctrl_down))) {
+                // If Windows' own Alt+Tab already opened (e.g. triggered while an elevated admin window had focus),
+                // let Tab pass through cleanly instead of freezing Windows' switcher on screen!
+                if (IsWindowsAltTabForeground()) {
+                    if (active) {
+                        s.alt_tab_active.store(0);
+                        PostMessageW(at_hwnd, kWmAltTabCancel, static_cast<WPARAM>(s.alt_tab_seq), 0);
+                    }
+                    return false;
+                }
+                s.tab_swallowed = true;
+                s.alt_held = true;
+                s.alt_held_at = GetTickCount64();
+                const LPARAM rev = (Held(VK_LSHIFT) || Held(VK_RSHIFT)) ? 1 : 0;
+                if (!active) {
+                    if (++s.alt_tab_seq == 0) ++s.alt_tab_seq;
+                    s.alt_tab_active.store(s.alt_tab_seq);
+                    // Never inject SendInput(0x9A) while Alt is held (triggers Windows 11 DWM focus race);
+                    // AltTabSwitcher stays WS_EX_NOACTIVATE while browsing and AltTabTrigger fires on Alt-up commit.
+                    PostMessageW(at_hwnd, kWmAltTabOpen, static_cast<WPARAM>(s.alt_tab_seq), rev);
+                } else {
+                    PostMessageW(at_hwnd, kWmAltTabStep, static_cast<WPARAM>(s.alt_tab_seq), rev);
+                }
+                return true;
+            }
+            // Tab auto-repeat may outlast Alt. Never send an unmatched repeat to the new app.
+            if (Down(wp) && s.tab_swallowed) return true;
+            if (Up(wp) && (active || s.tab_swallowed)) {
+                s.tab_swallowed = false;
+                return true;
+            }
+        }
+        if (active) {
+            if (vk == VK_ESCAPE && Down(wp)) {
+                s.alt_tab_active.store(0);
+                PostMessageW(at_hwnd, kWmAltTabCancel, static_cast<WPARAM>(s.alt_tab_seq), 0);
+                return true;
+            }
+            if ((vk == VK_LEFT || vk == VK_RIGHT) && Down(wp)) {
+                s.alt_held_at = GetTickCount64();
+                PostMessageW(at_hwnd, kWmAltTabStep, static_cast<WPARAM>(s.alt_tab_seq), vk == VK_LEFT ? 1 : 0);
+                return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
@@ -244,97 +355,37 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
     const DWORD vk = k->vkCode;
     const bool ext = (k->flags & LLKHF_EXTENDED) != 0;
 
-    // Auto-recover Win combo state if a Win-up was lost (e.g. across an elevated window),
-    // so combo_queuing can never stay stuck forwarding Alt+Tab to Windows.
-    if ((s.win_down || s.combo_queuing) && GetTickCount64() - s.win_down_at > 1500 &&
+    const unsigned win = vk == VK_LWIN ? 1u : vk == VK_RWIN ? 2u : 0u;
+    // A swallowed Win-down is invisible to GetAsyncKeyState, even after a
+    // long hold. Only use that test for keys actually forwarded to Windows.
+    if (s.combo_queuing && GetTickCount64() - s.win_down_at > 1500 &&
         !Held(VK_LWIN) && !Held(VK_RWIN)) {
-        s.win_down = false;
-        s.win_forwarded = false;
-        s.combo_queuing = false;
-        s.win_consumed_by_loom = false;
+        s.win_down = s.combo_queuing = false;
+        s.win_mask = 0;
     }
 
-    // 1. FIFO routing while a promoted Win+key combo is being emitted.
     if (s.combo_queuing) {
-        const bool is_up = Up(wp);
-        QueueEmit(EmitTask{EmitKind::SingleKey, 0, static_cast<WORD>(vk), static_cast<WORD>(k->scanCode), ext, is_up});
-        if (is_up && (vk == VK_LWIN || vk == VK_RWIN)) {
-            s.win_down = false;
-            s.win_forwarded = false;
-            s.combo_queuing = false;
+        // Replay exactly one matching release for the Win key sent in ComboStart.
+        if (win) {
+            if (Down(wp)) s.win_mask |= win;
+            else s.win_mask &= ~win;
+            if (s.win_mask) return 1;
+            QueueEmit(EmitTask{EmitKind::SingleKey, 0, static_cast<WORD>(s.win_vk), 0, true, true});
+            s.win_down = s.combo_queuing = false;
+        } else {
+            QueueEmit(EmitTask{EmitKind::SingleKey, 0, static_cast<WORD>(vk), static_cast<WORD>(k->scanCode), ext, Up(wp)});
         }
         return 1;
     }
 
-    // Track Alt explicitly so multi-Tab holds never miss Alt-held due to GetAsyncKeyState lag.
-    if (vk == VK_LMENU || vk == VK_RMENU || vk == VK_MENU) {
-        if (Down(wp)) {
-            s.alt_held = true;
-            s.alt_held_at = GetTickCount64();
-        } else if (Up(wp)) {
-            s.alt_held = false;
-            if (s.alt_tab_active.exchange(false)) {
-                if (HWND at_hwnd = s.alt_tab_hwnd.load()) {
-                    PostMessageW(at_hwnd, kWmAltTabCommit, static_cast<WPARAM>(s.alt_tab_seq), 0);
-                    QueueEmit(EmitTask{EmitKind::AltTabTrigger});
-                }
-            }
+    // Passive OSD notification for Caps/Num/Scroll Lock (never swallows the key).
+    if (Down(wp) && (vk == VK_CAPITAL || vk == VK_NUMLOCK || vk == VK_SCROLL)) {
+        if (HWND lock_hwnd = s.lock_key_hwnd.load()) {
+            PostMessageW(lock_hwnd, kWmLockKey, static_cast<WPARAM>(vk), 0);
         }
-    } else if (s.alt_held && !s.alt_tab_active.load() && GetTickCount64() - s.alt_held_at > 6000 &&
-               !Held(VK_MENU) && !Held(VK_LMENU) && !Held(VK_RMENU)) {
-        s.alt_held = false;
     }
 
-    // 2. Native Loom Alt+Tab switcher: single ordered message channel (Open/Step/Commit/Cancel tagged with session seq).
-    //    AltTabTrigger (0x9A) ONLY grants WM_HOTKEY kernel foreground rights and never double-steps.
-    if (HWND at_hwnd = s.alt_tab_hwnd.load()) {
-        const bool active = s.alt_tab_active.load();
-        const bool alt_down = ((k->flags & LLKHF_ALTDOWN) != 0) || s.alt_held || Held(VK_LMENU) || Held(VK_RMENU) || Held(VK_MENU);
-        const bool ctrl_down = Held(VK_LCONTROL) || Held(VK_RCONTROL);
-        if (vk == VK_TAB) {
-            if (Down(wp) && !s.win_down && (active || (alt_down && !ctrl_down))) {
-                // If Windows' own Alt+Tab already opened (e.g. triggered while an elevated admin window had focus),
-                // let Tab pass through cleanly instead of freezing Windows' switcher on screen!
-                if (IsWindowsAltTabForeground()) {
-                    if (active) {
-                        s.alt_tab_active.store(false);
-                        PostMessageW(at_hwnd, kWmAltTabCancel, static_cast<WPARAM>(s.alt_tab_seq), 0);
-                    }
-                    return CallNextHookEx(nullptr, code, wp, lp);
-                }
-                s.tab_swallowed = true;
-                s.alt_held = true;
-                s.alt_held_at = GetTickCount64();
-                const LPARAM rev = (Held(VK_LSHIFT) || Held(VK_RSHIFT)) ? 1 : 0;
-                if (!active) {
-                    s.alt_tab_active.store(true);
-                    ++s.alt_tab_seq;
-                    // Never inject SendInput(0x9A) while Alt is held (triggers Windows 11 DWM focus race);
-                    // AltTabSwitcher stays WS_EX_NOACTIVATE while browsing and AltTabTrigger fires on Alt-up commit.
-                    PostMessageW(at_hwnd, kWmAltTabOpen, static_cast<WPARAM>(s.alt_tab_seq), rev);
-                } else {
-                    PostMessageW(at_hwnd, kWmAltTabStep, static_cast<WPARAM>(s.alt_tab_seq), rev);
-                }
-                return 1;
-            }
-            if (Up(wp) && (active || s.tab_swallowed)) {
-                s.tab_swallowed = false;
-                return 1;
-            }
-        }
-        if (active) {
-            if (vk == VK_ESCAPE && Down(wp)) {
-                s.alt_tab_active.store(false);
-                PostMessageW(at_hwnd, kWmAltTabCancel, static_cast<WPARAM>(s.alt_tab_seq), 0);
-                return 1;
-            }
-            if ((vk == VK_LEFT || vk == VK_RIGHT) && Down(wp)) {
-                s.alt_held_at = GetTickCount64();
-                PostMessageW(at_hwnd, kWmAltTabStep, static_cast<WPARAM>(s.alt_tab_seq), vk == VK_LEFT ? 1 : 0);
-                return 1;
-            }
-        }
-    }
+    if (HandleAltTab(wp, *k)) return 1;
 
     // 3. Swallow key-up of Win+Q / Win+S intercepted by Loom Search.
     if (s.search_swallowed_vk != 0 && vk == s.search_swallowed_vk) {
@@ -344,72 +395,69 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
 
     const bool replace_start = s.replace_start.load();
 
-    // 4. Win key: lone tap opens Loom Start; Win+Q / Win+S opens Loom Search; other Win+keys promote in FIFO order.
-    if (replace_start && (vk == VK_LWIN || vk == VK_RWIN)) {
+    // Keep Win private through repeats and modifier-only chords. Forwarding
+    // either Win edge before a real shortcut lets Explorer open Start.
+    const auto modified = [] { return Held(VK_CONTROL) || Held(VK_MENU) || Held(VK_SHIFT); };
+    if ((replace_start || s.win_down) && win) {
         if (Down(wp)) {
-            if (s.win_down && !s.win_forwarded && GetTickCount64() - s.win_down_at > 3000) {
-                s.win_down = false;
-                s.win_consumed_by_loom = false;
-            }
             if (!s.win_down) {
                 s.win_down = true;
-                s.win_consumed_by_loom = false;
+                s.win_consumed_by_loom = modified();
                 s.win_down_at = GetTickCount64();
                 s.win_vk = vk;
-                if (Held(VK_CONTROL) || Held(VK_MENU) || Held(VK_SHIFT)) {
-                    s.win_forwarded = true;
-                    s.last_combo = GetTickCount64();
-                    return CallNextHookEx(nullptr, code, wp, lp);
+            }
+            s.win_mask |= win;
+            return 1;
+        }
+        if (Up(wp) && (s.win_mask & win)) {
+            s.win_mask &= ~win;
+            if (!s.win_mask) {
+                s.win_down = false;
+                if (replace_start && !s.win_consumed_by_loom && !modified()) {
+                    s.last_combo = 0;
+                    ++s.tap_sequence;
+                    QueueEmit(EmitTask{EmitKind::StartTrigger});
                 }
-                s.win_forwarded = false;
-                return 1;
             }
-            return s.win_forwarded ? CallNextHookEx(nullptr, code, wp, lp) : 1;
+            return 1;
         }
-        if (Up(wp)) {
-            const bool was_down = s.win_down;
-            const bool forwarded = s.win_forwarded;
-            const bool consumed = s.win_consumed_by_loom;
-            s.win_down = false;
-            s.win_forwarded = false;
-            s.win_consumed_by_loom = false;
-            if (was_down && !forwarded) {
-                if (!consumed) QueueEmit(EmitTask{EmitKind::StartTrigger});
-                return 1;
-            }
-            return CallNextHookEx(nullptr, code, wp, lp);
-        }
+        // An unmatched release may belong to a key held before Loom started.
         return CallNextHookEx(nullptr, code, wp, lp);
     }
 
     if (s.win_down && Down(wp)) {
-        if (!s.win_forwarded && (vk == 'Q' || vk == 'S') && !Held(VK_CONTROL) && !Held(VK_MENU) && !Held(VK_SHIFT)) {
+        if (vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT ||
+            vk == VK_CONTROL || vk == VK_LCONTROL || vk == VK_RCONTROL ||
+            vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU) {
+            s.win_consumed_by_loom = true;
+            return CallNextHookEx(nullptr, code, wp, lp);
+        }
+        if (s.search.load() && (vk == 'Q' || vk == 'S') && !modified()) {
             s.win_consumed_by_loom = true;
             s.search_swallowed_vk = vk;
             QueueEmit(EmitTask{EmitKind::SearchTrigger});
             return 1;
         }
-        if (!s.win_forwarded && vk == VK_SPACE && !Held(VK_CONTROL) && !Held(VK_MENU) && !Held(VK_SHIFT)) {
+        if (s.language.load() && vk == VK_SPACE && !modified()) {
             s.win_consumed_by_loom = true;
             s.search_swallowed_vk = vk;
             QueueEmit(EmitTask{EmitKind::LangTrigger});
             return 1;
         }
         s.last_combo = GetTickCount64();
-        if (!s.win_forwarded) {
-            s.win_forwarded = true;
-            s.combo_queuing = true;
-            QueueEmit(EmitTask{EmitKind::ComboStart, static_cast<WORD>(s.win_vk), static_cast<WORD>(vk),
-                               static_cast<WORD>(k->scanCode), ext, false});
-            return 1;
-        }
-        return CallNextHookEx(nullptr, code, wp, lp);
+        s.win_down_at = GetTickCount64();
+        s.combo_queuing = true;
+        QueueEmit(EmitTask{EmitKind::ComboStart, static_cast<WORD>(s.win_vk), static_cast<WORD>(vk),
+                           static_cast<WORD>(k->scanCode), ext, false});
+        return 1;
     }
 
     // 5. Ctrl+Esc -> Loom Start.
-    if (replace_start && vk == VK_ESCAPE) {
+    if ((s.ctrl_esc.load() || s.esc_swallowed) && vk == VK_ESCAPE) {
         if (Down(wp) && s.esc_swallowed) return 1;
         if (Down(wp) && !s.win_down && Held(VK_CONTROL) && !Held(VK_SHIFT) && !Held(VK_MENU)) {
+            s.last_combo = 0;
+            ++s.tap_sequence;
             QueueEmit(EmitTask{EmitKind::StartTrigger});
             s.esc_swallowed = true;
             return 1;

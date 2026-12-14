@@ -39,7 +39,10 @@
 LoomDesktop takes the *look* of end-4's illogical-impulse (ii) and draws it with its own engine; it
 does not replace or patch Windows' shell:
 
-- Start, Alt+Tab, Task View and toasts stay. The bar reserves its edge with the documented AppBar API
+- The optional Loom Alt+Tab switcher receives session IDs from the keyboard hook. UI cleanup
+  clears only the matching ID. The switcher keeps a full window list and registers DWM thumbnails
+  for one page at a time. A timer checks for a missed Alt release while the panel is open.
+- The bar reserves its edge with the documented AppBar API
   (`SHAppBarMessage`), so maximized windows end below it.
 - The one exception: while Loom runs, Explorer's primary taskbar is hidden so the ii dock takes its place
   (`TaskbarHider`: taskbar auto-hide on, `Shell_TrayWnd` hidden, re-hidden on `TaskbarCreated` and when
@@ -110,7 +113,7 @@ does not replace or patch Windows' shell:
 | Brightness | WMI `WmiMonitorBrightness(Methods)` (built-in panel), DDC/CI VCP 0x10 (external monitor) | own thread, newest value wins; read when the sidebar opens |
 | Radios | `Windows.Devices.Radios` (Wi-Fi, Bluetooth switches) | `StateChanged` events |
 | App catalog | `shell:AppsFolder` via `IEnumShellItems`, icons via `IShellItemImageFactory` | own STA thread; refreshed when the launcher opens (at most every 10 min), icons on demand |
-| Start replacement | `WH_KEYBOARD_LL` hook thread (`sys::StartBlocker`) + Win/Ctrl+0x97 hotkeys | unhooked on exit, crash (dies with the process) or when turned off in settings; Win+key combinations untouched |
+| Start replacement | `WH_KEYBOARD_LL` hook thread (`sys::StartBlocker`) + 0x97 / Ctrl+0x97 and recovery 0x9C | unhooked on exit, crash (dies with the process) or when turned off in settings; Win+key combinations untouched |
 | System tray | `sys::TrayHost`: a hidden top-most window of class `Shell_TrayWnd` above Explorer's receives `Shell_NotifyIcon`'s `WM_COPYDATA` (`NOTIFYICONDATA` with 32-bit handles), then the `TaskbarCreated` broadcast makes apps re-add their icons | every message is also forwarded to Explorer's tray (it stays complete if Loom exits or crashes); app-bar and private taskbar messages go to Explorer unchanged; icons adopted from `NIM_MODIFY` when an app ignores `TaskbarCreated`; z-order re-checked every 10 s and after Explorer restarts |
 | Global shortcuts | `RegisterHotKey` on a message-only window (`apps/shell/src/hotkeys.*`): Alt+Space, Win+Alt+A/N/I, Ctrl+Win+Shift+D | unregistered while `ABN_FULLSCREENAPP` says a full-screen app is in front, and on exit; never forced if another app owns a combination; Alt+Space can be turned off in settings |
 | Settings | `%LOCALAPPDATA%\LoomDesktop\settings.json` (`LoomSettings`) | written on every change; applied live by `main.cpp` |
@@ -124,8 +127,11 @@ does not replace or patch Windows' shell:
 | CPU / RAM / page file | `GetSystemTimes`, `GlobalMemoryStatusEx`, PDH | 3 s coalescable timer (as ii) |
 | App windows (dock) | `RegisterShellHookWindow` (`HSHELL_*`), shell item icons via `IShellItemImageFactory` | shell notifications, 80 ms debounce |
 
-All blocking or cross-process COM work runs on one MTA `ServiceThread`; snapshots reach the UI
-thread through `StateMailbox<T>` + `PostMessageW(kWmStateDirty)`.
+The shared MTA service thread handles background work. Snapshots reach the UI
+thread through StateMailbox and PostMessageW(kWmStateDirty). Each mailbox posts one wakeup
+until the UI consumes the snapshot. DCompWindow owns queued UI callbacks until dispatch or
+window destruction. The catalog and brightness workers retain their own state if shutdown
+reaches the three-second timeout while waiting for an external component.
 
 ## 6. Automatic updates
 
@@ -171,15 +177,12 @@ Rescue: when the shell crash-loops (3 crashes in 60 s) and `updateAuto` is not o
   the taskbar would be. Launcher done: ii's overview search on Alt+Space (the dock's start button opens Loom's Start): All-apps entries, calculator (`loom_core` `calc`, unit
   tested), run command, web search and `/` actions, with ii's prefixes. Next: the overview's window and
   workspace grid, drag to reorder.
-- Loom's Start (`apps/shell/src/start_menu.*`) replaces Windows' while Loom runs (user's choice, off in
-  settings): `sys::StartBlocker` runs a `WH_KEYBOARD_LL` hook on its own high-priority thread. A lone
-  Win release is swallowed and re-injected as Win+VK 0x97 (unassigned; F21-F24 are reserved with Win),
-  Ctrl+Esc as Ctrl+0x97; Windows sees a combination (no Start) and Loom's `RegisterHotKey` fires with
-  foreground rights. Injected keys carry a tag so the hook ignores them; if injection fails the key
-  passes through rather than stick. The hook runs only while Win+0x97 is registered. Fallback for
-  elevated foreground windows (UIPI hides their keys from the hook): when `start_overlay` appears without
-  a recent Win combination, Loom injects Win+0x97 and takes the foreground. Start shares the launcher's
-  `AppCatalog` and icon cache; pins in `start-pins.tsv`.
+- Loom's Start shares the launcher's catalog, icons and asynchronous STA worker. StartRows builds
+  the app, file, system and search views. Recent documents are read from Windows shortcuts without
+  resolving links or using their arguments. Pins stay in start-pins.tsv.
+  StartBlocker holds both Win edges until a shortcut is known. A bare tap triggers 0x97 on the
+  emitter thread. Ctrl+Esc can also trigger Ctrl+0x97. Recovery uses a separate 0x9C foreground
+  grant, checks the overlay handle and gesture sequence again and never toggles the panel.
 - Loom's system tray (`libs/sys/.../tray_host.*`, `apps/shell/src/tray_popup.*`): ii's SysTray in the
   bar (20 px icons, desaturated with a 10% overlay when monochrome, "•" separator, `expand_more` overflow
   popup with a `ceil(sqrt(n))` grid, inverse-surface tooltips). Clicks are posted to the app's callback

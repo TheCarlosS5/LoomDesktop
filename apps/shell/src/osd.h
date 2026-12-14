@@ -46,6 +46,11 @@ public:
     /// Displays an expressive retracting status pill beneath the top bar.
     void ShowStatus(const wchar_t* icon, const std::wstring& title, const std::wstring& badge, Tone tone, UINT timeout_ms = 1750);
 
+    /// Registers/unregisters keyboard Raw Input (RIDEV_INPUTSINK) for lock-key OSD.
+    /// Must be disabled while StartBlocker's WH_KEYBOARD_LL hook is active in the same process:
+    /// Windows skips a foreground process's own WH_KEYBOARD_LL hook when it also registers keyboard Raw Input.
+    void SetRawKeyboardWatch(bool enabled);
+
 protected:
     void OnCreated() override;
     bool OnTick(float dt) override;
@@ -96,6 +101,7 @@ private:
     bool caps_on_ = false;
     bool num_on_ = false;
     bool scroll_on_ = false;
+    bool raw_keyboard_registered_ = false;
 };
 
 } // namespace loom::shell

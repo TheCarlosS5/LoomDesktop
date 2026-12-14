@@ -39,7 +39,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
   - **Rebote físico de iconos en el Dock**: al recogerse o abrirse una app, su icono en el Dock salta con resorte elástico y *squash-and-stretch* (asomando brevemente el Dock si está ocultable).
   - **4 estilos elegibles en `Configuración → Extras`**: **Android** (morph en squircle desde/hacia el icono real de la app estilo Pixel/HyperOS al abrir, cerrar y minimizar), **macOS** (Genie de 72 tiras con brillo de cristal líquido y zoom estilo Sequoia), **M3E Elástico** y **Hyprland** (pausados automáticamente en Modo Juego y pantalla completa).
 - **Selector nativo `Alt + Tab` (`AltTabSwitcher`) + bloqueo limpio de `Win + Q` / `Win + S`**:
-  - **`Alt + Tab`** muestra miniaturas GPU en vivo (`DwmRegisterThumbnail`) en superficie `WS_EX_NOACTIVATE` (inmune a fugas de `Conmutación de tareas` en Windows 11 incluso manteniendo `Alt` con múltiples `Tab` o doble pulsación rápida), historial MRU exacto y cambio de foco garantizado al soltar `Alt`.
+  - **Alt + Tab** recorre las ventanas por uso reciente. Mantén Alt y pulsa Tab o Shift+Tab para avanzar o retroceder entre páginas. Loom carga hasta diez miniaturas en vivo por página y activa la selección al soltar Alt.
   - **`Win + Q` y `Win + S`** abren directamente el Buscador/Spotlight de Loom en lugar de la búsqueda nativa de Windows.
 - **Transparencia global de superficies (`0%–70%`)**:
   - Un solo ajuste en `Configuración → Estilo` (y `Barra`) aplica transparencia en vivo a **todo** el entorno: barra superior, Hub superior, Dock y sus menús/miniaturas, paneles laterales, widgets de escritorio, menú Inicio, buscador, selector `Alt + Tab`, píldora de esquina y ajustes — manteniendo siempre texto e iconos al 100% de nitidez.

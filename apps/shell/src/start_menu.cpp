@@ -76,6 +76,7 @@ StartMenu::StartMenu(Launcher& launcher) : launcher_(launcher) {}
 bool StartMenu::Init(const iis::Colors& colors) {
     colors_ = colors;
     user_name_ = UserDisplayName();
+    field_.SetFont(Font(iis::font_size::kSmall));
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     UINT dpi = 96, dpi_y = 96;
     dpi = loom::m3e::LoomDpiForMonitor(monitor);
@@ -109,7 +110,11 @@ void StartMenu::Toggle() {
 void StartMenu::Open() {
     if (open_) return;
     open_ = true;
-    all_apps_ = false;
+    explicit_close_ = 0;
+    page_ = StartPage::Pinned;
+    field_.SetText({});
+    rows_.clear();
+    recent_.clear();
     view_.Snap(0.0f);
     scroll_.Snap(0.0f);
     selected_ = -1;
@@ -117,6 +122,15 @@ void StartMenu::Open() {
     hover_ = pressed_ = Hot{};
     Reposition();
     reveal_.SetTarget(1.0f);
+    if (!loading_recent_) {
+        loading_recent_ = true;
+        launcher_.WithRecent([this](std::vector<sys::RecentDocument> docs) {
+            loading_recent_ = false;
+            if (!open_) return;
+            recent_ = std::move(docs);
+            if (page_ == StartPage::Files || page_ == StartPage::Search) RebuildRows();
+        });
+    }
     launcher_.WithApps([this](const std::vector<sys::CatalogApp>& apps) {
         SetApps(apps);
         if (!pins_loaded_) LoadPins();
@@ -132,11 +146,24 @@ void StartMenu::Open() {
 void StartMenu::Dismiss() {
     if (!open_) return;
     open_ = false;
-    last_dismiss_at_ = GetTickCount64();
+    explicit_close_ = GetTickCount64();
     popup_open_ = false;
     reveal_.SetTarget(0.0f);
     RequestFrame();
     if (on_open_changed) on_open_changed(false);
+}
+
+void StartMenu::Recover() {
+    // Avoid a global Escape (it could reach the user's next app). When
+    // Windows resurfaces while closing, move focus off the overlay only.
+    if (!open_ && explicit_close_ && GetTickCount64() - explicit_close_ < 400) {
+        if (HWND desktop = GetShellWindow()) SetForegroundWindow(desktop);
+    } else if (open_) {
+        SetForegroundWindow(Hwnd());
+        SetFocus(Hwnd());
+    } else {
+        Open();
+    }
 }
 
 bool StartMenu::OnTick(float dt) {
@@ -158,7 +185,10 @@ bool StartMenu::OnMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {
             result = 0;
             return true;
         case WM_ACTIVATE:
-            if (LOWORD(wp) == WA_INACTIVE && open_) Dismiss();
+            if (LOWORD(wp) == WA_INACTIVE && open_) {
+                Dismiss();
+                explicit_close_ = 0;  // focus theft is not an intentional close
+            }
             return false;
         default:
             return false;
@@ -172,19 +202,8 @@ void StartMenu::SetApps(const std::vector<sys::CatalogApp>& apps) {
     apps_ = apps;
     std::sort(apps_.begin(), apps_.end(), [](const sys::CatalogApp& a, const sys::CatalogApp& b) { return a.folded < b.folded; });
     names_.clear();
-    rows_.clear();
-    wchar_t letter = 0;
-    for (const sys::CatalogApp& app : apps_) {
-        names_[app.id] = app.name;
-        const wchar_t first = app.folded.empty() ? L'#' : app.folded[0];
-        const wchar_t group = std::iswalpha(first) ? static_cast<wchar_t>(std::towupper(first)) : L'#';
-        if (group != letter) {
-            letter = group;
-            rows_.push_back({true, std::wstring(1, group), {}});
-        }
-        rows_.push_back({false, app.name, app.id});
-    }
-    if (selected_ >= 0 && all_apps_ && static_cast<size_t>(selected_) >= rows_.size()) selected_ = -1;
+    for (const auto& app : apps_) names_[app.id] = app.name;
+    if (page_ == StartPage::Apps || page_ == StartPage::Search) RebuildRows();
 }
 
 std::wstring StartMenu::NameOf(const std::wstring& id) const {
@@ -268,7 +287,7 @@ void StartMenu::UpdateBodyHeight(bool snap) {
     // The grid shows as many rows as the pins need (2 to 4); "All apps" uses the full height.
     const size_t n = VisiblePins().size();
     const int rows = std::clamp(static_cast<int>((n + kCols - 1) / kCols), 2, kGridRows);
-    const float target = all_apps_ ? kBodyH : kCellH * static_cast<float>(rows);
+    const float target = page_ != StartPage::Pinned ? kBodyH : kCellH * static_cast<float>(rows);
     if (snap) body_h_.Snap(target);
     else body_h_.SetTarget(target);
 }
@@ -369,14 +388,67 @@ void StartMenu::RunMenuItem(int action) {
     RequestFrame();
 }
 
-void StartMenu::ShowAllApps(bool all) {
-    all_apps_ = all;
-    view_.SetTarget(all ? 1.0f : 0.0f);
+void StartMenu::RebuildRows() {
+    // Keep a selection stable when the asynchronous catalog arrives between
+    // key-down and Enter. Invalidate any pending mouse click on the old rows.
+    auto rows = StartRows(page_, Spanish(), field_.Text(), apps_, recent_);
+    int next = -1;
+    if (selected_ >= 0 && static_cast<size_t>(selected_) < rows_.size()) {
+        const auto& old = rows_[selected_];
+        for (size_t i = 0; i < rows.size(); ++i) {
+            if (rows[i].kind == old.kind && rows[i].id == old.id) next = static_cast<int>(i);
+        }
+    }
+    rows_ = std::move(rows);
+    selected_ = next;
+    if (page_ == StartPage::Search && selected_ < 0 && !rows_.empty()) selected_ = 0;
+    hover_ = pressed_ = Hot{};
+    scroll_.Snap(std::min(scroll_.target, std::max(0.0f, ListContentHeight() - kBodyH)));
+    ScrollToSelection();
+    RequestFrame();
+}
+
+void StartMenu::ShowPage(StartPage page) {
+    page_ = page;
+    if (page != StartPage::Search) field_.SetText({});
+    view_.SetTarget(page == StartPage::Pinned ? 0.0f : 1.0f);
     UpdateBodyHeight(false);
     scroll_.Snap(0.0f);
     selected_ = -1;
     popup_open_ = false;
+    if (page != StartPage::Pinned) RebuildRows();
     RequestFrame();
+}
+
+void StartMenu::ActivateRow(size_t index) {
+    if (index >= rows_.size()) return;
+    const auto row = rows_[index];
+    switch (row.kind) {
+        case StartKind::Heading: return;
+        case StartKind::App: Launch(row.id); return;
+        case StartKind::Loom: RunFooter(0); return;
+        case StartKind::More:
+            Dismiss();
+            if (on_search) on_search(row.id);
+            return;
+        default:
+            Dismiss();
+            sys::LaunchShell(row.id.c_str());
+    }
+}
+
+void StartMenu::SearchChanged() {
+    auto text = field_.Text();
+    if (text.size() > 256 || text.find_first_of(L"\r\n\t") != std::wstring::npos) {
+        text = text.substr(0, std::min<size_t>(256, text.find_first_of(L"\r\n\t")));
+        field_.SetText(text);
+    }
+    if (!text.empty() && std::wstring_view(L"=?$/>").find(text[0]) != std::wstring_view::npos) {
+        Dismiss();
+        if (on_search) on_search(text);
+        return;
+    }
+    ShowPage(text.empty() ? StartPage::Pinned : StartPage::Search);
 }
 
 // --------------------------------------------------------------------------------------
@@ -422,6 +494,10 @@ const StartMenu::Hot* StartMenu::HitTest(float x, float y) const {
 }
 
 void StartMenu::OnPointerMove(float x, float y) {
+    if (pressed_.id == HotId::Search && page_ == StartPage::Search) {
+        field_.OnPointerDrag(x, y);
+        RequestFrame();
+    }
     const Hot* h = HitTest(x, y);
     const Hot next = h ? *h : Hot{};
     if (next.id != hover_.id || next.index != hover_.index) {
@@ -438,11 +514,16 @@ void StartMenu::OnPointerLeave() {
 void StartMenu::OnPointerDown(PointerButton button, float x, float y) {
     const Hot* h = HitTest(x, y);
     pressed_ = h ? *h : Hot{};
+    if (button == PointerButton::Left && h && h->id == HotId::Search && !popup_open_) {
+        if (page_ == StartPage::Search) field_.OnPointerDown(x, y);
+        else ShowPage(StartPage::Search);
+    }
     if (button == PointerButton::Right && h) {
         const std::vector<std::wstring> pins = VisiblePins();
         if (h->id == HotId::Pinned && static_cast<size_t>(h->index) < pins.size()) {
             OpenContextMenu(pins[static_cast<size_t>(h->index)], x, y);
-        } else if (h->id == HotId::AppRow && static_cast<size_t>(h->index) < rows_.size()) {
+        } else if (h->id == HotId::AppRow && static_cast<size_t>(h->index) < rows_.size() &&
+                   rows_[h->index].kind == StartKind::App) {
             OpenContextMenu(rows_[static_cast<size_t>(h->index)].id, x, y);
         }
         pressed_ = Hot{};
@@ -467,12 +548,8 @@ void StartMenu::OnPointerUp(PointerButton button, float x, float y) {
         return;
     }
     switch (hit.id) {
-        case HotId::Search:
-            Dismiss();
-            if (on_search) on_search(L"");
-            break;
-        case HotId::AllApps:
-            ShowAllApps(!all_apps_);
+        case HotId::Page:
+            ShowPage(static_cast<StartPage>(hit.index));
             break;
         case HotId::Pinned: {
             const std::vector<std::wstring> pins = VisiblePins();
@@ -480,7 +557,7 @@ void StartMenu::OnPointerUp(PointerButton button, float x, float y) {
             break;
         }
         case HotId::AppRow:
-            if (static_cast<size_t>(hit.index) < rows_.size()) Launch(rows_[static_cast<size_t>(hit.index)].id);
+            ActivateRow(static_cast<size_t>(hit.index));
             break;
         case HotId::Footer:
             RunFooter(hit.index);
@@ -495,19 +572,19 @@ void StartMenu::OnPointerUp(PointerButton button, float x, float y) {
 
 float StartMenu::ListContentHeight() const {
     float h = 6.0f;
-    for (const ListRow& r : rows_) h += r.header ? kLetterH : kRowH;
+    for (const StartRow& r : rows_) h += r.Heading() ? kLetterH : kRowH;
     return h + 6.0f;
 }
 
 void StartMenu::OnWheel(float delta, float x, float y) {
-    if (!all_apps_ || !Contains(body_, x, y)) return;
+    if (page_ == StartPage::Pinned || !Contains(body_, x, y)) return;
     const float max_scroll = std::max(0.0f, ListContentHeight() - kBodyH);
     scroll_.SetTarget(std::clamp(scroll_.target - delta * 90.0f, 0.0f, max_scroll));
     RequestFrame();
 }
 
 void StartMenu::MoveSelection(int dx, int dy) {
-    if (!all_apps_) {
+    if (page_ == StartPage::Pinned) {
         const int n = static_cast<int>(VisiblePins().size());
         if (n == 0) return;
         if (selected_ < 0) {
@@ -521,7 +598,7 @@ void StartMenu::MoveSelection(int dx, int dy) {
         int i = selected_ < 0 ? -1 : selected_;
         do {
             i += dy > 0 ? 1 : -1;
-        } while (i >= 0 && i < n && rows_[static_cast<size_t>(i)].header);
+        } while (i >= 0 && i < n && rows_[static_cast<size_t>(i)].Heading());
         if (i >= 0 && i < n) selected_ = i;
         else if (selected_ < 0 && dy > 0) selected_ = std::min(1, n - 1);
         ScrollToSelection();
@@ -530,9 +607,9 @@ void StartMenu::MoveSelection(int dx, int dy) {
 }
 
 void StartMenu::ScrollToSelection() {
-    if (!all_apps_ || selected_ < 0) return;
+    if (page_ == StartPage::Pinned || selected_ < 0) return;
     float y = 6.0f;
-    for (int i = 0; i < selected_ && static_cast<size_t>(i) < rows_.size(); ++i) y += rows_[static_cast<size_t>(i)].header ? kLetterH : kRowH;
+    for (int i = 0; i < selected_ && static_cast<size_t>(i) < rows_.size(); ++i) y += rows_[static_cast<size_t>(i)].Heading() ? kLetterH : kRowH;
     const float max_scroll = std::max(0.0f, ListContentHeight() - kBodyH);
     float target = scroll_.target;
     if (y - kLetterH < target) target = y - kLetterH;
@@ -542,23 +619,41 @@ void StartMenu::ScrollToSelection() {
 
 void StartMenu::OnKeyDown(UINT vk) {
     if (!open_) return;
+    if (popup_open_ && vk != VK_ESCAPE) return;
+    if (page_ != StartPage::Search && vk == 'V' && (GetKeyState(VK_CONTROL) & 0x8000) != 0) {
+        if (field_.OnKeyDown(vk) == TextField::Action::Changed) SearchChanged();
+        RequestFrame();
+        return;
+    }
+    if (page_ == StartPage::Search && vk != VK_UP && vk != VK_DOWN && vk != VK_RETURN && vk != VK_ESCAPE && vk != VK_TAB) {
+        if (field_.OnKeyDown(vk) == TextField::Action::Changed) SearchChanged();
+        RequestFrame();
+        return;
+    }
     switch (vk) {
         case VK_ESCAPE:
             if (popup_open_) popup_open_ = false;
-            else if (all_apps_) ShowAllApps(false);
+            else if (page_ != StartPage::Pinned) ShowPage(StartPage::Pinned);
             else Dismiss();
             break;
+        case VK_TAB: {
+            if (popup_open_) break;
+            const int step = GetKeyState(VK_SHIFT) < 0 ? -1 : 1;
+            if (page_ == StartPage::Search) ShowPage(StartPage::Pinned);
+            else ShowPage(static_cast<StartPage>((static_cast<int>(page_) + step + 4) % 4));
+            break;
+        }
         case VK_LEFT: MoveSelection(-1, 0); break;
         case VK_RIGHT: MoveSelection(1, 0); break;
         case VK_UP: MoveSelection(0, -1); break;
         case VK_DOWN: MoveSelection(0, 1); break;
         case VK_RETURN:
             if (selected_ >= 0) {
-                if (!all_apps_) {
+                if (page_ == StartPage::Pinned) {
                     const std::vector<std::wstring> pins = VisiblePins();
                     if (static_cast<size_t>(selected_) < pins.size()) Launch(pins[static_cast<size_t>(selected_)]);
                 } else if (static_cast<size_t>(selected_) < rows_.size()) {
-                    Launch(rows_[static_cast<size_t>(selected_)].id);
+                    ActivateRow(static_cast<size_t>(selected_));
                 }
             }
             break;
@@ -569,10 +664,9 @@ void StartMenu::OnKeyDown(UINT vk) {
 }
 
 void StartMenu::OnChar(wchar_t ch) {
-    if (!open_ || ch < 32 || ch == 127) return;
-    // Like Windows' Start: typing searches. The launcher takes over with the first letter.
-    Dismiss();
-    if (on_search) on_search(std::wstring(1, ch));
+    if (!open_ || popup_open_ || ch == L'\r' || ch == L'\n' || ch == L'\t' || ch == 27) return;
+    if (field_.OnChar(ch) == TextField::Action::Changed) SearchChanged();
+    RequestFrame();
 }
 
 // --------------------------------------------------------------------------------------
@@ -608,32 +702,46 @@ void StartMenu::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
         p.FillRoundRect(search, kSearchH * 0.5f, SurfaceFill(search_hover ? colors_.layer1_hover : colors_.layer1));
     }
     p.Icon(L"search", search.left + 26.0f, CenterY(search), 24.0f, colors_.on_layer1);
-    p.Text(macos_mode_ ? T(L"Spotlight Search · Type to find apps or run", L"Spotlight · Escribe para buscar apps o ejecutar")
-                       : T(L"Type to search apps, calculate or run", L"Escribe para buscar apps, calcular o ejecutar"),
-           D2D1::RectF(search.left + 50.0f, search.top, search.right - 20.0f, search.bottom), colors_.subtext, Font(iis::font_size::kSmall));
+    const float sy = CenterY(search);
+    field_.Render(p, D2D1::RectF(search.left + 50.0f, sy - 11.0f, search.right - 20.0f, sy + 11.0f),
+                  colors_.on_layer1, colors_.subtext, colors_.primary.WithAlpha(0.35f), colors_.primary,
+                  T(L"Search apps, recent files and settings", L"Buscar aplicaciones, archivos recientes y ajustes"),
+                  page_ == StartPage::Search);
     hots_.push_back({search, HotId::Search, 0});
 
-    // ---- Header: title + "All apps" / "Back"
     const float hy = search.bottom + 18.0f;
     const D2D1_RECT_F header = D2D1::RectF(panel_.left + kPad, hy, panel_.right - kPad, hy + kHeaderH);
-    p.Text(all_apps_ ? T(L"All apps", L"Todas las apps") : T(L"Pinned", L"Anclados"),
-           D2D1::RectF(header.left + 6.0f, header.top, header.right - 200.0f, header.bottom), colors_.on_layer0,
-           Font(iis::font_size::kLarger, 600.0f));
-    {
-        const std::wstring label = all_apps_ ? T(L"Back", L"Atrás") : T(L"All apps", L"Todas las apps");
-        const FontSpec f = Font(iis::font_size::kSmall, 500.0f);
-        const float bw = Painter::TextWidth(label, f) * 1.05f + 52.0f;
-        const D2D1_RECT_F b = D2D1::RectF(header.right - bw, CenterY(header) - 17.0f, header.right, CenterY(header) + 17.0f);
-        p.FillRoundRect(b, 17.0f, hover_.id == HotId::AllApps ? colors_.layer2_hover : colors_.layer2);
-        if (all_apps_) {
-            p.Icon(L"chevron_left", b.left + 20.0f, CenterY(b), 22.0f, colors_.on_layer2);
-            p.Text(label, D2D1::RectF(b.left + 34.0f, b.top, b.right - 10.0f, b.bottom), colors_.on_layer2, f);
-        } else {
-            p.Text(label, D2D1::RectF(b.left + 16.0f, b.top, b.right - 30.0f, b.bottom), colors_.on_layer2, f);
-            p.Icon(L"chevron_right", b.right - 20.0f, CenterY(b), 22.0f, colors_.on_layer2);
+    const auto title = [](StartPage page) {
+        switch (page) {
+            case StartPage::Apps: return T(L"All apps", L"Todas las apps");
+            case StartPage::Files: return T(L"Files", L"Archivos");
+            case StartPage::System: return T(L"System", L"Sistema");
+            case StartPage::Search: return T(L"Results", L"Resultados");
+            default: return T(L"Pinned", L"Anclados");
         }
-        hots_.push_back({b, HotId::AllApps, 0});
+    };
+    float right = header.right;
+    const auto button = [&](StartPage target, const wchar_t* icon) {
+        const auto label = target == StartPage::Pinned ? T(L"Back", L"Atrás") : title(target);
+        const FontSpec f = Font(iis::font_size::kSmall, 500.0f);
+        const float bw = std::min(146.0f, Painter::TextWidth(label, f) * 1.05f + 46.0f);
+        const D2D1_RECT_F b = D2D1::RectF(right - bw, CenterY(header) - 17.0f, right, CenterY(header) + 17.0f);
+        const bool hover = hover_.id == HotId::Page && hover_.index == static_cast<int>(target);
+        p.FillRoundRect(b, 17.0f, hover ? colors_.layer2_hover : colors_.layer2);
+        p.Icon(icon, b.left + 18.0f, CenterY(b), 19.0f, colors_.on_layer2);
+        p.Text(label, D2D1::RectF(b.left + 32.0f, b.top, b.right - 8.0f, b.bottom), colors_.on_layer2, f);
+        hots_.push_back({b, HotId::Page, static_cast<int>(target)});
+        right = b.left - 7.0f;
+    };
+    if (page_ == StartPage::Pinned) {
+        button(StartPage::Apps, L"apps");
+        button(StartPage::System, L"tune");
+        button(StartPage::Files, L"folder");
+    } else {
+        button(StartPage::Pinned, L"chevron_left");
     }
+    p.Text(title(page_), D2D1::RectF(header.left + 6.0f, header.top, right, header.bottom),
+           colors_.on_layer0, Font(iis::font_size::kLarger, 600.0f));
 
     // ---- Body: pinned grid and the alphabetical list slide past each other.
     body_ = D2D1::RectF(panel_.left + kPad - 6.0f, header.bottom + 6.0f, panel_.right - kPad + 6.0f, header.bottom + 6.0f + body_h);
@@ -694,14 +802,14 @@ void StartMenu::DrawList(Painter& p, ID2D1DeviceContext5* ctx) {
     p.PushOpacity(t);
     float y = body_.top + 6.0f - scroll_.value;
     for (size_t i = 0; i < rows_.size(); ++i) {
-        const ListRow& r = rows_[i];
-        const float h = r.header ? kLetterH : kRowH;
+        const StartRow& r = rows_[i];
+        const float h = r.Heading() ? kLetterH : kRowH;
         if (y + h < body_.top || y > body_.bottom) {
             y += h;
             continue;
         }
         const D2D1_RECT_F row = D2D1::RectF(body_.left + 6.0f + off, y, body_.right - 14.0f + off, y + h);
-        if (r.header) {
+        if (r.Heading()) {
             p.Text(r.text, D2D1::RectF(row.left + 12.0f, row.top + 4.0f, row.right, row.bottom), colors_.primary,
                    Font(iis::font_size::kSmall, 700.0f));
         } else {
@@ -712,12 +820,21 @@ void StartMenu::DrawList(Painter& p, ID2D1DeviceContext5* ctx) {
             else if (pressed) p.FillRoundRect(row, iis::rounding::kNormal, colors_.layer2);
             else if (hover) p.FillRoundRect(row, iis::rounding::kNormal, colors_.layer1_hover);
             const float cy = CenterY(row);
-            if (ID2D1Bitmap1* bmp = IconBitmap(ctx, r.id)) {
+            if (ID2D1Bitmap1* bmp = r.kind == StartKind::App ? IconBitmap(ctx, r.id) : nullptr) {
                 p.DrawBitmap(bmp, D2D1::RectF(row.left + 12.0f, cy - kListIcon * 0.5f, row.left + 12.0f + kListIcon, cy + kListIcon * 0.5f));
             } else {
-                p.Icon(L"apps", row.left + 12.0f + kListIcon * 0.5f, cy, 24.0f, colors_.subtext);
+                p.Icon(r.icon, row.left + 12.0f + kListIcon * 0.5f, cy, 24.0f, colors_.subtext);
             }
-            p.Text(r.text, D2D1::RectF(row.left + 54.0f, row.top, row.right - 10.0f, row.bottom),
+            const bool detail = page_ == StartPage::Search && r.kind != StartKind::More;
+            if (detail) {
+                const auto label = r.kind == StartKind::App ? T(L"App", L"Aplicación")
+                                 : r.kind == StartKind::Folder ? T(L"Folder", L"Carpeta")
+                                 : r.kind == StartKind::Document ? T(L"Recent", L"Reciente") : T(L"Settings", L"Ajustes");
+                p.Text(label, D2D1::RectF(row.right - 108.0f, row.top, row.right - 12.0f, row.bottom),
+                       selected ? colors_.on_primary_container : colors_.subtext, Font(iis::font_size::kSmaller),
+                       DWRITE_TEXT_ALIGNMENT_TRAILING);
+            }
+            p.Text(r.text, D2D1::RectF(row.left + 54.0f, row.top, row.right - (detail ? 118.0f : 10.0f), row.bottom),
                    selected ? colors_.on_primary_container : colors_.on_layer0, Font(iis::font_size::kSmall));
             if (t > 0.5f) {
                 const D2D1_RECT_F hit = D2D1::RectF(row.left, std::max(row.top, body_.top), row.right, std::min(row.bottom, body_.bottom));

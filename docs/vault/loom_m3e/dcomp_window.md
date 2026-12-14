@@ -32,3 +32,5 @@ tags: [loom/m3e]
 **Escalado:** `SetUiScale/UiScale/LoomDpiForMonitor/LoomDpi` ([[Escalado de la interfaz]]).
 
 **Cuidado:** `SetBounds` muestra un fotograma viejo hasta el siguiente dibujo ([[Trampas conocidas]]).
+
+PostUiTask mantiene una cola por ventana. Al destruirla se liberan las tareas sin ejecutar y se rechazan envíos a esa ventana.

@@ -9,14 +9,16 @@ tags: [loom/sys]
 # start_blocker
 
 Mantiene cerrado el Inicio de Windows mientras Loom corre.
-- **Cómo:** un gancho de teclado de bajo nivel en su propio hilo retiene la pulsación sola de `Win`
-  (no envía `Win DOWN` a Windows mientras no se pulse otra tecla). Al soltar `Win` solo, lo descarta
-  por completo y dispara la tecla virtual libre `0x97` sin modificadores (`kHotkeyStartWin`, con
-  permiso de primer plano). Así Windows nunca llega a ver un `Win` suelto ni en dobles o múltiples
-  pulsaciones rápidas. Si se pulsa otra tecla mientras `Win` está presionada (`Win+E`, `Win+R`,
-  `Win+Shift+S`, `Win+Alt+I`…), inyecta `Win DOWN` + esa tecla atómicamente en orden exacto.
-- **Resultado:** Loom recibe `0x97` / `Ctrl+0x97` ([[hotkeys]], sin `MOD_NOREPEAT` en los de Inicio)
-  y alterna [[start_menu]]. Si el Inicio de Windows llega a asomar desde una ventana admin tras cerrar
-  el de Loom (`RecentlyDismissed`), `DismissWindowsStart()` lo cierra en lugar de reabrir el de Loom.
-- **Win+tecla:** todas las demás combinaciones (Win+E, Win+D…) pasan intactas.
+- El hilo del gancho retiene Win izquierda y derecha, incluidas repeticiones. Una combinación
+  con otra tecla se reproduce en orden desde el emisor. Los modificadores solos no promueven Win.
+- Al soltar la última Win de una pulsación simple se activa 0x97. Ctrl+Esc usa el mismo código
+  con Ctrl si sigue pulsado. Cada gesto incrementa la secuencia.
+- Si Windows toma el foco, el observador diferencia Inicio de Buscar. La recuperación 0x9C verifica
+  el HWND y la secuencia antes de recuperar [[start_menu]]. No envía Escape global.
+- Reenvía de forma pasiva `VK_CAPITAL`, `VK_NUMLOCK` y `VK_SCROLL` al OSD (`kWmLockKey`) para evitar
+  registrar Raw Input de teclado en `loom-shell.exe` mientras el gancho está activo (en Windows 10/11,
+  Raw Input de teclado en el mismo proceso hace que el kernel omita su propio `WH_KEYBOARD_LL` cuando
+  una ventana de Loom está en primer plano).
 - **Se puede desactivar** en los ajustes ([[settings]]).
+
+ReplacesStart comprueba tanto el estado del gancho como el del reemplazo de Inicio. Los atajos secundarios se interceptan si su registro tuvo éxito.

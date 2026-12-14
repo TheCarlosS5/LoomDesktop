@@ -117,6 +117,7 @@ private:
         while (pos_ < s_.size()) {
             const char c = s_[pos_++];
             if (c == '"') return true;
+            if (static_cast<unsigned char>(c) < 0x20) return false;
             if (c != '\\') { out += c; continue; }
             if (pos_ >= s_.size()) return false;
             const char e = s_[pos_++];
@@ -132,10 +133,12 @@ private:
                 case 'u': {
                     uint32_t cp = 0;
                     if (!Hex4(cp)) return false;
-                    if (cp >= 0xD800 && cp <= 0xDBFF && pos_ + 6 <= s_.size() && s_[pos_] == '\\' && s_[pos_ + 1] == 'u') {
+                    if (cp >= 0xDC00 && cp <= 0xDFFF) return false;
+                    if (cp >= 0xD800 && cp <= 0xDBFF) {
+                        if (s_.substr(pos_, 2) != "\\u") return false;
                         pos_ += 2;
                         uint32_t lo = 0;
-                        if (!Hex4(lo)) return false;
+                        if (!Hex4(lo) || lo < 0xDC00 || lo > 0xDFFF) return false;
                         cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
                     }
                     AppendUtf8(out, cp);
@@ -154,9 +157,15 @@ private:
             ++pos_;
         }
         if (start == pos_) return false;
+        auto token = s_.substr(start, pos_ - start);
+        if (token.front() == '-') token.remove_prefix(1);
+        if (token.empty() || token.front() < '0' || token.front() > '9') return false;
+        if (token.front() == '0' && token.size() > 1 && token[1] >= '0' && token[1] <= '9') return false;
+        const auto dot = token.find('.');
+        if (dot != token.npos && (dot + 1 == token.size() || token[dot + 1] < '0' || token[dot + 1] > '9')) return false;
         double v = 0.0;
         const auto res = std::from_chars(s_.data() + start, s_.data() + pos_, v);
-        if (res.ec != std::errc()) return false;
+        if (res.ec != std::errc() || res.ptr != s_.data() + pos_) return false;
         out.type_ = Json::Type::Number;
         out.number_ = v;
         return true;
@@ -168,8 +177,11 @@ private:
 
 Json Json::Parse(std::string_view text) {
     Json out;
+    if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);
     JsonParser parser(text);
     if (!parser.ParseValue(out, 0)) return Json{};
+    parser.SkipWs();
+    if (parser.pos() != text.size()) return Json{};
     return out;
 }
 
@@ -194,7 +206,8 @@ std::string Json::str(std::string_view fallback) const {
     if (type_ == Type::String) return string_;
     if (type_ == Type::Number) {
         char buf[32]{};
-        if (number_ == static_cast<double>(static_cast<long long>(number_))) {
+        if (number_ >= -0x1p63 && number_ < 0x1p63 &&
+            number_ == static_cast<double>(static_cast<long long>(number_))) {
             std::snprintf(buf, sizeof(buf), "%lld", static_cast<long long>(number_));
         } else {
             std::snprintf(buf, sizeof(buf), "%g", number_);

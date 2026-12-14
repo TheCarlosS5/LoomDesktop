@@ -98,6 +98,8 @@ void ForegroundWatcher::OnForeground(HWND hwnd) {
             ActiveWindowInfo overlay = current_;
             overlay.shell_overlay = true;
             overlay.start_overlay = IsStartProcess(exe);
+            overlay.search_overlay = exe == L"searchhost.exe" || exe == L"searchapp.exe";
+            overlay.overlay_hwnd = hwnd;
             if (callback_) callback_(overlay);
             return;
         }

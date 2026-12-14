@@ -275,7 +275,10 @@ void NotificationService::Poll(bool initial_seed) {
 
     sqlite3_ptr db = nullptr;
     const std::string path_u8 = Utf8Of(db_path_);
-    if (api.open_v2(path_u8.c_str(), &db, kSqliteOpenReadOnly, nullptr) != kSqliteOk || !db) return;
+    if (api.open_v2(path_u8.c_str(), &db, kSqliteOpenReadOnly, nullptr) != kSqliteOk || !db) {
+        if (db) api.close(db);
+        return;
+    }
     if (api.busy_timeout) api.busy_timeout(db, 150);
 
     // Fetch the 20 most recent toast notifications (newest first).
@@ -340,6 +343,10 @@ void NotificationService::Poll(bool initial_seed) {
         SetWaitableTimer(debounce_, &due, 0, nullptr, nullptr, FALSE);
     }
     if (changed && notify_) {
+        // History is a snapshot, incoming toasts are events. Keep unread events on a burst.
+        if (auto unread = state.Consume(); unread && !unread->incoming.empty()) {
+            upd.incoming.insert(upd.incoming.begin(), unread->incoming.begin(), unread->incoming.end());
+        }
         state.Publish(std::move(upd), notify_);
     }
 }
