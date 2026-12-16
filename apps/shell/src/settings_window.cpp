@@ -67,7 +67,7 @@ int IndexOf(const int (&steps)[N], int value) {
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32, kSwGameMode = 33, kSwAltTab = 34;
 constexpr int kSwShellKeys = 106, kSwClockDepth = 107;
 constexpr int kChoiceDepthCover = 78, kChoiceClockTone = 79, kChoiceClockFont = 80, kChoiceIconShape = 81;
-constexpr int kLinkDepth = 120, kLinkWelcome = 125;
+constexpr int kLinkDepth = 120, kLinkWelcome = 125, kLinkProfile = 130;
 constexpr int kDepthCovers[] = {15, 30, 50};
 constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80, kLinkBar = 90, kLinkSticker = 95, kLinkNotifTest = 98;
 constexpr int kSwUpdAuto = 100, kSwUpdInstall = 101, kSwUpdBeta = 102, kSwFxOpen = 103, kSwFxMin = 104, kSwFxMax = 105;
@@ -483,6 +483,12 @@ void SettingsWindow::RunLink(int key) {
                 on_open_widgets();
             }
             break;
+        case kLinkProfile + 0:
+            if (on_export_profile) on_export_profile();
+            break;
+        case kLinkProfile + 1:
+            if (on_import_profile) on_import_profile();
+            break;
         case kLinkWelcome:
             if (on_open_welcome) {
                 Close();
@@ -800,6 +806,18 @@ void SettingsWindow::DrawStyle(Painter& p, float& y) {
                     L"macOS / iOS Glass: barra y dock esmerilados, zoom y resortes de Apple. Windows Glass: el dock arriba y la barra con la música abajo, en cristal. Minimalista: solo una barra flotante. Puedes seguir ajustando cada opción libremente."),
                   colors_.subtext, 11.5f);
     y = Links(p, y, {{L"waving_hand", T(L"Open the welcome wizard", L"Abrir el asistente de bienvenida")}}, kLinkWelcome);
+
+    y = Section(p, y + 4.0f, L"style", T(L"Profiles", L"Perfiles"));
+    y = Paragraph(p, y,
+                  T(L"Save your whole look (colors, bar, dock, clocks, widgets...) to a .loomprofile file to keep it or share it, "
+                    L"or load someone else's. Folders, files, updates and system options are never included. Before loading, "
+                    L"Loom saves your current look in the profiles folder.",
+                    L"Guarda todo tu estilo (colores, barra, dock, relojes, widgets…) en un archivo .loomprofile para conservarlo o "
+                    L"compartirlo, o carga el de otra persona. Nunca incluye carpetas, archivos, actualizaciones ni opciones del "
+                    L"sistema. Antes de cargar, Loom guarda tu estilo actual en la carpeta de perfiles."),
+                  colors_.subtext, 11.5f);
+    y = Links(p, y, {{L"upload", T(L"Export my look...", L"Exportar mi estilo…")}, {L"download", T(L"Import a look...", L"Importar un estilo…")}},
+              kLinkProfile);
 
     y = Section(p, y + 4.0f, L"palette", T(L"Theme & colors", L"Tema y colores"));
     y = Choices(p, y, kChoiceMode, {{L"dark_mode", T(L"Dark", L"Oscuro")}, {L"light_mode", T(L"Light", L"Claro")}},

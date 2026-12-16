@@ -179,6 +179,8 @@ add_executable(loom-shell WIN32
     apps/shell/src/notification_toasts.cpp
     apps/shell/src/power_overlay.cpp
     apps/shell/src/quick_link_menu.cpp
+    apps/shell/src/profiles.cpp
+    apps/shell/src/profile_files.cpp
     apps/shell/src/presets.cpp
     apps/shell/src/welcome_wizard.cpp
     apps/shell/src/top_hub.cpp
@@ -241,7 +243,7 @@ target_link_libraries(loom_start_content_test PRIVATE loom_sys)
 target_compile_options(loom_start_content_test PRIVATE /UNDEBUG)
 add_test(NAME loom_start_content_test COMMAND loom_start_content_test)
 
-add_executable(loom_settings_test tests/settings_test.cpp apps/shell/src/settings.cpp)
+add_executable(loom_settings_test tests/settings_test.cpp apps/shell/src/settings.cpp apps/shell/src/profiles.cpp)
 target_include_directories(loom_settings_test PRIVATE apps/shell/src)
 target_link_libraries(loom_settings_test PRIVATE loom_sys loom_m3e)
 add_test(NAME loom_settings_test COMMAND loom_settings_test)

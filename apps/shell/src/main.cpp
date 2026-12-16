@@ -13,6 +13,8 @@
 #include "start_menu.h"
 #include "notification_toasts.h"
 #include "osd.h"
+#include "profile_files.h"
+#include "profiles.h"
 #include "quick_link_menu.h"
 #include "power_overlay.h"
 #include "shell_layout.h"
@@ -640,6 +642,50 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     const auto open_wizard = [&welcome, &settings] { welcome.Open(settings); };
                     bar.on_open_welcome = open_wizard;
                     settings_window.on_open_welcome = open_wizard;
+                    // Profiles: the whole look to a .loomprofile file and back.
+                    const auto screen_size = [] {
+                        return std::pair<int, int>{GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
+                    };
+                    settings_window.on_export_profile = [&settings_window, &settings, &widgets, &osd, widgets_ok, osd_ok, screen_size] {
+                        const bool es = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
+                        const auto [sw, sh] = screen_size();
+                        const std::wstring name = es ? L"Mi estilo de Loom" : L"My Loom look";
+                        const std::string text = loom::shell::ExportProfile(settings, widgets_ok ? widgets.FileText() : "[]", name, sw, sh);
+                        const std::wstring path = loom::shell::SaveProfileDialog(settings_window.Hwnd(), text, name);
+                        if (!path.empty() && osd_ok) {
+                            osd.ShowStatus(L"upload", es ? L"Estilo guardado" : L"Look saved", std::filesystem::path(path).filename().wstring(),
+                                           loom::shell::Osd::Tone::Active, 2200);
+                        }
+                    };
+                    settings_window.on_import_profile = [&settings_window, &settings, &widgets, &osd, widgets_ok, osd_ok, screen_size] {
+                        const bool es = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
+                        std::wstring path;
+                        const std::string text = loom::shell::OpenProfileDialog(settings_window.Hwnd(), path);
+                        if (path.empty()) return;
+                        const auto [sw, sh] = screen_size();
+                        loom::shell::ImportedProfile imported;
+                        if (!loom::shell::ImportProfile(text, settings, sw, sh, imported)) {
+                            if (osd_ok) {
+                                osd.ShowStatus(L"error", es ? L"No es un perfil de Loom" : L"Not a Loom profile", std::filesystem::path(path).filename().wstring(),
+                                               loom::shell::Osd::Tone::Alert, 2600);
+                            }
+                            return;
+                        }
+                        // The look it replaces stays in the profiles folder, to go back to.
+                        const std::string before = loom::shell::ExportProfile(settings, widgets_ok ? widgets.FileText() : "[]",
+                                                                              es ? L"Mi estilo anterior" : L"My previous look", sw, sh);
+                        loom::shell::WriteProfileFile(loom::shell::ProfilesFolder() +
+                                                          (es ? L"\\Mi estilo anterior.loomprofile" : L"\\My previous look.loomprofile"),
+                                                      before);
+                        settings_window.on_change(imported.settings);
+                        settings_window.Sync(settings);
+                        if (widgets_ok && !imported.widgets_json.empty()) widgets.ReplaceAll(imported.widgets_json);
+                        if (osd_ok) {
+                            osd.ShowStatus(L"download", es ? L"Estilo cargado" : L"Look loaded",
+                                           imported.name.empty() ? std::filesystem::path(path).filename().wstring() : imported.name,
+                                           loom::shell::Osd::Tone::Active, 2200);
+                        }
+                    };
                     if (!settings.setup_done || open_welcome) open_wizard();
                 }
             }
