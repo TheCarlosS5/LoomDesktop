@@ -485,6 +485,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     widgets.SetWidgetGrid(settings.widget_grid);
                     widgets.SetDepth(settings.clock_depth, settings.depth_cover);
                     widgets.SetClockLook(settings.clock_tone, settings.clock_font);
+                    widgets.SetParallax(settings.clock_parallax);
                 }
                 if (snow_ok) snow.SetEnabled(settings.snow && !settings.game_mode);
                 if (fx_ok) {

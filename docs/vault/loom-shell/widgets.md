@@ -41,6 +41,11 @@ queda por debajo de todas las apps.
     - de Loom (v1.9.0, por [[type_engine]] `FontFace`): Google Sans Flex, Doto, Playfair Display,
       Audiowide, Syne y Space Grotesk.
   - La caché de contornos se invalida con el texto o la fuente.
+- **Paralaje** (v1.9.0, #65, `SetParallax`, `TickParallax`):
+  - un temporizador en la ventana de mensajes (250 ms; 33 ms mientras el cursor se mueve) calcula
+    `parallax_`, de hasta 9 DIP en contra del puntero y suavizado;
+  - solo cuando el primer plano es el escritorio (`Progman`/`WorkerW`) o Loom;
+  - `OnRender` traslada el reloj (las dos pasadas) pero no `DrawDepthLayer`.
 - **`FileText()` / `ReplaceAll(json)`** (v1.9.0, [[profiles]]):
   - `FileText()` es el `widgets.json` que escribe `Save()`.
   - `ReplaceAll(json)` cierra el editor, quita todos los widgets y guarda el JSON en `replacement_`.
