@@ -361,8 +361,10 @@ tapa parte de los números, como en la pantalla de bloqueo de los Xiaomi. La fec
     comprueba su SHA-256.
 - **Estilos HyperOS** (botón de paleta del reloj): gigante (hora condensada, pastilla del día, número
   y mes), apilado (horas rellenas sobre minutos con contorno) y contorno.
-- **Colores del reloj HyperOS:** dos tonos del tema, blanco o el color de acento. **Números:**
-  condensados (HyperOS), finos (iOS) o redondos (One UI).
+- **Colores del reloj HyperOS:** dos tonos del tema, blanco o el color de acento.
+- **Números del reloj HyperOS:**
+  - condensados (HyperOS), finos (iOS) o redondos (One UI);
+  - Google Sans (Pixel), puntos (como Nothing OS), con serifa, futuristas, artísticos o grotescos.
 - El efecto se aplica a los relojes sin tarjeta (digital, apilado y HyperOS). Al cambiar el fondo se
   recalcula solo (unos segundos la primera vez; luego queda en caché).
 - **Límites:** no funciona con fondos animados (Wallpaper Engine) ni en un segundo monitor (usa el

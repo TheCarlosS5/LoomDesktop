@@ -87,7 +87,7 @@ LoomSettings ParseSettings(std::string_view text) {
     ReadBool(j, "clockDepth", s.clock_depth);
     ReadInt(j, "depthCover", s.depth_cover, 0, 80);
     ReadInt(j, "clockTone", s.clock_tone, 0, 2);
-    ReadInt(j, "clockFont", s.clock_font, 0, 2);
+    ReadInt(j, "clockFont", s.clock_font, 0, kClockFontCount - 1);
     ReadBool(j, "widgetGrid", s.widget_grid);
     if (!j["leftTabs"].IsNull()) s.left_tabs = j["leftTabs"].str(s.left_tabs);
     ReadBool(j, "dockEnabled", s.dock_enabled);

@@ -393,7 +393,7 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kChoiceWidgetShadow: s.widget_shadow = std::clamp(index, 0, 3); break;
                     case kChoiceDepthCover: s.depth_cover = kDepthCovers[std::clamp(index, 0, 2)]; break;
                     case kChoiceClockTone: s.clock_tone = std::clamp(index, 0, 2); break;
-                    case kChoiceClockFont: s.clock_font = std::clamp(index, 0, 2); break;
+                    case kChoiceClockFont: s.clock_font = std::clamp(index, 0, kClockFontCount - 1); break;
                     case kChoiceNotifPos: s.notifications_pos = std::clamp(index, 0, 2); break;
                     default: break;
                 }
@@ -1155,8 +1155,14 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
     y = Choices(p, y + 2.0f, kChoiceClockFont,
                 {{L"format_size", T(L"Condensed (HyperOS)", L"Condensados (HyperOS)")},
                  {L"text_fields", T(L"Light (iOS)", L"Finos (iOS)")},
-                 {L"rounded_corner", T(L"Round (One UI)", L"Redondos (One UI)")}},
-                std::clamp(settings_.clock_font, 0, 2));
+                 {L"rounded_corner", T(L"Round (One UI)", L"Redondos (One UI)")},
+                 {L"android", T(L"Google Sans (Pixel)", L"Google Sans (Pixel)")},
+                 {L"grain", T(L"Dots (Nothing)", L"Puntos (Nothing)")},
+                 {L"history_edu", T(L"Serif", L"Con serifa")},
+                 {L"rocket", T(L"Futuristic", L"Futuristas")},
+                 {L"brush", T(L"Artsy (Syne)", L"Artísticos (Syne)")},
+                 {L"category", T(L"Grotesque", L"Grotescos")}},
+                std::clamp(settings_.clock_font, 0, kClockFontCount - 1));
     if (settings_.clock_depth) {
         y = Paragraph(p, y, T(L"How much the scene may cover", L"Cuánto puede tapar el paisaje"), colors_.on_layer1, iis::font_size::kSmallie);
         int cover = 1;

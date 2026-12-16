@@ -1,4 +1,5 @@
 #include "widgets.h"
+#include "settings.h"
 
 #include "loom/core/json.h"
 #include "loom/core/log.h"
@@ -959,7 +960,7 @@ void DesktopWidgets::SetWidgetShadow(int level) {
 }
 
 void DesktopWidgets::SetClockLook(int tone, int font) {
-    tone = std::clamp(tone, 0, 2), font = std::clamp(font, 0, 2);
+    tone = std::clamp(tone, 0, 2), font = std::clamp(font, 0, kClockFontCount - 1);
     if (tone == clock_tone_ && font == clock_font_) return;
     clock_tone_ = tone, clock_font_ = font;
     for (auto& w : widgets_) {

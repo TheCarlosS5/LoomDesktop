@@ -38,6 +38,18 @@ tapando a Windows con Loom. Una issue por tema (#61–#65), una rama y un PR por
     - `Win+R` abrió el buscador con `$`, y al escribir «notepad» ofreció «Ejecutar comando»;
     - ningún menú de Windows apareció;
     - la primera versión cortaba «Administrador de dispositivos»: el menú pasó de 280 a 308 DIP.
+- **Fuentes de Loom en el reloj HyperOS (#64) (`widget_draw.cpp`, `type_engine.*`, `settings.*`):**
+  - **Números:** de 3 tipos a 9. Se suman Google Sans (Pixel), Puntos (Doto, matriz de puntos como
+    Nothing OS), Con serifa (Playfair Display), Futuristas (Audiowide), Artísticos (Syne) y
+    Grotescos (Space Grotesk). El número del día también los usa.
+  - Son fuentes que Loom ya trae en `assetsonts`, así que no se descarga nada.
+  - **`TypeEngine::FontFace(familia, peso, ancho)`:** pide la cara a la colección privada de Loom
+    (sus fuentes más las del sistema) con `IDWriteFontCollection2::GetMatchingFonts`. La referencia
+    lleva los valores de los ejes, así que en una fuente variable da la instancia pedida (Doto al
+    900, Syne al 800).
+  - Si una fuente faltara, el reloj usa la condensada.
+  - **Verificado:** las 6 fuentes nuevas, una por una en el reloj gigante sobre el fondo de pinos; en
+    todas, los árboles tapan parte de los números.
 
 ---
 

@@ -36,7 +36,10 @@ queda por debajo de todas las apps.
   - Los dígitos son contornos de glifo de Bahnschrift Bold Condensed (`GetGlyphRunOutline`), unidos
     con `Outline()`.
   - Ajustes: `clockDepth`, `depthCover`, `clockTone` y `clockFont` ([[settings]]).
-  - Las fuentes: Bahnschrift Bold Condensed, Bahnschrift Light y Segoe UI Variable Display Bold. La
-    caché de contornos se invalida con el texto o la fuente.
+  - Las fuentes (`ClockFace`):
+    - de Windows: Bahnschrift Bold Condensed, Bahnschrift Light y Segoe UI Variable Display Bold;
+    - de Loom (v1.9.0, por [[type_engine]] `FontFace`): Google Sans Flex, Doto, Playfair Display,
+      Audiowide, Syne y Space Grotesk.
+  - La caché de contornos se invalida con el texto o la fuente.
 - **`WidgetEditor`:** modo para colocarlos. Mientras dura, los widgets van al frente y se arrastran.
   Se abre desde [[settings_window]].
