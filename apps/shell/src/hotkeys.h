@@ -30,6 +30,8 @@ enum HotkeyId : int {
     kHotkeyPanelWin,       // 0x9D: Win+A / Win+N -> Loom's right panel (quick settings, notifications)
     kHotkeyWidgetsWin,     // 0x9E: Win+W -> Loom's top dashboard
     kHotkeyAiWin,          // 0x9F: Win+C -> Loom's left panel (AI)
+    kHotkeyRunWin,         // 0x3A: Win+R -> Loom's search in command mode ("$")
+    kHotkeyQuickLinkWin,   // 0x3B: Win+X -> Loom's Quick Link menu
 };
 
 /// Loom's global shortcuts. Registered with RegisterHotKey, so they work over any app, and

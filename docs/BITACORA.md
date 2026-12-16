@@ -8,6 +8,39 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-16 · LoomDesktop v1.9.0 (en curso): Win+R y Win+X, perfiles, iconos del dock y más reloj HyperOS
+
+**Pedido:** «sigue con las ideas, no pares»: las ideas siguientes de `docs/PERSONALIZACION.md` y seguir
+tapando a Windows con Loom. Una issue por tema (#61–#65), una rama y un PR por cambio.
+
+- **Win+R y Win+X abren Loom (#61) (`start_blocker.*`, `hotkeys.h`, `quick_link_menu.*`, `main.cpp`):**
+  - Mismo mecanismo que `Win+A`: el gancho traga la combinación y emite un toque de una tecla virtual
+    sin asignar.
+    - `Win+R` → 0x3A: el buscador de Loom en modo comando (`$`). Lo escrito se ejecuta como en el
+      cuadro Ejecutar.
+    - `Win+X` → 0x3B: el menú nuevo de enlaces rápidos de Loom.
+    - Se usan 0x3A–0x3B («sin definir») porque de 0x97 a 0x9F ya están usadas y 0xA0–0xA5 son las
+      teclas Mayús, Ctrl y Alt izquierdas y derechas.
+  - **Menú de enlaces rápidos (`QuickLinkMenu`), los mismos de Windows:**
+    - Aplicaciones instaladas, Opciones de energía, Visor de eventos, Sistema, Administrador de
+      dispositivos, Conexiones de red, Administración de discos, Administración de equipos.
+    - Terminal y Terminal (administrador): Windows Terminal, o PowerShell si no está.
+    - Administrador de tareas, Configuración, Explorador.
+    - Las filas de Loom: Buscar, Ejecutar, Apagar (la pantalla de energía de Loom), Escritorio y
+      Configuración de Loom.
+    - Estilo M3E o Glass, como el menú del dock. Sale junto al Inicio del dock (arriba con Windows
+      Glass).
+    - Se maneja con flechas, Enter y Esc. Cada fila muestra su letra en una pastilla (Windows la
+      subraya) y pulsarla la abre.
+  - Los controla el mismo interruptor «Los paneles de Windows abren los de Loom».
+  - **Verificado (combinaciones simuladas con `SendInput`):**
+    - `Win+X` abrió el menú sobre el Inicio del dock, y su letra `L` abrió la Configuración de Loom;
+    - `Win+R` abrió el buscador con `$`, y al escribir «notepad» ofreció «Ejecutar comando»;
+    - ningún menú de Windows apareció;
+    - la primera versión cortaba «Administrador de dispositivos»: el menú pasó de 280 a 308 DIP.
+
+---
+
 ## 2026-12-16 · LoomDesktop v1.8.0: notificaciones sin cortes, atajos de Windows, reloj con profundidad y asistente
 
 **Pedido:** seguir tapando a Windows con Loom (las notificaciones salían cortadas, Win+Q y similares),

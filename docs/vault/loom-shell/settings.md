@@ -37,7 +37,7 @@ así que un archivo viejo o incompleto sigue cargando.
 
 ParseSettings y SerializeSettings se prueban en memoria, incluidos los ocho campos de efectos y actualizaciones.
 - **`winShellKeys`** (v1.8.0, por defecto `true`): `Win+A`/`Win+N`/`Win+W`/`Win+C` abren los paneles
-  de Loom (solo con `replaceStart`).
+  de Loom, y desde v1.9.0 también `Win+R`/`Win+X` (solo con `replaceStart`).
 - **`layout`** (v1.8.0, `"classic"`): `"flipped"` es Windows Glass ([[shell_layout]]).
 - **`setupDone`** (v1.8.0): el [[welcome_wizard]] ya corrió. Si falta en un archivo existente, vale
   `true`.

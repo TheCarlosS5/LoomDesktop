@@ -13,6 +13,7 @@
 #include "start_menu.h"
 #include "notification_toasts.h"
 #include "osd.h"
+#include "quick_link_menu.h"
 #include "power_overlay.h"
 #include "shell_layout.h"
 #include "welcome_wizard.h"
@@ -254,6 +255,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             if (start_ok && power_ok) {
                 start.on_power_overlay = [&power_overlay] { power_overlay.Open(); };
             }
+            // Win+X: Loom's Quick Link menu instead of Windows'.
+            loom::shell::QuickLinkMenu quick_menu;
+            const bool quick_ok = quick_menu.Init(bar.CurrentColors());
+            if (quick_ok) {
+                if (launcher_ok) {
+                    quick_menu.on_search = [&launcher] { launcher.Open(); };
+                    quick_menu.on_run = [&launcher] { launcher.OpenWithText(L"$"); };
+                }
+                if (power_ok) quick_menu.on_power = [&power_overlay] { power_overlay.Open(); };
+                quick_menu.on_desktop = [] { loom::shell::CornerPill::ToggleShowDesktop(); };
+            }
             // Native Alt+Tab window switcher with live GPU DWM thumbnails.
             loom::shell::AltTabSwitcher alt_tab;
             const bool alt_tab_ok = alt_tab.Init(bar.CurrentColors());
@@ -294,6 +306,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 hotkeys.SetEnabled(kHotkeyPanelWin, replace_start && settings.win_shell_keys);
                 hotkeys.SetEnabled(kHotkeyWidgetsWin, replace_start && settings.win_shell_keys);
                 hotkeys.SetEnabled(kHotkeyAiWin, replace_start && settings.win_shell_keys);
+                hotkeys.SetEnabled(kHotkeyRunWin, replace_start && settings.win_shell_keys);
+                hotkeys.SetEnabled(kHotkeyQuickLinkWin, replace_start && settings.win_shell_keys);
                 hotkeys.SetEnabled(kHotkeyAltTab, replace_alt_tab && alt_tab_ok);
                 hotkeys.SetEnabled(kHotkeyAltTabAlt, replace_alt_tab && alt_tab_ok);
                 hotkeys.SetEnabled(kHotkeyAltTabShift, replace_alt_tab && alt_tab_ok);
@@ -305,7 +319,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 start_blocker.SetReplaceStart(start_ready, hotkeys.Registered(kHotkeyStartCtrlEsc),
                                               hotkeys.Registered(kHotkeySearchWin), hotkeys.Registered(kHotkeyLangWin));
                 start_blocker.SetShellKeys(hotkeys.Registered(kHotkeyPanelWin), hotkeys.Registered(kHotkeyWidgetsWin),
-                                           hotkeys.Registered(kHotkeyAiWin));
+                                           hotkeys.Registered(kHotkeyAiWin), hotkeys.Registered(kHotkeyRunWin),
+                                           hotkeys.Registered(kHotkeyQuickLinkWin));
                 start_blocker.SetAltTabTarget(alt_tab_ready ? alt_tab.Hwnd() : nullptr);
                 if (!alt_tab_ready && alt_tab_ok) alt_tab.CancelSession(0);
                 if (start_ready || alt_tab_ready) {
@@ -432,6 +447,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 if (edge_ok) edge.SetMacOsMode(macos, dark);
                 picker.SetMacOsMode(macos, dark);
                 if (power_ok) power_overlay.SetMacOsMode(macos, dark);
+                if (quick_ok) quick_menu.SetMacOsMode(macos, dark);
                 if (alt_tab_ok) alt_tab.SetMacOsMode(macos, dark);
                 if (corner_ok) {
                     corner_pill.SetMacOsMode(macos, dark);
@@ -488,6 +504,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 right.on_loom_settings = [&settings_window] { settings_window.Open(); };
                 bar.on_open_settings = [&settings_window] { settings_window.Open(); };
                 start.on_loom_settings = [&settings_window] { settings_window.Open(); };
+                if (quick_ok) quick_menu.on_loom_settings = [&settings_window] { settings_window.Open(); };
                 launcher.on_settings = [&settings_window] { settings_window.Open(); };
                 if (hub_ok) top_hub.on_open_settings = [&settings_window] { settings_window.Open(); };
                 settings_window.shortcut_taken = [&hotkeys](int id) { return hotkeys.Taken(id); };
@@ -563,6 +580,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                         if (start_ok && start.IsVisible()) start.RequestFrame();
                         if (launcher_ok && launcher.IsVisible()) launcher.RequestFrame();
                         if (power_ok && power_overlay.IsVisible()) power_overlay.RequestFrame();
+                        if (quick_ok && quick_menu.IsVisible()) quick_menu.RequestFrame();
                         if (alt_tab_ok && alt_tab.IsVisible()) alt_tab.RequestFrame();
                         if (picker.IsVisible()) picker.RequestFrame();
                         if (toasts_ok && toasts.IsVisible()) toasts.RequestFrame();
@@ -720,13 +738,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             };
             bar.on_theme = [&dock, &left, &right, &picker, &launcher, &settings_window, &osd, &start, &power_overlay, &alt_tab, &corner_pill,
                             &toasts, &window_fx, &edge, &widgets, &top_hub, &carousel, &bar, widgets_ok, dock_ok, hub_ok, carousel_ok, power_ok,
-                            alt_tab_ok, corner_ok, toasts_ok, fx_ok, &welcome, welcome_ok](const loom::m3e::ii::Colors& c) {
+                            alt_tab_ok, corner_ok, toasts_ok, fx_ok, &welcome, welcome_ok, &quick_menu, quick_ok](const loom::m3e::ii::Colors& c) {
                 edge.SetColors(c);
                 if (widgets_ok) widgets.SetColors(c, bar.IsDark());
                 if (hub_ok) top_hub.SetColors(c, bar.IsDark());
                 if (carousel_ok) carousel.SetColors(c);
                 if (dock_ok) dock.SetColors(c);
                 if (power_ok) power_overlay.SetColors(c);
+                if (quick_ok) quick_menu.SetColors(c);
                 if (alt_tab_ok) alt_tab.SetColors(c);
                 if (corner_ok) corner_pill.SetColors(c);
                 if (toasts_ok) toasts.SetColors(c, bar.IsDark());
@@ -819,6 +838,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 if (hub_ok) {
                     hotkeys.Add(kHotkeyWidgetsWin, 0, loom::sys::StartBlocker::kWidgetsTriggerVk, L"Win+W", L"Loom dashboard",
                                 [&top_hub] { top_hub.Toggle(loom::shell::TopHub::Tab::Dashboard); }, false, true);
+                }
+                if (launcher_ok) {
+                    hotkeys.Add(kHotkeyRunWin, 0, loom::sys::StartBlocker::kRunTriggerVk, L"Win+R", L"Loom Run",
+                                [&launcher] { launcher.OpenWithText(L"$"); }, false, true);
+                }
+                if (quick_ok) {
+                    hotkeys.Add(kHotkeyQuickLinkWin, 0, loom::sys::StartBlocker::kQuickLinkTriggerVk, L"Win+X", L"Loom quick links",
+                                [&quick_menu] { quick_menu.Toggle(); }, false, true);
                 }
                 if (left_ok) {
                     hotkeys.Add(kHotkeyAiWin, 0, loom::sys::StartBlocker::kAiTriggerVk, L"Win+C", L"Loom AI", [&left] { left.Toggle(); }, false,

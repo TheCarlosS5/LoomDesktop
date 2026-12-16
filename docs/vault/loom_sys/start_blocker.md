@@ -26,3 +26,8 @@ ReplacesStart comprueba tanto el estado del gancho como el del reemplazo de Inic
   `Win+C` (0x9F) se tragan y se convierten en un toque de esa tecla sin asignar, que Loom recibe por
   `RegisterHotKey` (así gana el derecho a pasar al frente). `SetShellKeys(panel, widgets, ai)` los
   activa; la tecla se suelta también tragada (`search_swallowed_vk`). 0x9C ya era `kRecoverVk`.
+- **Win+R y Win+X (#61, v1.9.0):** `Win+R` → 0x3A (`kRunTriggerVk`), `Win+X` → 0x3B
+  (`kQuickLinkTriggerVk`), activados con los dos últimos argumentos de `SetShellKeys`.
+  - 0x3A–0x3F están «sin definir» en Windows, y 0xA0–0xA5 son las teclas modificadoras izquierdas y
+    derechas: no sirven.
+  - Los reciben [[launcher]] (modo `$`) y [[quick_link_menu]].
