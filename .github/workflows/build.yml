@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main, qa, dev ]
   pull_request:
-    branches: [ main, qa ]
+    branches: [ main, qa, dev ]
   workflow_dispatch:
 
 jobs:

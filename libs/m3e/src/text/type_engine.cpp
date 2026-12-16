@@ -175,6 +175,31 @@ Microsoft::WRL::ComPtr<IDWriteTextLayout> TypeEngine::WrapLayout(
     return layout;
 }
 
+Microsoft::WRL::ComPtr<IDWriteTextLayout> TypeEngine::ClampedLayout(
+    std::wstring_view text, const FontSpec& spec, float width, int max_lines, float* height, DWRITE_TEXT_ALIGNMENT align) {
+    auto layout = WrapLayout(text, spec, width, align);
+    if (height) *height = 0.0f;
+    if (!layout) return layout;
+    UINT32 count = 0;
+    layout->GetLineMetrics(nullptr, 0, &count);
+    std::vector<DWRITE_LINE_METRICS> lines(count);
+    if (count == 0 || FAILED(layout->GetLineMetrics(lines.data(), count, &count))) return layout;
+    const UINT32 shown = std::min<UINT32>(count, static_cast<UINT32>(std::max(1, max_lines)));
+    float h = 0.0f;
+    for (UINT32 i = 0; i < shown; ++i) h += lines[i].height;
+    if (height) *height = h;
+    if (shown < count) {
+        // Cut after the last whole line and end it with an ellipsis.
+        layout->SetMaxHeight(h + 0.5f);
+        layout->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+        Microsoft::WRL::ComPtr<IDWriteInlineObject> sign;
+        if (factory_) factory_->CreateEllipsisTrimmingSign(layout.Get(), &sign);
+        DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_WORD, 0, 0};
+        layout->SetTrimming(&trim, sign.Get());
+    }
+    return layout;
+}
+
 float TypeEngine::MeasureWidth(std::wstring_view text, const FontSpec& spec) {
     auto layout = Layout(text, spec, 100000.0f, spec.size * 2.0f);
     if (!layout) return 0.0f;

@@ -1233,7 +1233,12 @@ void SidebarRight::DrawCenter(Painter& p, D2D1_RECT_F r) {
         for (size_t i = 0; i < notifications_.size(); ++i) {
             const auto& n = notifications_[i];
             NotifAnim& an = notif_anim_[n.id];
-            const float full_h = n.body.empty() ? 46.0f : 62.0f;
+            // Body: up to 3 whole lines, the rest ends in "…" (#51).
+            const float text_w = std::max(40.0f, notif_card_w_ - 20.0f);
+            float body_h = 0.0f;
+            Microsoft::WRL::ComPtr<IDWriteTextLayout> body_lay;
+            if (!n.body.empty()) body_lay = TypeEngine::Get().ClampedLayout(n.body, Font(11.2f), text_w, 3, &body_h);
+            const float full_h = n.body.empty() ? 46.0f : 42.0f + body_h;
             const float hf = std::clamp(an.height.value, 0.0f, 1.0f);
             const float slot = (full_h + 6.0f) * hf;
             if (y + slot >= list.top && y <= list.bottom && hf > 0.01f) {
@@ -1252,10 +1257,7 @@ void SidebarRight::DrawCenter(Painter& p, D2D1_RECT_F r) {
                        Font(10.5f, 700.0f));
                 p.Text(n.title, D2D1::RectF(card.left + 10.0f, card.top + 20.0f, text_right, card.top + 38.0f), colors_.on_layer2,
                        Font(12.2f, 600.0f));
-                if (!n.body.empty()) {
-                    p.Text(n.body, D2D1::RectF(card.left + 10.0f, card.top + 38.0f, card.right - 10.0f, card.bottom - 4.0f), colors_.subtext,
-                           Font(11.2f));
-                }
+                if (body_lay) p.DrawLayout(body_lay.Get(), card.left + 10.0f, card.top + 37.0f, colors_.subtext);
                 if (!an.leaving) AddHot(visible, HotId::NotifCard, static_cast<int>(i));
                 if (hovered) {
                     const D2D1_RECT_F x = D2D1::RectF(card.right - 32.0f, card.top + 6.0f, card.right - 8.0f, card.top + 30.0f);

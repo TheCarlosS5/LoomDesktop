@@ -8,6 +8,28 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-16 · LoomDesktop v1.8.0 (en curso): notificaciones sin cortes, atajos de Windows, reloj con profundidad y asistente
+
+**Pedido:** seguir tapando a Windows con Loom (las notificaciones salían cortadas, Win+Q y similares),
+reloj con efecto profundidad como Xiaomi HyperOS (investigado con capturas), más personalización y un
+asistente de bienvenida para elegir estilo (M3E, macOS, Windows mejorado…). Con buenas prácticas en
+GitHub: una issue por tema (#50–#54), una rama y un PR por cambio.
+
+- **Notificaciones cortadas (#51) (`notification_toasts.*`, `type_engine.*`, `sidebar_right.cpp`):**
+  - **Causa 1 (borde superior cortado):** al entrar, la tarjeta hacía `y.Snap(objetivo - 26)`, pero
+    `SpringValue::Snap()` también cambia el objetivo, así que la tarjeta se quedaba 26 DIP más arriba
+    (y = −12) y el borde de la ventana le cortaba la parte de arriba. Ahora se restaura el objetivo
+    después del `Snap`, y la tarjeta baja suavemente a su sitio.
+  - **Causa 2 (texto cortado a media línea):** el cuerpo tenía un tope fijo de 58 DIP (unas 3,5 líneas)
+    y el título una sola línea. Nuevo `TypeEngine::ClampedLayout`: muestra N líneas enteras y pone «…»
+    en la última si sobra texto. Toast: título 2 líneas, cuerpo 4. Panel derecho: cuerpo 3 líneas. La
+    ventana de toasts crece a 680 DIP para que quepan 4 tarjetas altas.
+  - **Verificado:** toast real de Windows (PowerShell, WinRT) con título y cuerpo largos y uno corto, a
+    125 % de escala: tarjeta completa con esquinas redondeadas, título en 2 líneas con «…», cuerpo en 4
+    líneas enteras con «…»; en el panel derecho, 3 líneas con «…».
+
+---
+
 ## 2026-12-14 · Causa raíz de la fuga de tecla Win y menú Inicio completo
 
 **Pedido:** corregir el fallo persistente donde al pulsar la tecla Windows rápidamente (o con paneles de Loom en foco) aparecía el Inicio/Buscador nativo de Windows en lugar del de Loom, y completar el menú Inicio de Loom para no depender del de Windows.
