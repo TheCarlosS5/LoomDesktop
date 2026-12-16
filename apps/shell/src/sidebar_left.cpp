@@ -43,6 +43,7 @@ constexpr float kMinRowHeight = 190.0f;
 constexpr float kSendSize = 40.0f;
 constexpr size_t kMaxBooruResponses = 6;
 constexpr UINT_PTR kToolTimerTick = 41;
+constexpr UINT_PTR kPasteTimer = 42;  // Win+V: Ctrl+V once the app is in front again
 constexpr size_t kMaxClips = 24;
 constexpr size_t kMaxCalcHistory = 20;
 
@@ -232,6 +233,37 @@ void SidebarLeft::Open() {
     RequestFrame();
 }
 
+void SidebarLeft::ToggleClipboard() {
+    if (open_ && tab_ == Tab::Clips) {
+        Dismiss();
+        return;
+    }
+    tab_ = Tab::Clips;
+    paste_mode_ = true;
+    paste_after_hide_ = false;
+    // Where the paste goes: the app in front now (not Loom itself, nor the desktop).
+    paste_target_ = nullptr;
+    if (const HWND fg = GetForegroundWindow()) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(fg, &pid);
+        if (pid != GetCurrentProcessId()) paste_target_ = fg;
+    }
+    if (open_) {
+        RequestFrame();
+        return;
+    }
+    Open();
+}
+
+void SidebarLeft::PickClip(size_t index) {
+    if (index >= clips_.size()) return;
+    SetClipboardText(clips_[index], Hwnd());
+    if (!paste_mode_) return;
+    // As Windows' Win+V: close and paste where the user was typing.
+    paste_after_hide_ = true;
+    Dismiss();
+}
+
 void SidebarLeft::Dismiss() {
     if (!open_) return;
     open_ = false;
@@ -250,8 +282,19 @@ bool SidebarLeft::OnTick(float dt) {
     }
     if (!width_moving && IsVisible()) ApplyHitRegion();
     if (!open_ && reveal_.value <= 0.001f && IsVisible()) {
-        Hide();
+        Hide();  // gives the focus back to the app that had it
         ReleaseGpuSurface();
+        paste_mode_ = false;
+        if (paste_after_hide_) {
+            paste_after_hide_ = false;
+            // Still in front ourselves, so the focus can be handed back to that app. Activation
+            // completes asynchronously: the paste goes a moment later (kPasteTimer).
+            if (paste_target_ && IsWindow(paste_target_) && SetForegroundWindow(paste_target_)) {
+                SetTimer(Hwnd(), kPasteTimer, 80, nullptr);
+            } else {
+                paste_target_ = nullptr;
+            }
+        }
         // Images come back from their CPU copies; no VRAM while closed.
         for (auto& r : booru_) for (auto& img : r->images) img.bitmap.Reset();
         return false;
@@ -260,6 +303,22 @@ bool SidebarLeft::OnTick(float dt) {
 }
 
 void SidebarLeft::OnTimer(UINT_PTR id) {
+    if (id == kPasteTimer) {
+        KillTimer(Hwnd(), kPasteTimer);
+        if (paste_target_ && GetForegroundWindow() == paste_target_) {
+            INPUT keys[4]{};
+            for (INPUT& k : keys) k.type = INPUT_KEYBOARD;
+            keys[0].ki.wVk = VK_CONTROL;
+            keys[1].ki.wVk = 'V';
+            keys[2].ki.wVk = 'V';
+            keys[2].ki.dwFlags = KEYEVENTF_KEYUP;
+            keys[3].ki.wVk = VK_CONTROL;
+            keys[3].ki.dwFlags = KEYEVENTF_KEYUP;
+            SendInput(4, keys, sizeof(INPUT));
+        }
+        paste_target_ = nullptr;
+        return;
+    }
     if (id != kToolTimerTick || !timer_running_) return;
     if (TimerRemainingMs() <= 0) {
         timer_running_ = false;
@@ -766,6 +825,10 @@ void SidebarLeft::OnKeyDown(UINT vk) {
         RequestFrame();
         return;
     }
+    if (paste_mode_ && tab_ == Tab::Clips && !ctrl && vk >= '1' && vk <= '9') {
+        PickClip(static_cast<size_t>(vk - '1'));
+        return;
+    }
     if (ctrl && vk == 'O') {
         extended_ = !extended_;
         width_.SetTarget(PanelWidth());
@@ -939,9 +1002,7 @@ void SidebarLeft::OnPointerUp(PointerButton button, float x, float y) {
             calc_page_.field.SetText(L"");
             break;
         case HotId::ClipCopy:
-            if (hot->a >= 0 && static_cast<size_t>(hot->a) < clips_.size()) {
-                SetClipboardText(clips_[static_cast<size_t>(hot->a)], Hwnd());
-            }
+            if (hot->a >= 0) PickClip(static_cast<size_t>(hot->a));
             break;
         case HotId::ClipDelete:
             if (hot->a >= 0 && static_cast<size_t>(hot->a) < clips_.size()) {

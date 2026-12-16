@@ -154,6 +154,9 @@ public:
     /// Settings: show the dock at all, ii's monochrome icons, pinned state.
     void SetEnabled(bool enabled);
     void SetMonochrome(bool monochrome);
+    /// Icon shape, as Android icon packs: 0 the app's own, 1 circle, 2 squircle, 3 rounded square.
+    /// Shaped icons sit on a tonal plate of that shape.
+    void SetIconShape(int shape);
     void SetPinned(bool pinned);
     /// Look of the start ("apps") button: an id from start_icons.h.
     void SetStartIcon(const std::string& id);
@@ -266,6 +269,10 @@ private:
     bool shell_overlay_ = false;
     bool enabled_ = true;
     bool monochrome_ = true;
+    int icon_shape_ = 0;
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> squircle_;  // unit superellipse, |x|^5 + |y|^5 = 1
+    uint64_t squircle_gen_ = 0;
+    void DrawIconPlate(m3e::Painter& p, D2D1_RECT_F r);
     void ApplySuppression();  // Windows' Start/search is open: step aside, even when pinned
     HWND foreground_ = nullptr;
 

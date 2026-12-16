@@ -67,6 +67,7 @@ LoomSettings ParseSettings(std::string_view text) {
     ReadInt(j, "rightPanel", s.right_panel, 70, 150);
     ReadInt(j, "dockSize", s.dock_size, 60, 160);
     ReadBool(j, "dockMagnify", s.dock_magnify);
+    ReadInt(j, "dockIconShape", s.dock_icon_shape, 0, 3);
     if (!j["season"].IsNull()) s.season = j["season"].str("none");
     ReadBool(j, "snow", s.snow);
     ReadBool(j, "gameMode", s.game_mode);
@@ -87,7 +88,8 @@ LoomSettings ParseSettings(std::string_view text) {
     ReadBool(j, "clockDepth", s.clock_depth);
     ReadInt(j, "depthCover", s.depth_cover, 0, 80);
     ReadInt(j, "clockTone", s.clock_tone, 0, 2);
-    ReadInt(j, "clockFont", s.clock_font, 0, 2);
+    ReadBool(j, "clockParallax", s.clock_parallax);
+    ReadInt(j, "clockFont", s.clock_font, 0, kClockFontCount - 1);
     ReadBool(j, "widgetGrid", s.widget_grid);
     if (!j["leftTabs"].IsNull()) s.left_tabs = j["leftTabs"].str(s.left_tabs);
     ReadBool(j, "dockEnabled", s.dock_enabled);
@@ -136,6 +138,7 @@ std::string SerializeSettings(const LoomSettings& s) {
     out += "  \"rightPanel\": " + std::to_string(s.right_panel) + ",\n";
     out += "  \"dockSize\": " + std::to_string(s.dock_size) + ",\n";
     out += "  \"dockMagnify\": " + Bool(s.dock_magnify) + ",\n";
+    out += "  \"dockIconShape\": " + std::to_string(s.dock_icon_shape) + ",\n";
     out += "  \"season\": " + core::JsonQuote(std::string_view(s.season)) + ",\n";
     out += "  \"snow\": " + Bool(s.snow) + ",\n";
     out += "  \"gameMode\": " + Bool(s.game_mode) + ",\n";
@@ -156,6 +159,7 @@ std::string SerializeSettings(const LoomSettings& s) {
     out += "  \"clockDepth\": " + Bool(s.clock_depth) + ",\n";
     out += "  \"depthCover\": " + std::to_string(s.depth_cover) + ",\n";
     out += "  \"clockTone\": " + std::to_string(s.clock_tone) + ",\n";
+    out += "  \"clockParallax\": " + Bool(s.clock_parallax) + ",\n";
     out += "  \"clockFont\": " + std::to_string(s.clock_font) + ",\n";
     out += "  \"widgetGrid\": " + Bool(s.widget_grid) + ",\n";
     out += "  \"leftTabs\": " + core::JsonQuote(std::string_view(s.left_tabs)) + ",\n";

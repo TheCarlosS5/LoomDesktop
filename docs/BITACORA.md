@@ -8,6 +8,126 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-16 · LoomDesktop v1.9.0: Win+R, Win+X y Win+V, perfiles, iconos del dock y más reloj HyperOS
+
+**Pedido:** «sigue con las ideas, no pares»: las ideas siguientes de `docs/PERSONALIZACION.md` y seguir
+tapando a Windows con Loom. Una issue por tema (#61–#65), una rama y un PR por cambio.
+
+- **Win+R y Win+X abren Loom (#61) (`start_blocker.*`, `hotkeys.h`, `quick_link_menu.*`, `main.cpp`):**
+  - Mismo mecanismo que `Win+A`: el gancho traga la combinación y emite un toque de una tecla virtual
+    sin asignar.
+    - `Win+R` → 0x3A: el buscador de Loom en modo comando (`$`). Lo escrito se ejecuta como en el
+      cuadro Ejecutar.
+    - `Win+X` → 0x3B: el menú nuevo de enlaces rápidos de Loom.
+    - Se usan 0x3A–0x3B («sin definir») porque de 0x97 a 0x9F ya están usadas y 0xA0–0xA5 son las
+      teclas Mayús, Ctrl y Alt izquierdas y derechas.
+  - **Menú de enlaces rápidos (`QuickLinkMenu`), los mismos de Windows:**
+    - Aplicaciones instaladas, Opciones de energía, Visor de eventos, Sistema, Administrador de
+      dispositivos, Conexiones de red, Administración de discos, Administración de equipos.
+    - Terminal y Terminal (administrador): Windows Terminal, o PowerShell si no está.
+    - Administrador de tareas, Configuración, Explorador.
+    - Las filas de Loom: Buscar, Ejecutar, Apagar (la pantalla de energía de Loom), Escritorio y
+      Configuración de Loom.
+    - Estilo M3E o Glass, como el menú del dock. Sale junto al Inicio del dock (arriba con Windows
+      Glass).
+    - Se maneja con flechas, Enter y Esc. Cada fila muestra su letra en una pastilla (Windows la
+      subraya) y pulsarla la abre.
+  - Los controla el mismo interruptor «Los paneles de Windows abren los de Loom».
+  - **Verificado (combinaciones simuladas con `SendInput`):**
+    - `Win+X` abrió el menú sobre el Inicio del dock, y su letra `L` abrió la Configuración de Loom;
+    - `Win+R` abrió el buscador con `$`, y al escribir «notepad» ofreció «Ejecutar comando»;
+    - ningún menú de Windows apareció;
+    - la primera versión cortaba «Administrador de dispositivos»: el menú pasó de 280 a 308 DIP.
+- **Win+V abre el portapapeles de Loom y pega como Windows (#71) (`sidebar_left.*`, `start_blocker.*`,
+  `hotkeys.h`, `main.cpp`):**
+  - `Win+V` → 0x3C → el panel izquierdo se abre en la pestaña Portapapeles, en «modo pegar».
+  - Al elegir una entrada (clic, o su número 1–9) se copia, el panel se cierra y se pega en la app
+    que estaba delante, como hace el `Win+V` de Windows. Abierto de otra forma, el panel solo copia,
+    como antes.
+  - **Causas de dos fallos encontrados:**
+    - Al ocultarse, el panel devolvía el foco al escritorio y no a la app. Ahora guarda la ventana
+      que estaba delante al pulsar `Win+V` y se lo devuelve con `SetForegroundWindow`, que puede
+      porque todavía está en primer plano.
+    - `SetForegroundWindow` es asíncrono: justo después `GetForegroundWindow()` aún no es la app y el
+      `Ctrl+V` se descartaba. Ahora se envía 80 ms después, con un temporizador, y solo si esa app
+      ya está delante.
+  - **Verificado:** con un formulario de prueba (no se tocaron apps del usuario), dos textos copiados,
+    `Win+V` y luego `2`: el formulario recibió «Primero desde Loom». El portapapeles del usuario se
+    guardó antes y se restauró al final.
+- **Fuentes de Loom en el reloj HyperOS (#64) (`widget_draw.cpp`, `type_engine.*`, `settings.*`):**
+  - **Números:** de 3 tipos a 9. Se suman Google Sans (Pixel), Puntos (Doto, matriz de puntos como
+    Nothing OS), Con serifa (Playfair Display), Futuristas (Audiowide), Artísticos (Syne) y
+    Grotescos (Space Grotesk). El número del día también los usa.
+  - Son fuentes que Loom ya trae en `assetsonts`, así que no se descarga nada.
+  - **`TypeEngine::FontFace(familia, peso, ancho)`:** pide la cara a la colección privada de Loom
+    (sus fuentes más las del sistema) con `IDWriteFontCollection2::GetMatchingFonts`. La referencia
+    lleva los valores de los ejes, así que en una fuente variable da la instancia pedida (Doto al
+    900, Syne al 800).
+  - Si una fuente faltara, el reloj usa la condensada.
+  - **Verificado:** las 6 fuentes nuevas, una por una en el reloj gigante sobre el fondo de pinos; en
+    todas, los árboles tapan parte de los números.
+- **Forma de los iconos del dock (#63) (`dock.*`, `settings.*`):**
+  - Como los packs de iconos de Android: original, círculo, squircle o cuadrado redondeado
+    (Configuración → Dock → Forma de los iconos).
+  - Cada icono va sobre una placa de esa forma, al 62 % (círculo) o 68 % de su tamaño, para que
+    quepa incluso en el cuadrado inscrito del círculo. Así no hace falta recortarlo.
+  - **Color de la placa:**
+    - M3E: el contenedor tonal del tema (`secondary_container`; `primary_container` con iconos
+      monocromos), como los iconos temáticos de Android;
+    - macOS: blanca, como los iconos de Big Sur.
+  - El squircle es una superelipse de verdad (n = 5), no un rectángulo redondeado: una geometría
+    unitaria en caché (se rehace si cambia el dispositivo de la GPU) que se escala a cada icono.
+  - **Verificado:** las 4 formas en el dock con iconos a color, en M3E y en macOS (placas blancas).
+- **Perfiles: exportar e importar toda la apariencia (#62) (`profiles.*`, `profile_files.*`,
+  `widgets.*`, `settings_window.*`, `main.cpp`):**
+  - Configuración → Estilo → **Perfiles**: «Exportar mi estilo…» guarda un `.loomprofile` (JSON) con
+    los ajustes de apariencia y los widgets del escritorio. «Importar un estilo…» carga el de otra
+    persona.
+  - **Nunca viajan:**
+    - carpetas y archivos: fondo, sonido propio, sticker propio, rutas de fotos de widgets;
+    - actualizaciones, `setupDone` y el modo juego;
+    - las partes de Windows que Loom sustituye: Inicio, Alt+Tab, atajos, ocultar la barra de tareas,
+      notificaciones;
+    - el sonido de notificación, porque es un ajuste de Windows;
+    - la escala de la interfaz, porque depende de la pantalla y cambiarla reinicia Loom;
+    - las letras de canciones, que envían datos a internet.
+  - **Importar:**
+    - aplica solo las claves permitidas sobre los ajustes actuales y los vuelve a leer con
+      `ParseSettings`, así que todo valor queda validado y acotado;
+    - escala la posición de los widgets de la pantalla del perfil a la actual;
+    - antes guarda el estilo actual en `profiles\Mi estilo anterior.loomprofile`, para poder volver.
+  - **Causa de un fallo encontrado:** al importar un perfil con otra disposición, los widgets se
+    cargaban mientras Explorer aún no había movido el área de trabajo: el dock todavía reservaba
+    arriba y los widgets quedaban empujados unos 60 px hacia abajo. Ahora `ReplaceAll` guarda el JSON
+    en memoria y lo carga 900 ms después, con un temporizador en la ventana de mensajes de los
+    widgets. Mientras tanto, `Save()` no escribe.
+  - **Verificado:**
+    - exportar desde la interfaz (diálogo en español, en la carpeta de perfiles);
+    - importar un perfil de prueba (macOS + Windows Glass + squircles + reloj Doto, «hecho» en
+      2560×1440): todo aplicado, `uiScale` y `replaceStart` intactos, widgets escalados;
+    - volver a importar «Mi estilo anterior»: widgets idénticos al original y ajustes iguales.
+  - `loom_settings_test` comprueba qué se exporta, la importación sobre otro PC, el escalado y que
+    se rechace lo que no es un perfil.
+- **Paralaje del reloj con profundidad (#65) (`widgets.*`, `settings.*`):**
+  - Como los fondos 3D de HyperOS: mientras el escritorio está delante, el reloj (números y fecha) se
+    desplaza hasta 9 DIP en sentido contrario al ratón (en vertical, el 60 %), y la capa del paisaje
+    de delante se queda quieta. Así se nota que el reloj está detrás.
+  - Se suaviza con un 22 % por paso.
+  - **Coste:**
+    - un temporizador en la ventana de mensajes de los widgets mira el cursor cada 250 ms, y cada
+      33 ms solo mientras se mueve;
+    - si hay una app delante (el primer plano no es `Progman`/`WorkerW` ni Loom), no hace nada;
+    - no hay ganchos de ratón.
+  - Opción «Paralaje 3D» en Extras → Reloj con profundidad (`clockParallax`, activada por defecto).
+    En modo edición de widgets no se mueve.
+  - **Verificado:**
+    - con el ratón a la izquierda y luego a la derecha, los números se desplazan unos 22 px (a 125 %)
+      y los pinos siguen en su sitio, tapando otra parte de los números;
+    - CPU en reposo con una app delante: 1,56 % de un núcleo con paralaje y 1,64 % sin él, es decir,
+      sin diferencia.
+
+---
+
 ## 2026-12-16 · LoomDesktop v1.8.0: notificaciones sin cortes, atajos de Windows, reloj con profundidad y asistente
 
 **Pedido:** seguir tapando a Windows con Loom (las notificaciones salían cortadas, Win+Q y similares),

@@ -36,6 +36,10 @@ public:
     /// DirectWrite 1903+ is unavailable (the system collection is then used alone).
     bool LoadFontsFrom(const std::wstring& dir);
     [[nodiscard]] bool HasFamily(const wchar_t* family) const;
+    /// A face of `family` from Loom's fonts or the system's, for glyph outlines. On variable fonts
+    /// the weight (and width, when not 100) axes are set. Null when the family is missing.
+    [[nodiscard]] Microsoft::WRL::ComPtr<IDWriteFontFace> FontFace(const wchar_t* family, float weight,
+                                                                   float width_percent = 100.0f) const;
 
     /// Overrides the active UI font used whenever FontSpec asks for `fonts::kMain`.
     /// Clears cached text formats so every window repaints with the new family immediately.

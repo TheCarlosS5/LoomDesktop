@@ -10,6 +10,9 @@ namespace loom::shell {
 
 /// Loom's own personalization, saved to %LOCALAPPDATA%\LoomDesktop\settings.json.
 /// Every field has a default, so an old or partial file still loads.
+/// Kinds of digits for the HyperOS clocks (settings `clockFont`).
+inline constexpr int kClockFontCount = 9;
+
 struct LoomSettings {
     // Style
     std::string ui_preset = "m3e";    // "m3e" (Material 3 Expressive) or "macos" (macOS / iOS glass)
@@ -54,6 +57,7 @@ struct LoomSettings {
     bool dock_start_left = true;      // Start button first, as Windows' taskbar
     int dock_size = 100;              // %, 70..150
     bool dock_magnify = false;        // macOS-style zoom under the pointer (opt-in)
+    int dock_icon_shape = 0;          // 0 the apps' own, 1 circle, 2 squircle, 3 rounded square
     std::string sticker;              // right sidebar sticker: gallery id, "custom" or "" (none)
     std::string notify_sound = "windows";  // Windows' notification sound: "windows", a Loom tone id or "custom"
     std::wstring notify_sound_custom;      // the WAV chosen for "custom"
@@ -64,9 +68,10 @@ struct LoomSettings {
     // Desktop widgets / media
     bool lyrics = false;              // synced lyrics from lrclib.net (sends the song's title and artist)
     bool clock_depth = true;          // depth effect: desktop clocks behind the wallpaper's scene (HyperOS)
-    int depth_cover = 30;
+    int depth_cover = 30;             // how much of a clock the scene may hide, percent (0..80)
+    bool clock_parallax = true;       // depth clocks drift against the pointer (HyperOS 3D wallpapers)
     int clock_tone = 0;               // HyperOS clocks' colors: 0 two tones, 1 white, 2 accent
-    int clock_font = 0;               // HyperOS clocks' digits: 0 condensed (HyperOS), 1 light (iOS), 2 round (One UI)             // how much of a clock the scene may hide, percent (0..80)
+    int clock_font = 0;               // HyperOS clocks' digits, 0..kClockFontCount-1 (see ClockFace in widget_draw.cpp)
     int widget_shadow = 2;            // 0 none, 1 soft, 2 medium, 3 deep
     bool widget_grid = true;          // snap-to-grid + visible alignment grid while editing widgets
     std::string left_tabs = "ai,images,notes,calc,clips,timer";  // Left sidebar tool order (comma-separated ids)

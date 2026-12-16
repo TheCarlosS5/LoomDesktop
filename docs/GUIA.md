@@ -31,6 +31,27 @@ iniciar sesión), Loom lo vuelve a poner en unos segundos, y recuerda que al sal
 Con varios monitores solo se oculta la barra del principal; las demás quedan con ocultar automático. Los iconos de la bandeja del
 sistema pasan a la [bandeja de Loom](#bandeja-del-sistema), en la barra.
 
+### Perfiles: guardar y compartir tu estilo
+
+Configuración de Loom → Estilo → **Perfiles**:
+- **Exportar mi estilo…** guarda en un archivo `.loomprofile` todo tu estilo: colores, tema, barra,
+  dock, relojes, efectos y los widgets del escritorio con sus posiciones.
+- **Importar un estilo…** carga uno. Las posiciones de los widgets se adaptan a tu pantalla.
+
+Un perfil nunca incluye:
+- tus carpetas ni archivos (fondos, sonidos, fotos);
+- las actualizaciones ni la escala de la interfaz;
+- las opciones que cambian Windows: Inicio, Alt+Tab, atajos, barra de tareas, notificaciones.
+
+Antes de importar, Loom guarda tu estilo actual como «Mi estilo anterior» en
+`%LOCALAPPDATA%\LoomDesktop\profiles`: para volver, impórtalo.
+
+### Forma de los iconos del dock
+
+Configuración de Loom → Dock → **Forma de los iconos**: original, círculo, squircle o cuadrado
+redondeado. Cada icono va sobre una placa de esa forma: del color del tema en Material 3 Expressive y
+blanca en macOS / iOS Glass, como en Big Sur.
+
 ### Asistente de bienvenida
 
 La primera vez que se abre Loom aparece un asistente:
@@ -73,13 +94,16 @@ tema de temporada. Windows SmartScreen puede avisar porque no está firmado.
 | `Win+A` o `Win+N` | Abre el panel derecho de Loom (ajustes rápidos y notificaciones) en lugar de los de Windows |
 | `Win+W` | Abre el tablero de Loom (clima, calendario, música) en lugar de los Widgets de Windows |
 | `Win+C` | Abre el panel de IA de Loom en lugar de Copilot |
+| `Win+V` | Abre el historial del portapapeles de Loom: al elegir una entrada (clic o su número 1–9) se pega en la app en la que estabas, como en Windows |
+| `Win+R` | Abre el buscador de Loom listo para ejecutar un comando (`$`), en lugar del cuadro Ejecutar |
+| `Win+X` | Abre el menú de enlaces rápidos de Loom (Administrador de tareas, Terminal, Administrador de dispositivos, energía, Configuración…) en lugar del de Windows. Cada fila tiene su letra |
 | `Win+tecla` | Los demás atajos de Windows (`Win+E`, `Win+D`, `Win+L`, `Win+V`...) siguen funcionando igual |
 | `Escape` o `Alt+F4` | Cierra el panel abierto (buscador, barras laterales, configuración) |
 | `Ctrl+O` | Barra izquierda: ensanchar / estrechar |
 | `Ctrl+RePág` / `Ctrl+AvPág` | Barra izquierda y Configuración: cambiar de pestaña o página |
 | `Ctrl+Alt+Shift+Q` | Salir de Loom |
 
-> `Win+Q`, `Win+S`, `Win+A`, `Win+N`, `Win+W` y `Win+C` abren Loom solo mientras se usa el Inicio de Loom
+> `Win+Q`, `Win+S`, `Win+A`, `Win+N`, `Win+W`, `Win+C`, `Win+R`, `Win+X` y `Win+V` abren Loom solo mientras se usa el Inicio de Loom
 > (Configuración de Loom → Sistema). La opción «Los paneles de Windows abren los de Loom» los devuelve a
 > Windows sin tocar lo demás. Al salir de Loom, todos vuelven a abrir lo de Windows.
 
@@ -359,8 +383,12 @@ tapa parte de los números, como en la pantalla de bloqueo de los Xiaomi. La fec
     comprueba su SHA-256.
 - **Estilos HyperOS** (botón de paleta del reloj): gigante (hora condensada, pastilla del día, número
   y mes), apilado (horas rellenas sobre minutos con contorno) y contorno.
-- **Colores del reloj HyperOS:** dos tonos del tema, blanco o el color de acento. **Números:**
-  condensados (HyperOS), finos (iOS) o redondos (One UI).
+- **Paralaje 3D:** mientras miras el escritorio, el reloj se mueve un poco al contrario del ratón y el
+  paisaje de delante se queda quieto, como en los fondos 3D de HyperOS. Se apaga en Extras.
+- **Colores del reloj HyperOS:** dos tonos del tema, blanco o el color de acento.
+- **Números del reloj HyperOS:**
+  - condensados (HyperOS), finos (iOS) o redondos (One UI);
+  - Google Sans (Pixel), puntos (como Nothing OS), con serifa, futuristas, artísticos o grotescos.
 - El efecto se aplica a los relojes sin tarjeta (digital, apilado y HyperOS). Al cambiar el fondo se
   recalcula solo (unos segundos la primera vez; luego queda en caché).
 - **Límites:** no funciona con fondos animados (Wallpaper Engine) ni en un segundo monitor (usa el

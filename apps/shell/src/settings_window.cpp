@@ -65,9 +65,9 @@ int IndexOf(const int (&steps)[N], int value) {
 }
 
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32, kSwGameMode = 33, kSwAltTab = 34;
-constexpr int kSwShellKeys = 106, kSwClockDepth = 107;
-constexpr int kChoiceDepthCover = 78, kChoiceClockTone = 79, kChoiceClockFont = 80;
-constexpr int kLinkDepth = 120, kLinkWelcome = 125;
+constexpr int kSwShellKeys = 106, kSwClockDepth = 107, kSwClockParallax = 108;
+constexpr int kChoiceDepthCover = 78, kChoiceClockTone = 79, kChoiceClockFont = 80, kChoiceIconShape = 81;
+constexpr int kLinkDepth = 120, kLinkWelcome = 125, kLinkProfile = 130;
 constexpr int kDepthCovers[] = {15, 30, 50};
 constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80, kLinkBar = 90, kLinkSticker = 95, kLinkNotifTest = 98;
 constexpr int kSwUpdAuto = 100, kSwUpdInstall = 101, kSwUpdBeta = 102, kSwFxOpen = 103, kSwFxMin = 104, kSwFxMax = 105;
@@ -341,6 +341,7 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kSwStart: s.replace_start = !s.replace_start; break;
                     case kSwShellKeys: s.win_shell_keys = !s.win_shell_keys; break;
                     case kSwClockDepth: s.clock_depth = !s.clock_depth; break;
+                    case kSwClockParallax: s.clock_parallax = !s.clock_parallax; break;
                     case kSwAltTab: s.replace_alt_tab = !s.replace_alt_tab; break;
                     case kSwGameMode: s.game_mode = !s.game_mode; break;
                     case kSwDockMagnify: s.dock_magnify = !s.dock_magnify; break;
@@ -393,7 +394,8 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kChoiceWidgetShadow: s.widget_shadow = std::clamp(index, 0, 3); break;
                     case kChoiceDepthCover: s.depth_cover = kDepthCovers[std::clamp(index, 0, 2)]; break;
                     case kChoiceClockTone: s.clock_tone = std::clamp(index, 0, 2); break;
-                    case kChoiceClockFont: s.clock_font = std::clamp(index, 0, 2); break;
+                    case kChoiceIconShape: s.dock_icon_shape = std::clamp(index, 0, 3); break;
+                    case kChoiceClockFont: s.clock_font = std::clamp(index, 0, kClockFontCount - 1); break;
                     case kChoiceNotifPos: s.notifications_pos = std::clamp(index, 0, 2); break;
                     default: break;
                 }
@@ -481,6 +483,12 @@ void SettingsWindow::RunLink(int key) {
                 Close();
                 on_open_widgets();
             }
+            break;
+        case kLinkProfile + 0:
+            if (on_export_profile) on_export_profile();
+            break;
+        case kLinkProfile + 1:
+            if (on_import_profile) on_import_profile();
             break;
         case kLinkWelcome:
             if (on_open_welcome) {
@@ -800,6 +808,18 @@ void SettingsWindow::DrawStyle(Painter& p, float& y) {
                   colors_.subtext, 11.5f);
     y = Links(p, y, {{L"waving_hand", T(L"Open the welcome wizard", L"Abrir el asistente de bienvenida")}}, kLinkWelcome);
 
+    y = Section(p, y + 4.0f, L"style", T(L"Profiles", L"Perfiles"));
+    y = Paragraph(p, y,
+                  T(L"Save your whole look (colors, bar, dock, clocks, widgets...) to a .loomprofile file to keep it or share it, "
+                    L"or load someone else's. Folders, files, updates and system options are never included. Before loading, "
+                    L"Loom saves your current look in the profiles folder.",
+                    L"Guarda todo tu estilo (colores, barra, dock, relojes, widgets…) en un archivo .loomprofile para conservarlo o "
+                    L"compartirlo, o carga el de otra persona. Nunca incluye carpetas, archivos, actualizaciones ni opciones del "
+                    L"sistema. Antes de cargar, Loom guarda tu estilo actual en la carpeta de perfiles."),
+                  colors_.subtext, 11.5f);
+    y = Links(p, y, {{L"upload", T(L"Export my look...", L"Exportar mi estilo…")}, {L"download", T(L"Import a look...", L"Importar un estilo…")}},
+              kLinkProfile);
+
     y = Section(p, y + 4.0f, L"palette", T(L"Theme & colors", L"Tema y colores"));
     y = Choices(p, y, kChoiceMode, {{L"dark_mode", T(L"Dark", L"Oscuro")}, {L"light_mode", T(L"Light", L"Claro")}},
                 settings_.dark ? 0 : 1);
@@ -938,6 +958,11 @@ void SettingsWindow::DrawDock(Painter& p, float& y) {
                   T(L"Floating pill in the bottom-right corner to switch keyboard layout and minimize all windows",
                     L"Píldora flotante en la esquina inferior derecha para cambiar de idioma/teclado e ir al escritorio"),
                   settings_.corner_pill);
+    y = Section(p, y + 12.0f, L"interests", T(L"Icon shape", L"Forma de los iconos"));
+    y = Choices(p, y, kChoiceIconShape,
+                {{L"apps", T(L"Original", L"Original")}, {L"circle", T(L"Circle", L"Círculo")},
+                 {L"crop_square", T(L"Squircle", L"Squircle")}, {L"rounded_corner", T(L"Rounded square", L"Cuadrado redondeado")}},
+                std::clamp(settings_.dock_icon_shape, 0, 3));
     y = Section(p, y + 12.0f, L"straighten", T(L"Dock size", L"Tamaño del dock"));
     {
         std::vector<Option> opts;
@@ -1147,6 +1172,10 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
                   T(L"Mountains, trees or people in front of the desktop clock cover part of it, as on HyperOS lock screens",
                     L"Montañas, árboles o personas que están delante tapan parte del reloj del escritorio, como en HyperOS"),
                   settings_.clock_depth);
+    y = SwitchRow(p, y, kSwClockParallax, T(L"3D parallax", L"Paralaje 3D"),
+                  T(L"The clock drifts a little against the pointer while you look at the desktop; the scene in front stays still",
+                    L"El reloj se mueve un poco al contrario del ratón mientras miras el escritorio; el paisaje de delante se queda quieto"),
+                  settings_.clock_parallax, settings_.clock_depth);
     y = Paragraph(p, y, T(L"HyperOS clock colors", L"Colores del reloj HyperOS"), colors_.on_layer1, iis::font_size::kSmallie);
     y = Choices(p, y + 2.0f, kChoiceClockTone,
                 {{L"contrast", T(L"Two tones", L"Dos tonos")}, {L"circle", T(L"White", L"Blanco")}, {L"palette", T(L"Accent", L"Acento")}},
@@ -1155,8 +1184,14 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
     y = Choices(p, y + 2.0f, kChoiceClockFont,
                 {{L"format_size", T(L"Condensed (HyperOS)", L"Condensados (HyperOS)")},
                  {L"text_fields", T(L"Light (iOS)", L"Finos (iOS)")},
-                 {L"rounded_corner", T(L"Round (One UI)", L"Redondos (One UI)")}},
-                std::clamp(settings_.clock_font, 0, 2));
+                 {L"rounded_corner", T(L"Round (One UI)", L"Redondos (One UI)")},
+                 {L"android", T(L"Google Sans (Pixel)", L"Google Sans (Pixel)")},
+                 {L"grain", T(L"Dots (Nothing)", L"Puntos (Nothing)")},
+                 {L"history_edu", T(L"Serif", L"Con serifa")},
+                 {L"rocket", T(L"Futuristic", L"Futuristas")},
+                 {L"brush", T(L"Artsy (Syne)", L"Artísticos (Syne)")},
+                 {L"category", T(L"Grotesque", L"Grotescos")}},
+                std::clamp(settings_.clock_font, 0, kClockFontCount - 1));
     if (settings_.clock_depth) {
         y = Paragraph(p, y, T(L"How much the scene may cover", L"Cuánto puede tapar el paisaje"), colors_.on_layer1, iis::font_size::kSmallie);
         int cover = 1;
@@ -1209,10 +1244,10 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
                                   L"Win abre el Inicio de Loom; Win+Q y Win+S abren el Buscador de Loom en lugar de la búsqueda de Windows"),
                   settings_.replace_start);
     if (settings_.replace_start) {
-        y = SwitchRow(p, y, kSwShellKeys, T(L"Windows panels open Loom's (Win+A, Win+N, Win+W, Win+C)",
-                                            L"Los paneles de Windows abren los de Loom (Win+A, Win+N, Win+W, Win+C)"),
-                      T(L"Quick settings and notifications: right panel. Widgets: dashboard. Copilot: AI panel",
-                        L"Configuración rápida y notificaciones: panel derecho. Widgets: tablero. Copilot: panel de IA"),
+        y = SwitchRow(p, y, kSwShellKeys, T(L"Windows panels open Loom's (Win+A, N, W, C, R, X, V)",
+                                            L"Los paneles de Windows abren los de Loom (Win+A, N, W, C, R, X, V)"),
+                      T(L"Quick settings and notifications: right panel. Widgets: dashboard. Copilot: AI. Run: search. Win+X: Loom's menu. Win+V: Loom's clipboard",
+                        L"Ajustes rápidos y notificaciones: panel derecho. Widgets: tablero. Copilot: IA. Ejecutar: buscador. Win+X: menú de Loom. Win+V: portapapeles de Loom"),
                       settings_.win_shell_keys);
     }
     y = SwitchRow(p, y, kSwAltTab, T(L"Use Loom's Alt+Tab window switcher", L"Usar selector Alt+Tab de Loom"),
@@ -1243,6 +1278,9 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
                             false);
             y = ShortcutRow(p, y, L"Win+W", T(L"Dashboard (weather, calendar, music)", L"Tablero (clima, calendario, música)"), false);
             y = ShortcutRow(p, y, L"Win+C", T(L"AI panel (instead of Copilot)", L"Panel de IA (en lugar de Copilot)"), false);
+            y = ShortcutRow(p, y, L"Win+R", T(L"Run a command in Loom's search", L"Ejecutar un comando en el buscador de Loom"), false);
+            y = ShortcutRow(p, y, L"Win+X", T(L"Loom's quick links menu", L"Menú de enlaces rápidos de Loom"), false);
+            y = ShortcutRow(p, y, L"Win+V", T(L"Clipboard history: pick to paste (1-9)", L"Historial del portapapeles: elige para pegar (1-9)"), false);
         }
     }
     if (settings_.replace_alt_tab) {

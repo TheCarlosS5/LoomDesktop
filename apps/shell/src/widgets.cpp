@@ -1,4 +1,5 @@
 #include "widgets.h"
+#include "settings.h"
 
 #include "loom/core/json.h"
 #include "loom/core/log.h"
@@ -337,6 +338,25 @@ constexpr UINT kMsgDepthReady = WM_APP + 1;
 constexpr UINT kMsgModelProgress = WM_APP + 2;
 constexpr UINT kMsgModelDone = WM_APP + 3;
 constexpr UINT_PTR kDepthCheckTimer = 1;
+/// ReplaceAll(): the new widgets load a moment later, once the bar and the dock have moved.
+constexpr UINT_PTR kReloadTimer = 2;
+constexpr UINT kReloadDelayMs = 900;
+/// Parallax: a look at the pointer every 250 ms, every 33 ms while it moves.
+constexpr UINT_PTR kParallaxTimer = 3;
+constexpr UINT kParallaxIdleMs = 250, kParallaxMoveMs = 33;
+constexpr float kParallaxMax = 9.0f;  // DIP, under the widget margin (22)
+
+/// The desktop (or Loom itself) is in front, so the desktop clocks can be seen.
+bool DesktopInFront() {
+    const HWND fg = GetForegroundWindow();
+    if (!fg) return true;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(fg, &pid);
+    if (pid == GetCurrentProcessId()) return true;
+    wchar_t cls[32]{};
+    GetClassNameW(fg, cls, 32);
+    return wcscmp(cls, L"Progman") == 0 || wcscmp(cls, L"WorkerW") == 0;
+}
 }  // namespace
 
 bool DesktopWidgets::HasBigClock() const {
@@ -408,6 +428,11 @@ LRESULT CALLBACK DesktopWidgets::DepthSinkProc(HWND hwnd, UINT msg, WPARAM wp, L
             return 0;
         case WM_TIMER:
             if (wp == kDepthCheckTimer) self->RefreshDepth(false);
+            if (wp == kParallaxTimer) self->TickParallax();
+            if (wp == kReloadTimer) {
+                KillTimer(hwnd, kReloadTimer);
+                self->LoadReplacement();
+            }
             return 0;
         default: break;
     }
@@ -424,6 +449,59 @@ void DesktopWidgets::SetDepth(bool on, int cover_percent) {
         if (w->config.type == WidgetType::Clock) w->InvalidateDepth();
     }
     if (on_depth_status) on_depth_status();
+}
+
+void DesktopWidgets::SetParallax(bool on) {
+    if (on == parallax_on_) return;
+    parallax_on_ = on;
+    EnsureDepthSink();
+    if (on) {
+        ParallaxTimer(false);
+        return;
+    }
+    if (depth_sink_) KillTimer(depth_sink_, kParallaxTimer);
+    parallax_ = {};
+    parallax_cursor_ = {INT_MIN, INT_MIN};
+    for (auto& w : widgets_) {
+        if (w->DepthStyle()) w->RequestFrame();
+    }
+}
+
+void DesktopWidgets::ParallaxTimer(bool fast) {
+    if (!depth_sink_) return;
+    if (fast == parallax_fast_ && parallax_cursor_.x != INT_MIN) return;
+    parallax_fast_ = fast;
+    SetTimer(depth_sink_, kParallaxTimer, fast ? kParallaxMoveMs : kParallaxIdleMs, nullptr);
+}
+
+void DesktopWidgets::TickParallax() {
+    bool any = false;
+    for (const auto& w : widgets_) any = any || (w->DepthStyle() && w->IsVisible());
+    // Nothing to move, or the desktop is behind an app: stay put and look again later.
+    if (!parallax_on_ || !depth_on_ || !any || !DesktopInFront()) {
+        ParallaxTimer(false);
+        return;
+    }
+    POINT pt{};
+    GetCursorPos(&pt);
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
+    const float half_w = std::max(1.0f, (mi.rcMonitor.right - mi.rcMonitor.left) * 0.5f);
+    const float half_h = std::max(1.0f, (mi.rcMonitor.bottom - mi.rcMonitor.top) * 0.5f);
+    const float nx = std::clamp((pt.x - (mi.rcMonitor.left + half_w)) / half_w, -1.0f, 1.0f);
+    const float ny = std::clamp((pt.y - (mi.rcMonitor.top + half_h)) / half_h, -1.0f, 1.0f);
+    // Far things move against the eye: the clock drifts opposite to the pointer.
+    const D2D1_POINT_2F target{-nx * kParallaxMax, -ny * kParallaxMax * 0.6f};
+    const D2D1_POINT_2F next{parallax_.x + (target.x - parallax_.x) * 0.22f, parallax_.y + (target.y - parallax_.y) * 0.22f};
+    const bool moving = std::fabs(next.x - parallax_.x) > 0.03f || std::fabs(next.y - parallax_.y) > 0.03f;
+    parallax_cursor_ = pt;
+    if (moving) {
+        parallax_ = next;
+        for (auto& w : widgets_) {
+            if (w->DepthStyle()) w->RequestFrame();
+        }
+    }
+    ParallaxTimer(moving);
 }
 
 void DesktopWidgets::RefreshDepth(bool force) {
@@ -719,6 +797,12 @@ void WidgetWindow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     ctx->GetTransform(&old);
     ctx->SetTransform(D2D1::Matrix3x2F::Scale(config.scale, config.scale, D2D1::Point2F(kMargin, kMargin)) * old);
     hot_scaled_ = true;
+    // Parallax: the clock (digits and date) drifts; the depth layer drawn over it stays still.
+    const D2D1_POINT_2F drift = DepthStyle() && owner_.DepthOn() && !editing_ ? owner_.ParallaxOffset() : D2D1_POINT_2F{};
+    if (drift.x != 0.0f || drift.y != 0.0f) {
+        ctx->SetTransform(D2D1::Matrix3x2F::Scale(config.scale, config.scale, D2D1::Point2F(kMargin, kMargin)) *
+                          D2D1::Matrix3x2F::Translation(drift.x, drift.y) * old);
+    }
     if (editing_) AddHot(r, Hot::Body);
     switch (config.type) {
         case WidgetType::Clock: DrawClock(p, r); break;
@@ -735,7 +819,8 @@ void WidgetWindow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     if (DepthStyle()) {
         DrawDepthLayer(ctx);
         if (config.style >= 10) {
-            ctx->SetTransform(D2D1::Matrix3x2F::Scale(config.scale, config.scale, D2D1::Point2F(kMargin, kMargin)) * old);
+            ctx->SetTransform(D2D1::Matrix3x2F::Scale(config.scale, config.scale, D2D1::Point2F(kMargin, kMargin)) *
+                              D2D1::Matrix3x2F::Translation(drift.x, drift.y) * old);
             DrawBigClock(p, r, config.style, true);
             ctx->SetTransform(old);
         }
@@ -959,7 +1044,7 @@ void DesktopWidgets::SetWidgetShadow(int level) {
 }
 
 void DesktopWidgets::SetClockLook(int tone, int font) {
-    tone = std::clamp(tone, 0, 2), font = std::clamp(font, 0, 2);
+    tone = std::clamp(tone, 0, 2), font = std::clamp(font, 0, kClockFontCount - 1);
     if (tone == clock_tone_ && font == clock_font_) return;
     clock_tone_ = tone, clock_font_ = font;
     for (auto& w : widgets_) {
@@ -1022,7 +1107,34 @@ void DesktopWidgets::Load() {
     RefreshWeather();
 }
 
+void DesktopWidgets::ReplaceAll(const std::string& widgets_json) {
+    if (editing_) CloseEditor();
+    place_pending_ = nullptr;
+    graveyard_.clear();
+    // Called from Settings, never from a widget's own handler: the windows can go now.
+    widgets_.clear();
+    replacement_ = widgets_json;
+    // A profile may move the bar or the dock to another edge. Explorer updates the work area a
+    // moment later, and widgets placed now would be pushed off the edge the dock is leaving.
+    EnsureDepthSink();
+    if (!depth_sink_ || !SetTimer(depth_sink_, kReloadTimer, kReloadDelayMs, nullptr)) LoadReplacement();
+}
+
+void DesktopWidgets::LoadReplacement() {
+    if (!replacement_) return;
+    widgets_.clear();
+    sys::WriteTextFile(sys::LoomDataPath(L"widgets.json"), core::FromUtf8(*replacement_));
+    replacement_.reset();
+    Load();
+    RefreshDepth(false);
+}
+
 void DesktopWidgets::Save() const {
+    if (replacement_) return;  // ReplaceAll() writes the new file when it loads it
+    sys::WriteTextFile(sys::LoomDataPath(L"widgets.json"), core::FromUtf8(FileText()));
+}
+
+std::string DesktopWidgets::FileText() const {
     std::string json = "[";
     for (size_t i = 0; i < widgets_.size(); ++i) {
         const WidgetConfig& c = widgets_[i]->config;
@@ -1032,7 +1144,7 @@ void DesktopWidgets::Save() const {
                 ",\"path\":" + JsonQuote(c.path) + "}";
     }
     json += "\n]\n";
-    sys::WriteTextFile(sys::LoomDataPath(L"widgets.json"), core::FromUtf8(json));
+    return json;
 }
 
 void DesktopWidgets::SetColors(const iis::Colors& colors, bool dark) {
