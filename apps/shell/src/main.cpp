@@ -458,6 +458,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     widgets.SetMacOsMode(macos);
                     widgets.SetWidgetShadow(settings.widget_shadow);
                     widgets.SetWidgetGrid(settings.widget_grid);
+                    widgets.SetDepth(settings.clock_depth, settings.depth_cover);
                 }
                 if (snow_ok) snow.SetEnabled(settings.snow && !settings.game_mode);
                 if (fx_ok) {
@@ -489,6 +490,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 settings_window.on_open_widgets = [&widgets, widgets_ok] {
                     if (widgets_ok) widgets.OpenEditor();
                 };
+                if (widgets_ok) {
+                    settings_window.depth_status = [&widgets] { return widgets.DepthStatus(); };
+                    settings_window.depth_model_ready = [] { return loom::sys::depth::ModelReady(); };
+                    settings_window.on_depth_download = [&widgets] { widgets.DownloadDepthModel(); };
+                    settings_window.on_depth_place = [&widgets] { widgets.PlaceClocksInSky(); };
+                    settings_window.on_depth_add_clock = [&widgets] { widgets.AddDepthClock(); };
+                    widgets.on_depth_status = [&settings_window] { settings_window.OnDepthChanged(); };
+                }
                 settings_window.on_edit_bar = [&settings_window, &bar] {
                     settings_window.Close();
                     bar.SetEditMode(true);

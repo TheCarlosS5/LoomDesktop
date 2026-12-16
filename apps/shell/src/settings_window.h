@@ -61,6 +61,16 @@ public:
     std::function<void()> on_test_notification;
     /// Loom's size changed: restart the shell so every window takes the new scale.
     std::function<void()> on_restart;
+    /// Depth clock (HyperOS): one line of status, and its actions.
+    std::function<std::wstring()> depth_status;
+    std::function<bool()> depth_model_ready;
+    std::function<void()> on_depth_download;
+    std::function<void()> on_depth_place;
+    std::function<void()> on_depth_add_clock;
+    /// The depth status changed (analysis done, download progress): redraw if on screen.
+    void OnDepthChanged() {
+        if (IsVisible()) RequestFrame();
+    }
 
 protected:
     bool OnTick(float dt) override;

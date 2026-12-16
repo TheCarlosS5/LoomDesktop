@@ -4,6 +4,8 @@
 
 #include "loom/m3e/render/gpu.h"
 
+#include <dwrite.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -341,6 +343,9 @@ void WidgetWindow::DrawClock(Painter& p, D2D1_RECT_F r) {
                        font_fam(L"Playfair Display", 20.0f, 500.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
             break;
         }
+        case 10:
+        case 11:
+        case 12: DrawBigClock(p, r, config.style, false); break;
         default: {  // 9: LMO Typewriter (Special Elite)
             Card(p, r, owner_);
             const D2D1_RECT_F inner = Inset(r, 20.0f, 16.0f);
@@ -352,6 +357,183 @@ void WidgetWindow::DrawClock(Painter& p, D2D1_RECT_F r) {
                    font_fam(L"Special Elite", 58.0f, 400.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
             p.Text(date, D2D1::RectF(inner.left, inner.bottom - 28.0f, inner.right, inner.bottom), c.subtext,
                    font_fam(L"Special Elite", 15.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            break;
+        }
+    }
+}
+
+namespace {
+
+/// Bahnschrift Bold Condensed (in every Windows 10/11): the tall, narrow digits HyperOS clocks use.
+Microsoft::WRL::ComPtr<IDWriteFontFace> CondensedFace() {
+    static Microsoft::WRL::ComPtr<IDWriteFontFace> face;
+    static bool tried = false;
+    if (tried) return face;
+    tried = true;
+    Microsoft::WRL::ComPtr<IDWriteFactory> dw;
+    if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(dw.GetAddressOf())))) {
+        return face;
+    }
+    Microsoft::WRL::ComPtr<IDWriteFontCollection> fonts;
+    if (FAILED(dw->GetSystemFontCollection(&fonts))) return face;
+    for (const wchar_t* family : {L"Bahnschrift", L"Segoe UI Variable Display", L"Segoe UI"}) {
+        UINT32 index = 0;
+        BOOL exists = FALSE;
+        if (FAILED(fonts->FindFamilyName(family, &index, &exists)) || !exists) continue;
+        Microsoft::WRL::ComPtr<IDWriteFontFamily> fam;
+        Microsoft::WRL::ComPtr<IDWriteFont> font;
+        if (FAILED(fonts->GetFontFamily(index, &fam)) ||
+            FAILED(fam->GetFirstMatchingFont(DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_CONDENSED, DWRITE_FONT_STYLE_NORMAL, &font))) {
+            continue;
+        }
+        if (SUCCEEDED(font->CreateFontFace(&face))) break;
+    }
+    return face;
+}
+
+}  // namespace
+
+/// Outline of `text` in the condensed face at 100 DIP, cached until the text changes.
+static ID2D1PathGeometry* GlyphGeometry(WidgetWindow::Glyphs& g, const std::wstring& text) {
+    if (g.geo && g.text == text) return g.geo.Get();
+    g.geo.Reset();
+    g.text = text;
+    const auto face = CondensedFace();
+    if (!face || text.empty()) return nullptr;
+    std::vector<UINT32> cps(text.begin(), text.end());
+    std::vector<UINT16> ids(cps.size());
+    if (FAILED(face->GetGlyphIndices(cps.data(), static_cast<UINT32>(cps.size()), ids.data()))) return nullptr;
+    DWRITE_FONT_METRICS fm{};
+    face->GetMetrics(&fm);
+    std::vector<DWRITE_GLYPH_METRICS> gm(ids.size());
+    face->GetDesignGlyphMetrics(ids.data(), static_cast<UINT32>(ids.size()), gm.data(), FALSE);
+    constexpr float kEm = 100.0f;
+    std::vector<float> advances(ids.size());
+    for (size_t i = 0; i < ids.size(); ++i) {
+        advances[i] = gm[i].advanceWidth * kEm / fm.designUnitsPerEm;
+        if (text[i] == L':') advances[i] *= 0.82f;  // a tighter colon, like the lock screens
+    }
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> geo;
+    if (FAILED(GpuContext::Get().D2DFactory()->CreatePathGeometry(&geo))) return nullptr;
+    Microsoft::WRL::ComPtr<ID2D1GeometrySink> sink;
+    if (FAILED(geo->Open(&sink))) return nullptr;
+    sink->SetFillMode(D2D1_FILL_MODE_WINDING);
+    face->GetGlyphRunOutline(kEm, ids.data(), advances.data(), nullptr, static_cast<UINT32>(ids.size()), FALSE, FALSE, sink.Get());
+    if (FAILED(sink->Close())) return nullptr;
+    // Variable fonts overlap their contours (a "4" is a stem plus a bar): merge them so strokes
+    // only follow the silhouette.
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> merged;
+    Microsoft::WRL::ComPtr<ID2D1GeometrySink> merged_sink;
+    if (SUCCEEDED(GpuContext::Get().D2DFactory()->CreatePathGeometry(&merged)) && SUCCEEDED(merged->Open(&merged_sink)) &&
+        SUCCEEDED(geo->Outline(nullptr, merged_sink.Get())) && SUCCEEDED(merged_sink->Close())) {
+        geo = merged;
+    }
+    g.geo = geo;
+    g.em = kEm;
+    geo->GetBounds(nullptr, &g.bounds);
+    return g.geo.Get();
+}
+
+void WidgetWindow::DrawBigClock(Painter& p, D2D1_RECT_F r, int style, bool labels) {
+    const iis::Colors& c = owner_.Colors();
+    ID2D1DeviceContext5* ctx = p.Ctx();
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    int hour = now.wHour;
+    if (!owner_.Clock24h()) hour = hour % 12 == 0 ? 12 : hour % 12;
+    const std::wstring hh = owner_.Clock24h() ? TwoDigits(hour) : std::to_wstring(hour);
+    const std::wstring mm = TwoDigits(now.wMinute);
+    wchar_t wd[32]{}, mo[48]{}, up[32]{}, md[64]{};
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &now, L"ddd", wd, 32, nullptr);
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &now, L"MMMM", mo, 48, nullptr);
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, 0, &now, Spanish() ? L"d 'de' MMMM" : L"MMMM d", md, 64, nullptr);
+    // Locale-aware upper case ("mié" -> "MIÉ"; towupper leaves accented letters alone).
+    LCMapStringEx(LOCALE_NAME_USER_DEFAULT, LCMAP_UPPERCASE, wd, -1, up, 32, nullptr, nullptr, 0);
+    std::wstring weekday = up, month = mo, monthday = md;
+    if (!weekday.empty() && weekday.back() == L'.') weekday.pop_back();
+    if (!month.empty()) month[0] = static_cast<wchar_t>(std::towupper(month[0]));
+    if (!monthday.empty()) monthday[0] = static_cast<wchar_t>(std::towupper(monthday[0]));
+
+    // Two tones of the theme: the accent and a lighter one, both legible over photos.
+    const ColorRgba tone1 = c.primary;
+    const ColorRgba tone2 = c.primary.Mix(ColorRgba{1, 1, 1, 1}, 0.55f);
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> b1, b2, shade;
+    ctx->CreateSolidColorBrush(D2D1::ColorF(tone1.r, tone1.g, tone1.b, tone1.a), &b1);
+    ctx->CreateSolidColorBrush(D2D1::ColorF(tone2.r, tone2.g, tone2.b, tone2.a), &b2);
+    ctx->CreateSolidColorBrush(D2D1::ColorF(0, 0, 0, 0.22f), &shade);
+    if (!b1 || !b2 || !shade) return;
+
+    // Draws `geo` fitted into `box` (keeping its proportions, aligned left or centered).
+    const auto draw = [&](Glyphs& g, const std::wstring& text, D2D1_RECT_F box, bool fill, ID2D1Brush* brush, bool center) {
+        ID2D1PathGeometry* geo = GlyphGeometry(g, text);
+        if (!geo) {
+            ShadowText(p, text, box, fill ? tone1 : tone2, Font((box.bottom - box.top) * 0.9f, 800.0f),
+                       center ? DWRITE_TEXT_ALIGNMENT_CENTER : DWRITE_TEXT_ALIGNMENT_LEADING);
+            return;
+        }
+        const D2D1_RECT_F gb = g.bounds;
+        const float gw = gb.right - gb.left, gh = gb.bottom - gb.top;
+        if (gw <= 0.0f || gh <= 0.0f) return;
+        const float k = std::min((box.right - box.left) / gw, (box.bottom - box.top) / gh);
+        const float x = center ? MidX(box) - gw * k * 0.5f : box.left;
+        const float y = box.top + ((box.bottom - box.top) - gh * k) * 0.5f;
+        D2D1_MATRIX_3X2_F old;
+        ctx->GetTransform(&old);
+        const auto place = [&](float dx, float dy) {
+            ctx->SetTransform(D2D1::Matrix3x2F::Translation(-gb.left, -gb.top) * D2D1::Matrix3x2F::Scale(k, k) *
+                              D2D1::Matrix3x2F::Translation(x + dx, y + dy) * old);
+        };
+        if (fill) {
+            place(0.0f, 3.0f);
+            ctx->FillGeometry(geo, shade.Get());
+            place(0.0f, 0.0f);
+            ctx->FillGeometry(geo, brush);
+        } else {
+            place(0.0f, 2.0f);
+            ctx->DrawGeometry(geo, shade.Get(), 3.2f / k);
+            place(0.0f, 0.0f);
+            ctx->DrawGeometry(geo, brush, 2.6f / k);
+        }
+        ctx->SetTransform(old);
+    };
+
+    switch (style) {
+        case 10: {  // Giant: the time fills the widget, weekday pill and date on the right
+            const float side = 150.0f;
+            const D2D1_RECT_F time = D2D1::RectF(r.left, r.top + 6.0f, r.right - side - 14.0f, r.bottom - 6.0f);
+            if (!labels) {
+                draw(glyphs_[0], hh + L":" + mm, time, true, b1.Get(), false);
+                break;
+            }
+            const D2D1_RECT_F col = D2D1::RectF(r.right - side, r.top, r.right, r.bottom);
+            const float cy = Center(col);
+            const D2D1_RECT_F pill = D2D1::RectF(col.left, cy - 92.0f, col.left + 96.0f, cy - 54.0f);
+            p.FillRoundRect(pill, 19.0f, tone1);
+            p.Text(weekday, pill, c.on_primary, Font(19.0f, 800.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            draw(glyphs_[2], std::to_wstring(now.wDay), D2D1::RectF(col.left, cy - 40.0f, col.right, cy + 40.0f), true, b2.Get(), false);
+            ShadowText(p, month, D2D1::RectF(col.left, cy + 48.0f, col.right, cy + 80.0f), tone2, Font(22.0f, 700.0f));
+            break;
+        }
+        case 11: {  // Stacked: filled hours over outlined minutes, the date at the side
+            const D2D1_RECT_F top = D2D1::RectF(r.left, r.top, r.right, r.top + 268.0f);
+            const D2D1_RECT_F bottom = D2D1::RectF(r.left, r.top + 282.0f, r.right, r.top + 550.0f);
+            if (!labels) {
+                draw(glyphs_[0], hh, top, true, b1.Get(), true);
+                draw(glyphs_[1], mm, bottom, false, b2.Get(), true);
+                break;
+            }
+            const D2D1_RECT_F line = D2D1::RectF(r.left, r.bottom - 40.0f, r.right, r.bottom);
+            ShadowText(p, weekday + L"  ·  " + monthday, line, tone2, Font(22.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            break;
+        }
+        default: {  // 12: Outline: the whole time drawn in strokes, the date under it
+            const D2D1_RECT_F time = D2D1::RectF(r.left, r.top, r.right, r.bottom - 56.0f);
+            if (!labels) {
+                draw(glyphs_[0], hh + L":" + mm, time, false, b1.Get(), true);
+                break;
+            }
+            const D2D1_RECT_F line = D2D1::RectF(r.left, r.bottom - 46.0f, r.right, r.bottom);
+            ShadowText(p, weekday + L"  ·  " + monthday, line, tone2, Font(24.0f, 700.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
             break;
         }
     }
