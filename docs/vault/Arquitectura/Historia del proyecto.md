@@ -96,6 +96,12 @@ Resumen de los hitos de `docs/BITACORA.md`; los detalles están allí.
 17. **2026-12-14** · Auditoría de estabilidad. Persistencia de efectos y actualizaciones,
     independencia de Inicio y Alt+Tab, cierre de servicios y pruebas de carga en [[Pruebas]].
 
+18. **2026-12-16** · v1.8.0: notificaciones sin cortes ([[notifications]]); `Win+A/N/W/C` abren los
+    paneles de Loom ([[start_blocker]]); reloj con profundidad estilo HyperOS ([[wallpaper_depth]],
+    [[widgets]]); [[welcome_wizard]] con cuatro estilos, entre ellos Windows Glass (dock arriba y barra
+    abajo, [[shell_layout]]); colores y números del reloj HyperOS. Investigación en
+    `docs/PERSONALIZACION.md`.
+
 **Meta a largo plazo (nivel crDroid):**
 - Personalización profunda tipo Custom ROM: más relojes, más widgets, tonos de notificación, barra
   superior configurable (activar/reordenar elementos) y **pantalla de apagado centrada estilo

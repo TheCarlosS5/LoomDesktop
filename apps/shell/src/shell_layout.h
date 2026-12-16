@@ -5,6 +5,10 @@
 
 namespace loom::shell {
 
+/// "Windows Glass" layout: Loom's bar (with the music) at the bottom of the screen and the dock at
+/// the top. Read once at start from the settings (`layout`), before any window is created.
+inline bool g_flipped = false;
+
 /// While the dock is pinned: the band it reserves at the bottom of the screen (full width)
 /// and the part of it the dock really covers (screen px). Empty when it is not pinned.
 inline RECT g_dock_reserve{};

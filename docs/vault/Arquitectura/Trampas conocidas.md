@@ -66,3 +66,18 @@ Cosas que ya fallaron. Léelo antes de tocar ventanas o hablar con Windows.
     nunca llega: [[ii_bar]] lo revisa al arrancar.
 23. **Un proceso recién lanzado no puede pasar al frente.** Antes de reiniciarse, el proceso que tiene
     el clic del usuario debe llamar `AllowSetForegroundWindow` ([[settings_window]]).
+24. **`SpringValue::Snap()` también mueve el objetivo.** Para que algo entre animado desde otra
+    posición: guarda `target`, llama `Snap(inicio)` y luego `SetTarget(target)`. Sin eso, las
+    notificaciones se quedaban 26 DIP más arriba y el borde de la ventana las cortaba (#51, [[notifications]]).
+25. **`near` y `far` son macros de `windows.h`** (vacías). Una variable `int near` no compila con un
+    error confuso («expected unqualified-id»). Usa otros nombres ([[wallpaper_depth]]).
+26. **Las fuentes variables solapan contornos.** Al trazar un glifo (no al rellenarlo) se ven las
+    piezas internas. Une el contorno con `ID2D1Geometry::Outline` antes de `DrawGeometry`
+    ([[widgets]]).
+27. **`towupper` no conoce los acentos** en la configuración regional «C»: «mié» → «MIé». Usa
+    `LCMapStringEx(LCMAP_UPPERCASE)`.
+28. **En PowerShell las variables no distinguen mayúsculas:** `$h` pisa al parámetro `$H`. Cuidado en
+    los scripts de prueba.
+29. **`Get-Content` de PowerShell 5.1 lee UTF-8 sin BOM como ANSI.** Un `Get-Content | Set-Content`
+    sobre código fuente con acentos lo deja doble codificado («elecciÃ³n»). Edita con Python o con la
+    herramienta de edición. Si ya pasó: `texto.encode('cp1252').decode('utf-8')`.

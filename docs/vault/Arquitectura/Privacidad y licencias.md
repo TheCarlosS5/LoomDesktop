@@ -18,6 +18,8 @@ tags: [loom/reglas]
   - Google Sans Flex (OFL)
   - Material Symbols (Apache-2.0)
   - Logos de Simple Icons (CC0, en `start_icon_paths.inc`)
+  - Depth Anything V2 Small (Apache-2.0), descarga opcional; la profundidad se calcula en el equipo
+    y el fondo de pantalla nunca sale de él ([[wallpaper_depth]])
 
   Ver [[Dependencias externas]].
 - **Contenido de terceros:** los GIF de stickers ([[stickers]]) y las imágenes de boorus no se

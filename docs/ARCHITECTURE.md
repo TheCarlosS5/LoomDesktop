@@ -68,6 +68,24 @@ does not replace or patch Windows' shell:
   the desktop takes the foreground; topmost only while the editor is open. The desktop menu entry
   "Personalizar Loom" is a plain `HKCU\Software\Classes\DesktopBackground\Shell` verb, written at
   start and deleted on exit; it runs `loom-shell --customize`, which posts to the running shell.
+- Depth clock (HyperOS-style, `loom::sys::depth`): the wallpaper is rendered as Windows shows it (WIC,
+  `WallpaperStyle`/`TileWallpaper`, background color), depth comes from Depth Anything V2 Small (int8
+  ONNX, Apache-2.0, optional 27 MB download pinned by revision and SHA-256) run through in-box WinML
+  (`Windows.AI.MachineLearning`, DirectX device first, CPU fallback), or from a sky segmentation when
+  the model is absent. Depth maps are cached per wallpaper stamp. For a clock's screen rectangle a
+  depth plane is chosen (the nearest `cover` fraction, never below the Otsu sky level) and the
+  foreground is cut with a guided filter, then drawn over the digits and under the date labels.
+  A worker thread builds the scene; a message-only window hands it back and rebuilds on
+  `SPI_SETDESKWALLPAPER` or a stamp change (30 s check).
+- Windows Glass layout (`layout: "flipped"`, `g_flipped` in `shell_layout.h`): the bar reserves the
+  bottom edge (`AppBar::ReserveBottom`) with bottom screen corners, and the dock reserves and slides
+  from the top (zoom off). Popups anchored to either (Start, hub, dock previews and menus, tray
+  tooltips and overflow, the corner pill) open towards the work area. Switching is live
+  (`ApplyLayout()` on the bar, dock and pill).
+- Welcome wizard (`welcome_wizard.*`): a topmost full-screen overlay shown when `setupDone` is false
+  (new installs; an older settings file counts as set up) or on `loom-shell --welcome`. Every choice
+  goes through Settings' `on_change` path, so it is applied live and saved; "Skip" re-applies the
+  settings it opened with. Whole-desktop looks live in `presets.*`, shared with Settings › Style.
 - Panels that take the focus (Start, launcher, sidebars, settings) remember the foreground window
   of the other process they were opened over (`DCompWindow::ShowActivated`) and hand the focus back
   in `Hide()` while still in front, so the first Alt+Tab after `Esc` switches apps instead of only

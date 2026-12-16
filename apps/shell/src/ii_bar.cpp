@@ -1,5 +1,6 @@
 #include "ii_bar.h"
 #include "seasonal.h"
+#include "shell_layout.h"
 #include "start_icons.h"
 #include "strings.h"
 
@@ -130,8 +131,10 @@ bool IiBar::Init() {
 
     WindowOptions corner_opts;
     corner_opts.click_through = true;
-    corner_left_ = std::make_unique<ScreenCornerWindow>(Corner::TopLeft);
-    corner_right_ = std::make_unique<ScreenCornerWindow>(Corner::TopRight);
+    // The rounded screen corners sit where the bar meets the work area: under it, or above it
+    // with the bar at the bottom (Windows Glass layout).
+    corner_left_ = std::make_unique<ScreenCornerWindow>(g_flipped ? Corner::BottomLeft : Corner::TopLeft);
+    corner_right_ = std::make_unique<ScreenCornerWindow>(g_flipped ? Corner::BottomRight : Corner::TopRight);
     corner_left_->Create(L"LoomDesktop Corner", monitor_.left, monitor_.top + bar_px, corner_px, corner_px, dpi_x, corner_opts);
     corner_right_->Create(L"LoomDesktop Corner", monitor_.right - corner_px, monitor_.top + bar_px, corner_px, corner_px, dpi_x, corner_opts);
 
@@ -215,6 +218,13 @@ void IiBar::OnCreated() {
     });
 }
 
+void IiBar::ApplyLayout() {
+    if (corner_left_) corner_left_->SetCorner(g_flipped ? Corner::BottomLeft : Corner::TopLeft);
+    if (corner_right_) corner_right_->SetCorner(g_flipped ? Corner::BottomRight : Corner::TopRight);
+    Reposition();
+    RequestFrame();
+}
+
 void IiBar::Reposition() {
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     MONITORINFO mi{sizeof(mi)};
@@ -228,16 +238,17 @@ void IiBar::Reposition() {
     const int bar_px = static_cast<int>(std::lround(iis::sizes::kBarHeight * scale));
     const int corner_px = static_cast<int>(std::lround(iis::rounding::kScreen * scale));
 
-    const RECT granted = appbar_.ReserveTop(monitor_, bar_px);
+    const RECT granted = g_flipped ? appbar_.ReserveBottom(monitor_, bar_px) : appbar_.ReserveTop(monitor_, bar_px);
     SetBounds(granted.left, granted.top, granted.right - granted.left, granted.bottom - granted.top);
 
+    const int corner_y = g_flipped ? granted.top - corner_px : granted.bottom;
     if (corner_left_) {
         corner_left_->SetDpi(dpi_x);
-        corner_left_->SetBounds(monitor_.left, granted.bottom, corner_px, corner_px);
+        corner_left_->SetBounds(monitor_.left, corner_y, corner_px, corner_px);
     }
     if (corner_right_) {
         corner_right_->SetDpi(dpi_x);
-        corner_right_->SetBounds(monitor_.right - corner_px, granted.bottom, corner_px, corner_px);
+        corner_right_->SetBounds(monitor_.right - corner_px, corner_y, corner_px, corner_px);
     }
 }
 
@@ -258,6 +269,7 @@ void IiBar::ToggleDark() {
 
 void IiBar::ApplySettings(const LoomSettings& s, bool animate) {
     use_wallpaper_ = s.wallpaper_color;
+    start_icon_ = s.dock_icon;
     christmas_ = s.Christmas();
     accent_ = s.accent;
     variant_ = s.variant;
@@ -471,7 +483,11 @@ void IiBar::UpdateMediaTimer() {
 bool IiBar::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
     static const UINT kOpenSettingsMsg = RegisterWindowMessageW(L"LoomDesktop.OpenSettings");
     if (msg == kOpenSettingsMsg) {
-        if (on_open_settings) on_open_settings();
+        if (wp == 1 && on_open_welcome) {
+            on_open_welcome();
+        } else if (on_open_settings) {
+            on_open_settings();
+        }
         result = 0;
         return true;
     }
@@ -1276,7 +1292,8 @@ void IiBar::DrawLeftSide(Painter& p, const Layout& l) {
     p.FillRoundRect(l.left_button, macos_mode_ ? 7.0f : iis::rounding::kFull, hover_bg);
     const float bcx = (l.left_button.left + l.left_button.right) * 0.5f;
     if (macos_mode_) {
-        DrawStartIcon(p, "apple", bcx, l.height * 0.5f, 18.0f, colors_.on_layer0);
+        // The glass looks show a logo: the one chosen for Start, or Apple's by default.
+        DrawStartIcon(p, start_icon_ == "apps" ? "apple" : start_icon_.c_str(), bcx, l.height * 0.5f, 18.0f, colors_.on_layer0);
     } else {
         p.Icon(L"auto_awesome", bcx, l.height * 0.5f, iis::font_size::kLarger, colors_.on_layer0, 1.0f);
     }
@@ -1536,7 +1553,7 @@ void IiBar::ShowTrayTip(int slot) {
     GetWindowRect(Hwnd(), &wr);
     const float s = DpiScale();
     const D2D1_RECT_F r = layout_.tray[static_cast<size_t>(slot)];
-    if (tray_tip_) tray_tip_->ShowText(item.tip, wr.left + static_cast<int>(std::lround((r.left + r.right) * 0.5f * s)), wr.bottom);
+    if (tray_tip_) tray_tip_->ShowText(item.tip, wr.left + static_cast<int>(std::lround((r.left + r.right) * 0.5f * s)), g_flipped ? wr.top : wr.bottom);
     if (tray_host_) {
         POINT pt{};
         GetCursorPos(&pt);
@@ -1561,7 +1578,7 @@ void IiBar::ToggleTrayOverflow() {
     GetWindowRect(Hwnd(), &wr);
     const float s = DpiScale();
     const D2D1_RECT_F r = layout_.tray_more;
-    tray_overflow_->Open(OverflowItems(), wr.left + static_cast<int>(std::lround((r.left + r.right) * 0.5f * s)), wr.bottom);
+    tray_overflow_->Open(OverflowItems(), wr.left + static_cast<int>(std::lround((r.left + r.right) * 0.5f * s)), g_flipped ? wr.top : wr.bottom);
     RequestFrame();
 }
 

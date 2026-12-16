@@ -16,6 +16,8 @@ namespace loom::shell {
 class CornerPill final : public m3e::DCompWindow {
 public:
     bool Init(const m3e::ii::Colors& colors);
+    /// The bar moved to the other edge (Windows Glass layout).
+    void ApplyLayout() { Reposition(); }
     void SetColors(const m3e::ii::Colors& colors);
     void SetMacOsMode(bool on, bool dark);
     void SetEnabled(bool enabled);
