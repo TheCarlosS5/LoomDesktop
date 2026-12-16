@@ -65,7 +65,7 @@ int IndexOf(const int (&steps)[N], int value) {
 }
 
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32, kSwGameMode = 33, kSwAltTab = 34;
-constexpr int kSwShellKeys = 106, kSwClockDepth = 107;
+constexpr int kSwShellKeys = 106, kSwClockDepth = 107, kSwClockParallax = 108;
 constexpr int kChoiceDepthCover = 78, kChoiceClockTone = 79, kChoiceClockFont = 80, kChoiceIconShape = 81;
 constexpr int kLinkDepth = 120, kLinkWelcome = 125, kLinkProfile = 130;
 constexpr int kDepthCovers[] = {15, 30, 50};
@@ -341,6 +341,7 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kSwStart: s.replace_start = !s.replace_start; break;
                     case kSwShellKeys: s.win_shell_keys = !s.win_shell_keys; break;
                     case kSwClockDepth: s.clock_depth = !s.clock_depth; break;
+                    case kSwClockParallax: s.clock_parallax = !s.clock_parallax; break;
                     case kSwAltTab: s.replace_alt_tab = !s.replace_alt_tab; break;
                     case kSwGameMode: s.game_mode = !s.game_mode; break;
                     case kSwDockMagnify: s.dock_magnify = !s.dock_magnify; break;
@@ -1171,6 +1172,10 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
                   T(L"Mountains, trees or people in front of the desktop clock cover part of it, as on HyperOS lock screens",
                     L"Montañas, árboles o personas que están delante tapan parte del reloj del escritorio, como en HyperOS"),
                   settings_.clock_depth);
+    y = SwitchRow(p, y, kSwClockParallax, T(L"3D parallax", L"Paralaje 3D"),
+                  T(L"The clock drifts a little against the pointer while you look at the desktop; the scene in front stays still",
+                    L"El reloj se mueve un poco al contrario del ratón mientras miras el escritorio; el paisaje de delante se queda quieto"),
+                  settings_.clock_parallax, settings_.clock_depth);
     y = Paragraph(p, y, T(L"HyperOS clock colors", L"Colores del reloj HyperOS"), colors_.on_layer1, iis::font_size::kSmallie);
     y = Choices(p, y + 2.0f, kChoiceClockTone,
                 {{L"contrast", T(L"Two tones", L"Dos tonos")}, {L"circle", T(L"White", L"Blanco")}, {L"palette", T(L"Accent", L"Acento")}},

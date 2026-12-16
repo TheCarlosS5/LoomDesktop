@@ -69,6 +69,7 @@ struct LoomSettings {
     bool lyrics = false;              // synced lyrics from lrclib.net (sends the song's title and artist)
     bool clock_depth = true;          // depth effect: desktop clocks behind the wallpaper's scene (HyperOS)
     int depth_cover = 30;             // how much of a clock the scene may hide, percent (0..80)
+    bool clock_parallax = true;       // depth clocks drift against the pointer (HyperOS 3D wallpapers)
     int clock_tone = 0;               // HyperOS clocks' colors: 0 two tones, 1 white, 2 accent
     int clock_font = 0;               // HyperOS clocks' digits, 0..kClockFontCount-1 (see ClockFace in widget_draw.cpp)
     int widget_shadow = 2;            // 0 none, 1 soft, 2 medium, 3 deep

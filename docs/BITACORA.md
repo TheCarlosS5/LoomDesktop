@@ -92,6 +92,23 @@ tapando a Windows con Loom. Una issue por tema (#61–#65), una rama y un PR por
     - volver a importar «Mi estilo anterior»: widgets idénticos al original y ajustes iguales.
   - `loom_settings_test` comprueba qué se exporta, la importación sobre otro PC, el escalado y que
     se rechace lo que no es un perfil.
+- **Paralaje del reloj con profundidad (#65) (`widgets.*`, `settings.*`):**
+  - Como los fondos 3D de HyperOS: mientras el escritorio está delante, el reloj (números y fecha) se
+    desplaza hasta 9 DIP en sentido contrario al ratón (en vertical, el 60 %), y la capa del paisaje
+    de delante se queda quieta. Así se nota que el reloj está detrás.
+  - Se suaviza con un 22 % por paso.
+  - **Coste:**
+    - un temporizador en la ventana de mensajes de los widgets mira el cursor cada 250 ms, y cada
+      33 ms solo mientras se mueve;
+    - si hay una app delante (el primer plano no es `Progman`/`WorkerW` ni Loom), no hace nada;
+    - no hay ganchos de ratón.
+  - Opción «Paralaje 3D» en Extras → Reloj con profundidad (`clockParallax`, activada por defecto).
+    En modo edición de widgets no se mueve.
+  - **Verificado:**
+    - con el ratón a la izquierda y luego a la derecha, los números se desplazan unos 22 px (a 125 %)
+      y los pinos siguen en su sitio, tapando otra parte de los números;
+    - CPU en reposo con una app delante: 1,56 % de un núcleo con paralaje y 1,64 % sin él, es decir,
+      sin diferencia.
 
 ---
 

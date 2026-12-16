@@ -88,6 +88,7 @@ LoomSettings ParseSettings(std::string_view text) {
     ReadBool(j, "clockDepth", s.clock_depth);
     ReadInt(j, "depthCover", s.depth_cover, 0, 80);
     ReadInt(j, "clockTone", s.clock_tone, 0, 2);
+    ReadBool(j, "clockParallax", s.clock_parallax);
     ReadInt(j, "clockFont", s.clock_font, 0, kClockFontCount - 1);
     ReadBool(j, "widgetGrid", s.widget_grid);
     if (!j["leftTabs"].IsNull()) s.left_tabs = j["leftTabs"].str(s.left_tabs);
@@ -158,6 +159,7 @@ std::string SerializeSettings(const LoomSettings& s) {
     out += "  \"clockDepth\": " + Bool(s.clock_depth) + ",\n";
     out += "  \"depthCover\": " + std::to_string(s.depth_cover) + ",\n";
     out += "  \"clockTone\": " + std::to_string(s.clock_tone) + ",\n";
+    out += "  \"clockParallax\": " + Bool(s.clock_parallax) + ",\n";
     out += "  \"clockFont\": " + std::to_string(s.clock_font) + ",\n";
     out += "  \"widgetGrid\": " + Bool(s.widget_grid) + ",\n";
     out += "  \"leftTabs\": " + core::JsonQuote(std::string_view(s.left_tabs)) + ",\n";

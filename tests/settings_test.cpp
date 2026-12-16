@@ -52,6 +52,9 @@ int main() {
     shell::LoomSettings shaped;
     shaped.dock_icon_shape = 2;
     if (shell::ParseSettings(shell::SerializeSettings(shaped)).dock_icon_shape != 2) return 19;
+    // Clock parallax: on by default; "off" survives a round trip.
+    shaped.clock_parallax = false;
+    if (!shell::LoomSettings{}.clock_parallax || shell::ParseSettings(shell::SerializeSettings(shaped)).clock_parallax) return 28;
 
     // Profiles: the look travels, personal and system values do not.
     {
