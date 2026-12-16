@@ -31,6 +31,29 @@ iniciar sesión), Loom lo vuelve a poner en unos segundos, y recuerda que al sal
 Con varios monitores solo se oculta la barra del principal; las demás quedan con ocultar automático. Los iconos de la bandeja del
 sistema pasan a la [bandeja de Loom](#bandeja-del-sistema), en la barra.
 
+### Asistente de bienvenida
+
+La primera vez que se abre Loom aparece un asistente:
+
+1. **Elige tu estilo.** Cada uno se aplica al momento, así que se ve detrás de la ventana:
+   - **Material 3 Expressive:** como illogical-impulse; barra sólida arriba y dock abajo.
+   - **macOS / iOS Glass:** barra y dock esmerilados, y zoom en el dock.
+   - **Windows Glass:** el dock arriba y la barra con la música, el reloj y la bandeja abajo, donde
+     estaba la barra de tareas, todo en cristal.
+   - **Minimalista:** solo una barra flotante.
+2. **Tema y colores:** oscuro o claro; colores del fondo de pantalla o uno fijo.
+3. **Extras:**
+   - reloj HyperOS con profundidad;
+   - el Inicio de Loom en la tecla Windows;
+   - ocultar la barra de tareas de Windows;
+   - notificaciones de Loom;
+   - animaciones de ventanas.
+4. **Listo.**
+
+«Saltar, dejar el mío» deja todo como estaba. Se puede volver a abrir en Configuración de Loom →
+Estilo → «Abrir el asistente de bienvenida», o con `loom-shell --welcome`. Las actualizaciones no lo
+muestran.
+
 **Llevarlo a otra PC:** basta la carpeta `out\LoomDesktop` (o su `.zip`): `loom-shell.exe`,
 `loom-host.exe` y `assets\fonts`, siempre juntos. No necesita instalar nada (el runtime de C++ va
 dentro). La primera vez arranca con los colores del fondo de pantalla, un reloj en el escritorio y sin
@@ -336,6 +359,8 @@ tapa parte de los números, como en la pantalla de bloqueo de los Xiaomi. La fec
     comprueba su SHA-256.
 - **Estilos HyperOS** (botón de paleta del reloj): gigante (hora condensada, pastilla del día, número
   y mes), apilado (horas rellenas sobre minutos con contorno) y contorno.
+- **Colores del reloj HyperOS:** dos tonos del tema, blanco o el color de acento. **Números:**
+  condensados (HyperOS), finos (iOS) o redondos (One UI).
 - El efecto se aplica a los relojes sin tarjeta (digital, apilado y HyperOS). Al cambiar el fondo se
   recalcula solo (unos segundos la primera vez; luego queda en caché).
 - **Límites:** no funciona con fondos animados (Wallpaper Engine) ni en un segundo monitor (usa el

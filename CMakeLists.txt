@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(LoomDesktop VERSION 1.7.3 LANGUAGES CXX)
+project(LoomDesktop VERSION 1.8.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -178,6 +178,8 @@ add_executable(loom-shell WIN32
     apps/shell/src/osd.cpp
     apps/shell/src/notification_toasts.cpp
     apps/shell/src/power_overlay.cpp
+    apps/shell/src/presets.cpp
+    apps/shell/src/welcome_wizard.cpp
     apps/shell/src/top_hub.cpp
     apps/shell/src/wallpaper_carousel.cpp
     apps/shell/src/window_fx.cpp

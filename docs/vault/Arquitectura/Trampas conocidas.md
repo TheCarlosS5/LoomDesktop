@@ -78,3 +78,6 @@ Cosas que ya fallaron. Léelo antes de tocar ventanas o hablar con Windows.
     `LCMapStringEx(LCMAP_UPPERCASE)`.
 28. **En PowerShell las variables no distinguen mayúsculas:** `$h` pisa al parámetro `$H`. Cuidado en
     los scripts de prueba.
+29. **`Get-Content` de PowerShell 5.1 lee UTF-8 sin BOM como ANSI.** Un `Get-Content | Set-Content`
+    sobre código fuente con acentos lo deja doble codificado («elecciÃ³n»). Edita con Python o con la
+    herramienta de edición. Si ya pasó: `texto.encode('cp1252').decode('utf-8')`.

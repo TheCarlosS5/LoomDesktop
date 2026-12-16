@@ -1,4 +1,5 @@
 #include "tray_popup.h"
+#include "shell_layout.h"
 
 #include "loom/m3e/render/gpu.h"
 
@@ -124,7 +125,10 @@ void TrayTooltip::ShowText(const std::wstring& text, int anchor_x, int top) {
     const int h = static_cast<int>(std::ceil((kTipLine * static_cast<float>(lines_.size()) + kTipPadV * 2) * s));
     const RECT mon = MonitorAt(anchor_x, top);
     const int x = std::clamp(anchor_x - w / 2, static_cast<int>(mon.left + 4 * s), static_cast<int>(mon.right - w - 4 * s));
-    SetBounds(x, top + static_cast<int>(std::lround(kTipGap * s)), w, h);
+    // `top` is the edge of what it points at that faces the work area: the tip goes under a top
+    // bar and over a bottom one.
+    const int gap = static_cast<int>(std::lround(kTipGap * s));
+    SetBounds(x, g_flipped ? top - gap - h : top + gap, w, h);
     if (!shown_) {
         shown_ = true;
         reveal_.SetTarget(1.0f);
@@ -200,7 +204,7 @@ void TrayOverflow::Reposition() {
     const int h = static_cast<int>(std::ceil((ph + kElev * 2) * s));
     const RECT mon = MonitorAt(anchor_x_, top_);
     const int x = std::clamp(anchor_x_ - w / 2, static_cast<int>(mon.left), static_cast<int>(mon.right - w));
-    SetBounds(x, top_, w, h);
+    SetBounds(x, g_flipped ? top_ - h : top_, w, h);
 }
 
 void TrayOverflow::Open(std::vector<sys::TrayItem> items, int anchor_x, int top) {
@@ -360,7 +364,7 @@ void TrayOverflow::OnPointerMove(float x, float y) {
     const D2D1_RECT_F r = CellRect(hit);
     const auto& item = items_[static_cast<size_t>(hit)];
     on_hover(item.key, item.tip, wr.left + static_cast<int>(std::lround((r.left + r.right) * 0.5f * s)),
-             wr.bottom - static_cast<int>(std::lround(kElev * s)));
+             g_flipped ? wr.top + static_cast<int>(std::lround(kElev * s)) : wr.bottom - static_cast<int>(std::lround(kElev * s)));
 }
 
 void TrayOverflow::OnPointerLeave() {

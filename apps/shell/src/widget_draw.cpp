@@ -364,26 +364,39 @@ void WidgetWindow::DrawClock(Painter& p, D2D1_RECT_F r) {
 
 namespace {
 
-/// Bahnschrift Bold Condensed (in every Windows 10/11): the tall, narrow digits HyperOS clocks use.
-Microsoft::WRL::ComPtr<IDWriteFontFace> CondensedFace() {
-    static Microsoft::WRL::ComPtr<IDWriteFontFace> face;
-    static bool tried = false;
-    if (tried) return face;
-    tried = true;
+/// The HyperOS clocks' digits, from fonts every Windows 10/11 has:
+/// 0 Bahnschrift Bold Condensed (tall and narrow, as HyperOS), 1 Bahnschrift Light (thin, as iOS),
+/// 2 Segoe UI Variable Display Bold (round and heavy, as One UI).
+Microsoft::WRL::ComPtr<IDWriteFontFace> ClockFace(int font) {
+    struct Spec {
+        const wchar_t* family;
+        DWRITE_FONT_WEIGHT weight;
+        DWRITE_FONT_STRETCH stretch;
+    };
+    static const Spec kSpecs[3] = {{L"Bahnschrift", DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_CONDENSED},
+                                   {L"Bahnschrift", DWRITE_FONT_WEIGHT_LIGHT, DWRITE_FONT_STRETCH_NORMAL},
+                                   {L"Segoe UI Variable Display", DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_NORMAL}};
+    font = std::clamp(font, 0, 2);
+    static Microsoft::WRL::ComPtr<IDWriteFontFace> faces[3];
+    static bool tried[3] = {};
+    Microsoft::WRL::ComPtr<IDWriteFontFace>& face = faces[font];
+    if (tried[font]) return face;
+    tried[font] = true;
+    const Spec& spec = kSpecs[font];
     Microsoft::WRL::ComPtr<IDWriteFactory> dw;
     if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(dw.GetAddressOf())))) {
         return face;
     }
     Microsoft::WRL::ComPtr<IDWriteFontCollection> fonts;
     if (FAILED(dw->GetSystemFontCollection(&fonts))) return face;
-    for (const wchar_t* family : {L"Bahnschrift", L"Segoe UI Variable Display", L"Segoe UI"}) {
+    for (const wchar_t* family : {spec.family, L"Bahnschrift", L"Segoe UI"}) {
         UINT32 index = 0;
         BOOL exists = FALSE;
         if (FAILED(fonts->FindFamilyName(family, &index, &exists)) || !exists) continue;
         Microsoft::WRL::ComPtr<IDWriteFontFamily> fam;
         Microsoft::WRL::ComPtr<IDWriteFont> font;
         if (FAILED(fonts->GetFontFamily(index, &fam)) ||
-            FAILED(fam->GetFirstMatchingFont(DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_CONDENSED, DWRITE_FONT_STYLE_NORMAL, &font))) {
+            FAILED(fam->GetFirstMatchingFont(spec.weight, spec.stretch, DWRITE_FONT_STYLE_NORMAL, &font))) {
             continue;
         }
         if (SUCCEEDED(font->CreateFontFace(&face))) break;
@@ -393,12 +406,13 @@ Microsoft::WRL::ComPtr<IDWriteFontFace> CondensedFace() {
 
 }  // namespace
 
-/// Outline of `text` in the condensed face at 100 DIP, cached until the text changes.
-static ID2D1PathGeometry* GlyphGeometry(WidgetWindow::Glyphs& g, const std::wstring& text) {
-    if (g.geo && g.text == text) return g.geo.Get();
+/// Outline of `text` in the clock face `font` at 100 DIP, cached until the text or the font changes.
+static ID2D1PathGeometry* GlyphGeometry(WidgetWindow::Glyphs& g, const std::wstring& text, int font) {
+    if (g.geo && g.text == text && g.font == font) return g.geo.Get();
     g.geo.Reset();
     g.text = text;
-    const auto face = CondensedFace();
+    g.font = font;
+    const auto face = ClockFace(font);
     if (!face || text.empty()) return nullptr;
     std::vector<UINT32> cps(text.begin(), text.end());
     std::vector<UINT16> ids(cps.size());
@@ -454,9 +468,11 @@ void WidgetWindow::DrawBigClock(Painter& p, D2D1_RECT_F r, int style, bool label
     if (!month.empty()) month[0] = static_cast<wchar_t>(std::towupper(month[0]));
     if (!monthday.empty()) monthday[0] = static_cast<wchar_t>(std::towupper(monthday[0]));
 
-    // Two tones of the theme: the accent and a lighter one, both legible over photos.
-    const ColorRgba tone1 = c.primary;
-    const ColorRgba tone2 = c.primary.Mix(ColorRgba{1, 1, 1, 1}, 0.55f);
+    // Colors (Settings): two tones of the theme (the accent and a lighter one), white, or the accent.
+    const ColorRgba white{1, 1, 1, 1};
+    ColorRgba tone1 = c.primary, tone2 = c.primary.Mix(white, 0.55f);
+    if (owner_.ClockTone() == 1) tone1 = white, tone2 = white.WithAlpha(0.88f);
+    if (owner_.ClockTone() == 2) tone2 = tone1;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> b1, b2, shade;
     ctx->CreateSolidColorBrush(D2D1::ColorF(tone1.r, tone1.g, tone1.b, tone1.a), &b1);
     ctx->CreateSolidColorBrush(D2D1::ColorF(tone2.r, tone2.g, tone2.b, tone2.a), &b2);
@@ -465,7 +481,7 @@ void WidgetWindow::DrawBigClock(Painter& p, D2D1_RECT_F r, int style, bool label
 
     // Draws `geo` fitted into `box` (keeping its proportions, aligned left or centered).
     const auto draw = [&](Glyphs& g, const std::wstring& text, D2D1_RECT_F box, bool fill, ID2D1Brush* brush, bool center) {
-        ID2D1PathGeometry* geo = GlyphGeometry(g, text);
+        ID2D1PathGeometry* geo = GlyphGeometry(g, text, owner_.ClockFont());
         if (!geo) {
             ShadowText(p, text, box, fill ? tone1 : tone2, Font((box.bottom - box.top) * 0.9f, 800.0f),
                        center ? DWRITE_TEXT_ALIGNMENT_CENTER : DWRITE_TEXT_ALIGNMENT_LEADING);

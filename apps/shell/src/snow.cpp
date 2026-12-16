@@ -1,4 +1,5 @@
 #include "snow.h"
+#include "shell_layout.h"
 
 #include "loom/m3e/render/painter.h"
 
@@ -143,7 +144,8 @@ void Snowfall::RefreshLedges() {
     const bool has_dock = !IsRectEmpty(&dock_r);
     // When Loom's dock is visible (even pinned), let snowflakes beside the dock fall all the
     // way to the bottom edge of the screen while snowflakes above the dock pile on its pill.
-    const int next_ground = has_dock ? (mi.rcMonitor.bottom - 1) : mi.rcWork.bottom;
+    // With the bar at the bottom (Windows Glass) the dock is up top: the snow lands on the bar.
+    const int next_ground = has_dock && !g_flipped ? (mi.rcMonitor.bottom - 1) : mi.rcWork.bottom;
     if (next_ground != ground_) {
         ground_ = next_ground;
         for (auto it = caps_.begin(); it != caps_.end();) {

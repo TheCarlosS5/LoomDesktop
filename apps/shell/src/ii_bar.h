@@ -30,6 +30,10 @@ namespace loom::shell {
 class ScreenCornerWindow final : public m3e::DCompWindow {
 public:
     explicit ScreenCornerWindow(m3e::Corner corner) : corner_(corner) {}
+    void SetCorner(m3e::Corner corner) {
+        corner_ = corner;
+        RequestFrame();
+    }
     void SetColor(const m3e::ColorRgba& c);
 
 protected:
@@ -59,6 +63,8 @@ public:
 
     /// Creates the bar on the primary monitor, reserves its edge and starts the services.
     bool Init();
+    /// The screen edge changed (`g_flipped`, Windows Glass layout): move the bar and its corners.
+    void ApplyLayout();
 
     [[nodiscard]] const m3e::ii::Colors& CurrentColors() const noexcept { return colors_; }
     [[nodiscard]] const sys::ActiveWindowInfo& ActiveWindow() const noexcept { return active_; }
@@ -77,6 +83,8 @@ public:
     /// the centered M3E Top Hub (tab: 0 dashboard, 1 media, 2 performance).
     std::function<void()> on_right_sidebar;
     std::function<void()> on_open_settings;
+    /// `loom-shell --welcome` from another process: the setup wizard.
+    std::function<void()> on_open_welcome;
     std::function<void()> on_open_search;
     std::function<void()> on_open_wallpapers;
     std::function<void()> on_show_desktop;
@@ -217,6 +225,7 @@ private:
     bool show_corners_ = true;
     bool show_util_ = true;
     bool macos_mode_ = false;
+    std::string start_icon_ = "apps";  // the Start logo chosen for the dock (Windows Glass shows Windows')
     int bar_style_ = 0;          // 0 continuous, 1 floating, 2 split islands
     int bar_transparency_ = 0;   // 0..80 %
     int bar_center_mode_ = 0;    // 0 quick actions, 1 virtual desktops

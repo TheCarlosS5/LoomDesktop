@@ -77,6 +77,7 @@ public:
     /// Cached outline of a clock's digits (HyperOS styles).
     struct Glyphs {
         std::wstring text;
+        int font = -1;
         float em = 0.0f;
         Microsoft::WRL::ComPtr<ID2D1PathGeometry> geo;
         D2D1_RECT_F bounds{};
@@ -232,6 +233,10 @@ public:
     void SetWidgetShadow(int level);
     [[nodiscard]] int WidgetShadow() const noexcept { return widget_shadow_; }
     void SetWidgetGrid(bool on);
+    /// HyperOS clocks: colors (0 two tones, 1 white, 2 accent) and digits (0 condensed, 1 light, 2 round).
+    void SetClockLook(int tone, int font);
+    [[nodiscard]] int ClockTone() const noexcept { return clock_tone_; }
+    [[nodiscard]] int ClockFont() const noexcept { return clock_font_; }
     [[nodiscard]] bool WidgetGrid() const noexcept { return widget_grid_; }
     /// Fired when the user toggles the grid or shadow right inside the Widget Editor toolbar.
     std::function<void(int shadow, bool grid)> on_prefs_changed;
@@ -285,6 +290,8 @@ public:
     bool PlaceClocksInSky(WidgetWindow* only = nullptr);
     /// Adds a giant HyperOS clock and places it in the sky as soon as the scene is ready.
     void AddDepthClock();
+    /// A HyperOS clock (styles 10-12) is already on the desktop.
+    [[nodiscard]] bool HasBigClock() const;
     /// One line for the settings window: what the depth effect is doing.
     [[nodiscard]] std::wstring DepthStatus() const;
     std::function<void()> on_depth_status;
@@ -323,6 +330,7 @@ private:
     void EnsureDepthSink();
     static LRESULT CALLBACK DepthSinkProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     bool depth_on_ = false;
+    int clock_tone_ = 0, clock_font_ = 0;
     int depth_cover_ = 30;
     std::shared_ptr<const sys::depth::Scene> depth_scene_;
     std::shared_ptr<const sys::depth::Scene> depth_result_;  // handed over by the worker

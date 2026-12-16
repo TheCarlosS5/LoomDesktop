@@ -8,7 +8,7 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
-## 2026-12-16 · LoomDesktop v1.8.0 (en curso): notificaciones sin cortes, atajos de Windows, reloj con profundidad y asistente
+## 2026-12-16 · LoomDesktop v1.8.0: notificaciones sin cortes, atajos de Windows, reloj con profundidad y asistente
 
 **Pedido:** seguir tapando a Windows con Loom (las notificaciones salían cortadas, Win+Q y similares),
 reloj con efecto profundidad como Xiaomi HyperOS (investigado con capturas), más personalización y un
@@ -83,6 +83,64 @@ GitHub: una issue por tema (#50–#54), una rama y un PR por cambio.
       en este equipo (`ai=1`, 518×294) en 6–8 s; capa en 40–50 ms.
     - En vivo, con el fondo de niebla y pinos, a 125 %: los pinos tapan la parte baja de «4:47» y la
       fecha queda encima. `ctest` 9/9.
+- **Asistente de bienvenida y disposición Windows Glass (#53) (`welcome_wizard.*`, `presets.*`,
+  `shell_layout.h`, barra, dock, Inicio, centro, bandeja, píldora de la esquina):**
+  - **Qué hace:** al instalar Loom por primera vez aparece un asistente de 4 pasos:
+    1. estilo completo;
+    2. oscuro/claro y colores (del fondo o fijo);
+    3. extras (reloj HyperOS, Inicio de Loom en la tecla Win, ocultar la barra de tareas,
+       notificaciones, animaciones);
+    4. listo, con atajos útiles.
+  - Cada elección se aplica al momento detrás del asistente. «Saltar, dejar el mío» devuelve todo
+    como estaba.
+  - **Estilos (módulo `presets`, compartido con Configuración → Estilo, que pasa de 2 a 4):**
+    Material 3 Expressive (ii), macOS / iOS Glass, **Windows Glass** y Minimalista.
+  - **Windows Glass (`layout: "flipped"`), lo que pidió el usuario: «el de Windows mejorado, con música
+    abajo y el dock arriba, con transparencia glass»:**
+    - la barra de Loom (con la música) pasa abajo y reserva el borde inferior, y sus esquinas
+      redondeadas se dan la vuelta;
+    - el dock pasa arriba: reserva y se esconde hacia arriba, y el zoom se apaga porque no hay sitio
+      sobre el borde;
+    - lo siguen al otro borde:
+      - el Inicio (cuelga bajo el dock);
+      - el centro (sobre la barra);
+      - las vistas previas y menús del dock;
+      - los avisos y el desbordamiento de la bandeja;
+      - la píldora de la esquina;
+      - el suelo de la nieve.
+    - El cambio es **en vivo**, sin reiniciar: `g_flipped` y `ApplyLayout()` en la barra, el dock y la
+      píldora.
+  - **Cuándo aparece:**
+    - en una instalación nueva (`setupDone` es falso);
+    - un `settings.json` anterior cuenta como ya configurado, así que las actualizaciones no lo
+      muestran;
+    - se reabre desde Configuración → Estilo o con `loom-shell --welcome`.
+  - **Causas de fallos encontrados por el camino:**
+    - `PowerShell 5.1 Get-Content` leyó un `.cpp` UTF-8 sin BOM como ANSI y lo reescribió doble
+      codificado («elecciÃ³n»). Se reparó con Python (`cp1252 → utf-8`).
+    - El Inicio dibujaba su tarjeta pegada al fondo de su ventana: con el dock arriba quedaba en medio
+      de la pantalla. Ahora cuelga desde arriba.
+    - El asistente añadía otro reloj HyperOS aunque ya hubiera uno. Ahora solo lo añade si falta.
+    - La barra de cristal mostraba siempre la manzana. Ahora muestra el logo elegido para el Inicio
+      (Windows en Windows Glass).
+  - **Verificado, en vivo a 125 %:**
+    - elegir Windows Glass mueve dock y barra al instante;
+    - «Saltar» devuelve `layout: classic` y el preset anterior;
+    - «Empezar» guarda `setupDone: true` y añade el reloj una sola vez;
+    - Inicio bajo el dock, centro sobre la barra, píldora sobre la barra.
+    - `loom_settings_test` comprueba los valores por defecto de `setupDone` y la ida y vuelta de
+      `layout`.
+- **Más personalización (#54) (`widget_draw.cpp`, `settings_window.cpp`, `docs/PERSONALIZACION.md`):**
+  - Investigación de HyperOS, One UI, iOS y Pixel en [PERSONALIZACION.md](PERSONALIZACION.md), con
+    fuentes:
+    - HyperOS deja cambiar el color, la fuente y el tipo de reloj, y no combina profundidad con
+      filtros;
+    - One UI 8 rodea el objeto central con los números.
+  - Nuevo, para los relojes HyperOS:
+    - **colores:** dos tonos, blanco o acento;
+    - **números:** condensados (HyperOS), finos (iOS) o redondos (One UI). Todos usan fuentes de
+      Windows (Bahnschrift, Segoe UI Variable), así que no se descarga nada.
+  - **Verificado:** reloj blanco con números finos, con los pinos tapándolo y la fecha encima.
 
 ---
 

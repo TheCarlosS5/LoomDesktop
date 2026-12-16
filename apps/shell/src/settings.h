@@ -13,6 +13,8 @@ namespace loom::shell {
 struct LoomSettings {
     // Style
     std::string ui_preset = "m3e";    // "m3e" (Material 3 Expressive) or "macos" (macOS / iOS glass)
+    std::string layout = "classic";   // "classic" (bar top, dock bottom) or "flipped" (Windows Glass: bar bottom, dock top); restart
+    bool setup_done = false;          // the welcome wizard ran (an existing settings file without the key counts as done)
     bool dark = true;
     bool wallpaper_color = true;      // seed from the wallpaper; otherwise `accent`
     uint32_t accent = 0xFF6750A4;
@@ -62,7 +64,9 @@ struct LoomSettings {
     // Desktop widgets / media
     bool lyrics = false;              // synced lyrics from lrclib.net (sends the song's title and artist)
     bool clock_depth = true;          // depth effect: desktop clocks behind the wallpaper's scene (HyperOS)
-    int depth_cover = 30;             // how much of a clock the scene may hide, percent (0..80)
+    int depth_cover = 30;
+    int clock_tone = 0;               // HyperOS clocks' colors: 0 two tones, 1 white, 2 accent
+    int clock_font = 0;               // HyperOS clocks' digits: 0 condensed (HyperOS), 1 light (iOS), 2 round (One UI)             // how much of a clock the scene may hide, percent (0..80)
     int widget_shadow = 2;            // 0 none, 1 soft, 2 medium, 3 deep
     bool widget_grid = true;          // snap-to-grid + visible alignment grid while editing widgets
     std::string left_tabs = "ai,images,notes,calc,clips,timer";  // Left sidebar tool order (comma-separated ids)
