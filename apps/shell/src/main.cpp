@@ -285,6 +285,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 hotkeys.SetEnabled(kHotkeyStartCtrlEsc, replace_start && start_ok);
                 hotkeys.SetEnabled(kHotkeySearchWin, replace_start && launcher_ok);
                 hotkeys.SetEnabled(kHotkeyLangWin, replace_start && corner_ok);
+                // Win+A/N, Win+W, Win+C (only bound when their panel exists).
+                hotkeys.SetEnabled(kHotkeyPanelWin, replace_start && settings.win_shell_keys);
+                hotkeys.SetEnabled(kHotkeyWidgetsWin, replace_start && settings.win_shell_keys);
+                hotkeys.SetEnabled(kHotkeyAiWin, replace_start && settings.win_shell_keys);
                 hotkeys.SetEnabled(kHotkeyAltTab, replace_alt_tab && alt_tab_ok);
                 hotkeys.SetEnabled(kHotkeyAltTabAlt, replace_alt_tab && alt_tab_ok);
                 hotkeys.SetEnabled(kHotkeyAltTabShift, replace_alt_tab && alt_tab_ok);
@@ -295,6 +299,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 const bool alt_tab_ready = replace_alt_tab && alt_tab_ok;
                 start_blocker.SetReplaceStart(start_ready, hotkeys.Registered(kHotkeyStartCtrlEsc),
                                               hotkeys.Registered(kHotkeySearchWin), hotkeys.Registered(kHotkeyLangWin));
+                start_blocker.SetShellKeys(hotkeys.Registered(kHotkeyPanelWin), hotkeys.Registered(kHotkeyWidgetsWin),
+                                           hotkeys.Registered(kHotkeyAiWin));
                 start_blocker.SetAltTabTarget(alt_tab_ready ? alt_tab.Hwnd() : nullptr);
                 if (!alt_tab_ready && alt_tab_ok) alt_tab.CancelSession(0);
                 if (start_ready || alt_tab_ready) {
@@ -764,6 +770,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     // Win+Q / Win+S intercepted cleanly so Windows Search never pops up over Loom.
                     hotkeys.Add(kHotkeySearchWin, 0, loom::sys::StartBlocker::kSearchTriggerVk, L"Win+Q / Win+S", L"Loom Search",
                                 [&launcher] { launcher.Toggle(); }, false, true);
+                }
+                // Windows' own panels, opened by Loom's instead (registered off; apply_start enables them).
+                if (right_ok) {
+                    hotkeys.Add(kHotkeyPanelWin, 0, loom::sys::StartBlocker::kPanelTriggerVk, L"Win+A / Win+N", L"Loom panel",
+                                [&right] { right.Toggle(); }, false, true);
+                }
+                if (hub_ok) {
+                    hotkeys.Add(kHotkeyWidgetsWin, 0, loom::sys::StartBlocker::kWidgetsTriggerVk, L"Win+W", L"Loom dashboard",
+                                [&top_hub] { top_hub.Toggle(loom::shell::TopHub::Tab::Dashboard); }, false, true);
+                }
+                if (left_ok) {
+                    hotkeys.Add(kHotkeyAiWin, 0, loom::sys::StartBlocker::kAiTriggerVk, L"Win+C", L"Loom AI", [&left] { left.Toggle(); }, false,
+                                true);
                 }
                 if (corner_ok) {
                     corner_pill.on_language_changed = [&osd, osd_ok](const std::wstring& code, const std::wstring& name) {

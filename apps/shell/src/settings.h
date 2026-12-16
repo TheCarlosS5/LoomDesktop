@@ -69,6 +69,7 @@ struct LoomSettings {
     bool hide_taskbar = true;         // applies at the next start
     bool launcher_hotkey = true;      // Alt+Space
     bool replace_start = true;        // Win / Ctrl+Esc / Win+Q / Win+S open Loom instead of Windows
+    bool win_shell_keys = true;       // Win+A/N, Win+W, Win+C open Loom's panels (with replace_start)
     bool replace_alt_tab = true;      // Alt+Tab opens Loom's live DWM window switcher
     bool corner_pill = true;          // Bottom-right floating Show Desktop + Keyboard Language pill
     bool notifications_enabled = true;// Pixel / M3E & macOS Glass floating notification toasts

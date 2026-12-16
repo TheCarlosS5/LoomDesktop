@@ -27,6 +27,12 @@ public:
     static constexpr UINT kLangTriggerVk = 0x9B;
 
     static constexpr UINT kRecoverVk = 0x9C;  // foreground grant for recovery, never a toggle
+    /// 0x9D: Win+A (quick settings) or Win+N (notification center) -> Loom's right panel.
+    static constexpr UINT kPanelTriggerVk = 0x9D;
+    /// 0x9E: Win+W (Widgets) -> Loom's top dashboard (weather, calendar, music).
+    static constexpr UINT kWidgetsTriggerVk = 0x9E;
+    /// 0x9F: Win+C (Copilot) -> Loom's left panel (AI chat).
+    static constexpr UINT kAiTriggerVk = 0x9F;
 
     /// Direct non-blocking messages posted to the Alt+Tab switcher window (ordered in one Win32 queue, tagged by session seq).
     static constexpr UINT kWmAltTabOpen = WM_APP + 60;    // wParam: session seq, lParam: 1 = reverse, 0 = forward
@@ -44,6 +50,8 @@ public:
     bool Start();
     void Stop();
     void SetReplaceStart(bool on, bool ctrl_esc, bool search, bool language) noexcept;
+    /// Win+A/N, Win+W and Win+C open Loom's panels instead of Windows' (only while Start is replaced).
+    void SetShellKeys(bool panel, bool widgets, bool ai) noexcept;
     [[nodiscard]] bool ReplacesStart() const noexcept;
     void SetAltTabTarget(HWND hwnd) noexcept;
     void SetLockKeyTarget(HWND hwnd) noexcept;

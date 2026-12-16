@@ -27,6 +27,16 @@ GitHub: una issue por tema (#50–#54), una rama y un PR por cambio.
   - **Verificado:** toast real de Windows (PowerShell, WinRT) con título y cuerpo largos y uno corto, a
     125 % de escala: tarjeta completa con esquinas redondeadas, título en 2 líneas con «…», cuerpo en 4
     líneas enteras con «…»; en el panel derecho, 3 líneas con «…».
+- **Atajos de Windows que abren Loom (#52) (`start_blocker.*`, `hotkeys.h`, `main.cpp`, `settings.*`):**
+  - `Win+Q`/`Win+S` ya abrían el buscador de Loom (v1.7.3). Ahora, con el mismo mecanismo (el gancho
+    traga la combinación y emite un toque de una tecla virtual sin asignar que Loom recibe por
+    `RegisterHotKey`, para tener derecho a pasar al frente): `Win+A`/`Win+N` → panel derecho (0x9D),
+    `Win+W` → tablero (0x9E), `Win+C` → panel de IA (0x9F).
+  - Nueva opción `winShellKeys` (Configuración → Sistema, por defecto activada) y filas en la lista de
+    atajos. Todo vuelve a Windows al salir de Loom (el gancho se detiene).
+  - **Verificado:** combinaciones simuladas con `SendInput` (el gancho solo ignora las suyas, marcadas
+    con `dwExtraInfo`). Cada una abrió su panel de Loom y ningún panel de Windows apareció. Ninguna
+    minimiza otras ventanas.
 
 ---
 
