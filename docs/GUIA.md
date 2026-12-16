@@ -46,11 +46,19 @@ tema de temporada. Windows SmartScreen puede avisar porque no está firmado.
 | `Win+Alt+I` | Abre/cierra la Configuración de Loom (como `Win+I` abre la de Windows) |
 | `Ctrl+Win+Shift+D` | Cambia entre modo oscuro y claro (el mismo atajo que ii) |
 | `Win` o `Ctrl+Esc` | Abre/cierra el [Inicio de Loom](#inicio-de-loom) (el de Windows queda bloqueado mientras Loom corre) |
-| `Win+tecla` | Los atajos de Windows (`Win+E`, `Win+D`, `Win+S`, `Win+L`...) siguen funcionando igual |
+| `Win+Q` o `Win+S` | Abre el buscador de Loom en lugar de la búsqueda de Windows |
+| `Win+A` o `Win+N` | Abre el panel derecho de Loom (ajustes rápidos y notificaciones) en lugar de los de Windows |
+| `Win+W` | Abre el tablero de Loom (clima, calendario, música) en lugar de los Widgets de Windows |
+| `Win+C` | Abre el panel de IA de Loom en lugar de Copilot |
+| `Win+tecla` | Los demás atajos de Windows (`Win+E`, `Win+D`, `Win+L`, `Win+V`...) siguen funcionando igual |
 | `Escape` o `Alt+F4` | Cierra el panel abierto (buscador, barras laterales, configuración) |
 | `Ctrl+O` | Barra izquierda: ensanchar / estrechar |
 | `Ctrl+RePág` / `Ctrl+AvPág` | Barra izquierda y Configuración: cambiar de pestaña o página |
 | `Ctrl+Alt+Shift+Q` | Salir de Loom |
+
+> `Win+Q`, `Win+S`, `Win+A`, `Win+N`, `Win+W` y `Win+C` abren Loom solo mientras se usa el Inicio de Loom
+> (Configuración de Loom → Sistema). La opción «Los paneles de Windows abren los de Loom» los devuelve a
+> Windows sin tocar lo demás. Al salir de Loom, todos vuelven a abrir lo de Windows.
 
 > `Alt+Espacio` sustituye, mientras Loom corre, al menú de sistema de la ventana (Restaurar, Mover,
 > Cerrar...) que Windows abre con ese atajo. Si otra app ya lo usa (por ejemplo PowerToys Run), Loom no

@@ -96,6 +96,7 @@ LoomSettings ParseSettings(std::string_view text) {
     ReadBool(j, "launcherHotkey", s.launcher_hotkey);
     ReadBool(j, "replaceStart", s.replace_start);
     ReadBool(j, "replaceAltTab", s.replace_alt_tab);
+    ReadBool(j, "winShellKeys", s.win_shell_keys);
     ReadBool(j, "cornerPill", s.corner_pill);
     ReadBool(j, "notificationsEnabled", s.notifications_enabled);
     ReadInt(j, "notificationsPos", s.notifications_pos, 0, 2);
@@ -158,6 +159,7 @@ std::string SerializeSettings(const LoomSettings& s) {
     out += "  \"launcherHotkey\": " + Bool(s.launcher_hotkey) + ",\n";
     out += "  \"replaceStart\": " + Bool(s.replace_start) + ",\n";
     out += "  \"replaceAltTab\": " + Bool(s.replace_alt_tab) + ",\n";
+    out += "  \"winShellKeys\": " + Bool(s.win_shell_keys) + ",\n";
     out += "  \"cornerPill\": " + Bool(s.corner_pill) + ",\n";
     out += "  \"notificationsEnabled\": " + Bool(s.notifications_enabled) + ",\n";
     out += "  \"notificationsPos\": " + std::to_string(s.notifications_pos) + ",\n";

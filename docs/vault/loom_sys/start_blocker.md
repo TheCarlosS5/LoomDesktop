@@ -22,3 +22,7 @@ Mantiene cerrado el Inicio de Windows mientras Loom corre.
 - **Se puede desactivar** en los ajustes ([[settings]]).
 
 ReplacesStart comprueba tanto el estado del gancho como el del reemplazo de Inicio. Los atajos secundarios se interceptan si su registro tuvo éxito.
+- **Paneles de Windows (#52):** con el Inicio sustituido, `Win+A`/`Win+N` (0x9D), `Win+W` (0x9E) y
+  `Win+C` (0x9F) se tragan y se convierten en un toque de esa tecla sin asignar, que Loom recibe por
+  `RegisterHotKey` (así gana el derecho a pasar al frente). `SetShellKeys(panel, widgets, ai)` los
+  activa; la tecla se suelta también tragada (`search_swallowed_vk`). 0x9C ya era `kRecoverVk`.

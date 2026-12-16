@@ -64,6 +64,7 @@ int IndexOf(const int (&steps)[N], int value) {
 }
 
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32, kSwGameMode = 33, kSwAltTab = 34;
+constexpr int kSwShellKeys = 106;
 constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80, kLinkBar = 90, kLinkSticker = 95, kLinkNotifTest = 98;
 constexpr int kSwUpdAuto = 100, kSwUpdInstall = 101, kSwUpdBeta = 102, kSwFxOpen = 103, kSwFxMin = 104, kSwFxMax = 105;
 constexpr int kLinkUpdate = 110;  // 110..119: the Updates page's buttons (see update_actions_)
@@ -334,6 +335,7 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kSwTaskbar: s.hide_taskbar = !s.hide_taskbar; break;
                     case kSwHotkey: s.launcher_hotkey = !s.launcher_hotkey; break;
                     case kSwStart: s.replace_start = !s.replace_start; break;
+                    case kSwShellKeys: s.win_shell_keys = !s.win_shell_keys; break;
                     case kSwAltTab: s.replace_alt_tab = !s.replace_alt_tab; break;
                     case kSwGameMode: s.game_mode = !s.game_mode; break;
                     case kSwDockMagnify: s.dock_magnify = !s.dock_magnify; break;
@@ -1159,6 +1161,13 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
                               : T(L"Win opens Loom's Start; Win+Q and Win+S open Loom's Search instead of Windows Search",
                                   L"Win abre el Inicio de Loom; Win+Q y Win+S abren el Buscador de Loom en lugar de la búsqueda de Windows"),
                   settings_.replace_start);
+    if (settings_.replace_start) {
+        y = SwitchRow(p, y, kSwShellKeys, T(L"Windows panels open Loom's (Win+A, Win+N, Win+W, Win+C)",
+                                            L"Los paneles de Windows abren los de Loom (Win+A, Win+N, Win+W, Win+C)"),
+                      T(L"Quick settings and notifications: right panel. Widgets: dashboard. Copilot: AI panel",
+                        L"Configuración rápida y notificaciones: panel derecho. Widgets: tablero. Copilot: panel de IA"),
+                      settings_.win_shell_keys);
+    }
     y = SwitchRow(p, y, kSwAltTab, T(L"Use Loom's Alt+Tab window switcher", L"Usar selector Alt+Tab de Loom"),
                   T(L"Live GPU thumbnails of your open windows in M3E or macOS Glass style",
                     L"Miniaturas en vivo de tus ventanas abiertas con estilo M3E o macOS Glass"),
@@ -1182,6 +1191,12 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
         y = ShortcutRow(p, y, L"Win · Ctrl+Esc", T(L"Loom's Start", L"Inicio de Loom"), false);
         y = ShortcutRow(p, y, L"Win+Q · Win+S", T(L"Loom's Search (replaces Windows Search)", L"Buscador de Loom (cubre búsqueda de Windows)"), false);
         y = ShortcutRow(p, y, T(L"Win+Space", L"Win+Espacio"), T(L"Switch keyboard layout (Loom OSD)", L"Cambiar idioma de teclado (aviso de Loom)"), false);
+        if (settings_.win_shell_keys) {
+            y = ShortcutRow(p, y, L"Win+A · Win+N", T(L"Right panel (quick settings, notifications)", L"Panel derecho (ajustes rápidos, notificaciones)"),
+                            false);
+            y = ShortcutRow(p, y, L"Win+W", T(L"Dashboard (weather, calendar, music)", L"Tablero (clima, calendario, música)"), false);
+            y = ShortcutRow(p, y, L"Win+C", T(L"AI panel (instead of Copilot)", L"Panel de IA (en lugar de Copilot)"), false);
+        }
     }
     if (settings_.replace_alt_tab) {
         y = ShortcutRow(p, y, L"Alt+Tab", T(L"Loom window switcher (live thumbnails)", L"Selector de ventanas de Loom (vista en vivo)"), false);
