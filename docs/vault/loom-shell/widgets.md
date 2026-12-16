@@ -35,6 +35,8 @@ queda por debajo de todas las apps.
     que el paisaje nunca la tape.
   - Los dígitos son contornos de glifo de Bahnschrift Bold Condensed (`GetGlyphRunOutline`), unidos
     con `Outline()`.
-  - Ajustes: `clockDepth`, `depthCover` ([[settings]]).
+  - Ajustes: `clockDepth`, `depthCover`, `clockTone` y `clockFont` ([[settings]]).
+  - Las fuentes: Bahnschrift Bold Condensed, Bahnschrift Light y Segoe UI Variable Display Bold. La
+    caché de contornos se invalida con el texto o la fuente.
 - **`WidgetEditor`:** modo para colocarlos. Mientras dura, los widgets van al frente y se arrastran.
   Se abre desde [[settings_window]].

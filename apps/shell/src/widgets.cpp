@@ -958,6 +958,15 @@ void DesktopWidgets::SetWidgetShadow(int level) {
     RedrawAll();
 }
 
+void DesktopWidgets::SetClockLook(int tone, int font) {
+    tone = std::clamp(tone, 0, 2), font = std::clamp(font, 0, 2);
+    if (tone == clock_tone_ && font == clock_font_) return;
+    clock_tone_ = tone, clock_font_ = font;
+    for (auto& w : widgets_) {
+        if (w->config.type == WidgetType::Clock && w->config.style >= 10) w->RequestFrame();
+    }
+}
+
 void DesktopWidgets::SetWidgetGrid(bool on) {
     if (on == widget_grid_) return;
     widget_grid_ = on;

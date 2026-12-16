@@ -66,7 +66,7 @@ int IndexOf(const int (&steps)[N], int value) {
 
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32, kSwGameMode = 33, kSwAltTab = 34;
 constexpr int kSwShellKeys = 106, kSwClockDepth = 107;
-constexpr int kChoiceDepthCover = 78;
+constexpr int kChoiceDepthCover = 78, kChoiceClockTone = 79, kChoiceClockFont = 80;
 constexpr int kLinkDepth = 120, kLinkWelcome = 125;
 constexpr int kDepthCovers[] = {15, 30, 50};
 constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80, kLinkBar = 90, kLinkSticker = 95, kLinkNotifTest = 98;
@@ -392,6 +392,8 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kChoiceWindowFx: s.window_fx = kWindowFxIds[std::clamp(index, 0, 4)]; break;
                     case kChoiceWidgetShadow: s.widget_shadow = std::clamp(index, 0, 3); break;
                     case kChoiceDepthCover: s.depth_cover = kDepthCovers[std::clamp(index, 0, 2)]; break;
+                    case kChoiceClockTone: s.clock_tone = std::clamp(index, 0, 2); break;
+                    case kChoiceClockFont: s.clock_font = std::clamp(index, 0, 2); break;
                     case kChoiceNotifPos: s.notifications_pos = std::clamp(index, 0, 2); break;
                     default: break;
                 }
@@ -1145,6 +1147,16 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
                   T(L"Mountains, trees or people in front of the desktop clock cover part of it, as on HyperOS lock screens",
                     L"Montañas, árboles o personas que están delante tapan parte del reloj del escritorio, como en HyperOS"),
                   settings_.clock_depth);
+    y = Paragraph(p, y, T(L"HyperOS clock colors", L"Colores del reloj HyperOS"), colors_.on_layer1, iis::font_size::kSmallie);
+    y = Choices(p, y + 2.0f, kChoiceClockTone,
+                {{L"contrast", T(L"Two tones", L"Dos tonos")}, {L"circle", T(L"White", L"Blanco")}, {L"palette", T(L"Accent", L"Acento")}},
+                std::clamp(settings_.clock_tone, 0, 2));
+    y = Paragraph(p, y, T(L"HyperOS clock digits", L"Números del reloj HyperOS"), colors_.on_layer1, iis::font_size::kSmallie);
+    y = Choices(p, y + 2.0f, kChoiceClockFont,
+                {{L"format_size", T(L"Condensed (HyperOS)", L"Condensados (HyperOS)")},
+                 {L"text_fields", T(L"Light (iOS)", L"Finos (iOS)")},
+                 {L"rounded_corner", T(L"Round (One UI)", L"Redondos (One UI)")}},
+                std::clamp(settings_.clock_font, 0, 2));
     if (settings_.clock_depth) {
         y = Paragraph(p, y, T(L"How much the scene may cover", L"Cuánto puede tapar el paisaje"), colors_.on_layer1, iis::font_size::kSmallie);
         int cover = 1;
