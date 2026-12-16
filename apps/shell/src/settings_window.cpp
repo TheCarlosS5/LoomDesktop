@@ -1239,10 +1239,10 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
                                   L"Win abre el Inicio de Loom; Win+Q y Win+S abren el Buscador de Loom en lugar de la búsqueda de Windows"),
                   settings_.replace_start);
     if (settings_.replace_start) {
-        y = SwitchRow(p, y, kSwShellKeys, T(L"Windows panels open Loom's (Win+A, Win+N, Win+W, Win+C, Win+R, Win+X)",
-                                            L"Los paneles de Windows abren los de Loom (Win+A, Win+N, Win+W, Win+C, Win+R, Win+X)"),
-                      T(L"Quick settings and notifications: right panel. Widgets: dashboard. Copilot: AI. Run: search. Win+X: Loom's menu",
-                        L"Ajustes rápidos y notificaciones: panel derecho. Widgets: tablero. Copilot: IA. Ejecutar: buscador. Win+X: menú de Loom"),
+        y = SwitchRow(p, y, kSwShellKeys, T(L"Windows panels open Loom's (Win+A, N, W, C, R, X, V)",
+                                            L"Los paneles de Windows abren los de Loom (Win+A, N, W, C, R, X, V)"),
+                      T(L"Quick settings and notifications: right panel. Widgets: dashboard. Copilot: AI. Run: search. Win+X: Loom's menu. Win+V: Loom's clipboard",
+                        L"Ajustes rápidos y notificaciones: panel derecho. Widgets: tablero. Copilot: IA. Ejecutar: buscador. Win+X: menú de Loom. Win+V: portapapeles de Loom"),
                       settings_.win_shell_keys);
     }
     y = SwitchRow(p, y, kSwAltTab, T(L"Use Loom's Alt+Tab window switcher", L"Usar selector Alt+Tab de Loom"),
@@ -1275,6 +1275,7 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
             y = ShortcutRow(p, y, L"Win+C", T(L"AI panel (instead of Copilot)", L"Panel de IA (en lugar de Copilot)"), false);
             y = ShortcutRow(p, y, L"Win+R", T(L"Run a command in Loom's search", L"Ejecutar un comando en el buscador de Loom"), false);
             y = ShortcutRow(p, y, L"Win+X", T(L"Loom's quick links menu", L"Menú de enlaces rápidos de Loom"), false);
+            y = ShortcutRow(p, y, L"Win+V", T(L"Clipboard history: pick to paste (1-9)", L"Historial del portapapeles: elige para pegar (1-9)"), false);
         }
     }
     if (settings_.replace_alt_tab) {

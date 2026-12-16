@@ -37,6 +37,8 @@ public:
     /// Loom's search in command mode, and Win+X (Quick Link menu) -> Loom's own menu.
     static constexpr UINT kRunTriggerVk = 0x3A;
     static constexpr UINT kQuickLinkTriggerVk = 0x3B;
+    /// 0x3C (undefined): Win+V (clipboard history) -> Loom's clipboard history (left panel).
+    static constexpr UINT kClipboardTriggerVk = 0x3C;
 
     /// Direct non-blocking messages posted to the Alt+Tab switcher window (ordered in one Win32 queue, tagged by session seq).
     static constexpr UINT kWmAltTabOpen = WM_APP + 60;    // wParam: session seq, lParam: 1 = reverse, 0 = forward
@@ -56,7 +58,7 @@ public:
     void SetReplaceStart(bool on, bool ctrl_esc, bool search, bool language) noexcept;
     /// Win+A/N, Win+W, Win+C, Win+R and Win+X open Loom's panels instead of Windows' (only while
     /// Start is replaced).
-    void SetShellKeys(bool panel, bool widgets, bool ai, bool run = false, bool quick_link = false) noexcept;
+    void SetShellKeys(bool panel, bool widgets, bool ai, bool run = false, bool quick_link = false, bool clipboard = false) noexcept;
     [[nodiscard]] bool ReplacesStart() const noexcept;
     void SetAltTabTarget(HWND hwnd) noexcept;
     void SetLockKeyTarget(HWND hwnd) noexcept;

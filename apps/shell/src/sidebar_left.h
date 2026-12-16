@@ -26,6 +26,9 @@ public:
     void Toggle();
     void Open();
     void Dismiss();
+    /// Win+V: opens on the clipboard history in "paste" mode, as Windows' own: picking an entry
+    /// (click, or its number 1-9) closes the panel and pastes it into the app that was in front.
+    void ToggleClipboard();
     void SetColors(const m3e::ii::Colors& colors);
     void SetMacOsMode(bool on, bool dark) { macos_mode_ = on; dark_ = dark; if (IsVisible()) RequestFrame(); }
     /// Panel width in % of ii's 460 DIP (Loom settings).
@@ -208,6 +211,10 @@ private:
     struct CalcEntry { std::wstring expr; std::wstring result; };
     std::vector<CalcEntry> calc_history_;
     std::vector<std::wstring> clips_;
+    bool paste_mode_ = false;        // opened by Win+V
+    bool paste_after_hide_ = false;  // Ctrl+V once the app in front has the focus back
+    HWND paste_target_ = nullptr;    // the app in front when Win+V was pressed
+    void PickClip(size_t index);
     bool clipboard_listening_ = false;
     int timer_total_ms_ = 25 * 60 * 1000;
     int timer_left_ms_ = 25 * 60 * 1000;

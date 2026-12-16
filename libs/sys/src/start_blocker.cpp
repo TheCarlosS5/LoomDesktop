@@ -16,7 +16,7 @@ constexpr UINT kRenewHook = WM_APP + 64;
 enum class EmitKind { StartTrigger, RecoverStart, PowerTrigger, SearchTrigger, AltTabTrigger, LangTrigger, ShellTap, ComboStart, SingleKey };
 
 // Bits of HookState::shell_keys.
-constexpr uint32_t kShellPanel = 1, kShellWidgets = 2, kShellAi = 4, kShellRun = 8, kShellQuickLink = 16;
+constexpr uint32_t kShellPanel = 1, kShellWidgets = 2, kShellAi = 4, kShellRun = 8, kShellQuickLink = 16, kShellClipboard = 32;
 
 struct EmitTask {
     EmitKind kind = EmitKind::StartTrigger;
@@ -171,9 +171,9 @@ void StartBlocker::SetReplaceStart(bool on, bool ctrl_esc, bool search, bool lan
     g_state.replace_start.store(on);
 }
 
-void StartBlocker::SetShellKeys(bool panel, bool widgets, bool ai, bool run, bool quick_link) noexcept {
+void StartBlocker::SetShellKeys(bool panel, bool widgets, bool ai, bool run, bool quick_link, bool clipboard) noexcept {
     g_state.shell_keys.store((panel ? kShellPanel : 0u) | (widgets ? kShellWidgets : 0u) | (ai ? kShellAi : 0u) |
-                             (run ? kShellRun : 0u) | (quick_link ? kShellQuickLink : 0u));
+                             (run ? kShellRun : 0u) | (quick_link ? kShellQuickLink : 0u) | (clipboard ? kShellClipboard : 0u));
 }
 
 void StartBlocker::SetAltTabTarget(HWND hwnd) noexcept {
@@ -458,6 +458,7 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
             else if (vk == 'C' && (keys & kShellAi)) tap = StartBlocker::kAiTriggerVk;
             else if (vk == 'R' && (keys & kShellRun)) tap = StartBlocker::kRunTriggerVk;
             else if (vk == 'X' && (keys & kShellQuickLink)) tap = StartBlocker::kQuickLinkTriggerVk;
+            else if (vk == 'V' && (keys & kShellClipboard)) tap = StartBlocker::kClipboardTriggerVk;
             if (tap) {
                 s.win_consumed_by_loom = true;
                 s.search_swallowed_vk = vk;

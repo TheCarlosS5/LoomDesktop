@@ -38,6 +38,22 @@ tapando a Windows con Loom. Una issue por tema (#61–#65), una rama y un PR por
     - `Win+R` abrió el buscador con `$`, y al escribir «notepad» ofreció «Ejecutar comando»;
     - ningún menú de Windows apareció;
     - la primera versión cortaba «Administrador de dispositivos»: el menú pasó de 280 a 308 DIP.
+- **Win+V abre el portapapeles de Loom y pega como Windows (#71) (`sidebar_left.*`, `start_blocker.*`,
+  `hotkeys.h`, `main.cpp`):**
+  - `Win+V` → 0x3C → el panel izquierdo se abre en la pestaña Portapapeles, en «modo pegar».
+  - Al elegir una entrada (clic, o su número 1–9) se copia, el panel se cierra y se pega en la app
+    que estaba delante, como hace el `Win+V` de Windows. Abierto de otra forma, el panel solo copia,
+    como antes.
+  - **Causas de dos fallos encontrados:**
+    - Al ocultarse, el panel devolvía el foco al escritorio y no a la app. Ahora guarda la ventana
+      que estaba delante al pulsar `Win+V` y se lo devuelve con `SetForegroundWindow`, que puede
+      porque todavía está en primer plano.
+    - `SetForegroundWindow` es asíncrono: justo después `GetForegroundWindow()` aún no es la app y el
+      `Ctrl+V` se descartaba. Ahora se envía 80 ms después, con un temporizador, y solo si esa app
+      ya está delante.
+  - **Verificado:** con un formulario de prueba (no se tocaron apps del usuario), dos textos copiados,
+    `Win+V` y luego `2`: el formulario recibió «Primero desde Loom». El portapapeles del usuario se
+    guardó antes y se restauró al final.
 - **Fuentes de Loom en el reloj HyperOS (#64) (`widget_draw.cpp`, `type_engine.*`, `settings.*`):**
   - **Números:** de 3 tipos a 9. Se suman Google Sans (Pixel), Puntos (Doto, matriz de puntos como
     Nothing OS), Con serifa (Playfair Display), Futuristas (Audiowide), Artísticos (Syne) y

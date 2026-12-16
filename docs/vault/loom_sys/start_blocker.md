@@ -31,3 +31,5 @@ ReplacesStart comprueba tanto el estado del gancho como el del reemplazo de Inic
   - 0x3A–0x3F están «sin definir» en Windows, y 0xA0–0xA5 son las teclas modificadoras izquierdas y
     derechas: no sirven.
   - Los reciben [[launcher]] (modo `$`) y [[quick_link_menu]].
+- **Win+V (#71):** → 0x3C (`kClipboardTriggerVk`), sexto argumento de `SetShellKeys`. Abre
+  [[sidebar_left]] en modo pegar.

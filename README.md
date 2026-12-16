@@ -50,7 +50,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 - **Perfiles `.loomprofile`**: exporta todo tu estilo (colores, barra, dock, relojes, widgets) a un archivo para guardarlo o compartirlo, e importa el de otros; nunca lleva tus carpetas, archivos ni opciones del sistema, y antes de importar Loom guarda tu estilo anterior.
 - **Asistente de bienvenida y 4 estilos completos**: al instalar eliges entre **Material 3 Expressive**, **macOS / iOS Glass**, **Windows Glass** (dock arriba, barra con música abajo, todo en cristal) o **Minimalista**, más tema, colores y extras; cada elección se ve al instante y «Saltar» lo deja como estaba.
 - **Reloj con profundidad estilo HyperOS**: lo cercano del fondo (montañas, árboles, personas) tapa parte del reloj gigante del escritorio. IA local opcional (Depth Anything V2, 27 MB, corre con WinML en tu PC) o detección del cielo sin descargas; colocación automática, 3 estilos, colores y números a elegir. Ver [docs/PERSONALIZACION.md](docs/PERSONALIZACION.md).
-- **Atajos de Windows que abren Loom**: `Win`, `Win + Q/S`, `Win + A/N` (panel derecho), `Win + W` (tablero), `Win + C` (IA), `Win + R` (ejecutar) y `Win + X` (menú de enlaces rápidos), todo restaurado al salir.
+- **Atajos de Windows que abren Loom**: `Win`, `Win + Q/S`, `Win + A/N` (panel derecho), `Win + W` (tablero), `Win + C` (IA), `Win + R` (ejecutar), `Win + X` (menú de enlaces rápidos) y `Win + V` (portapapeles), todo restaurado al salir.
 - **Pantalla de energía centrada tipo GNOME / M3E (`PowerOverlay`) + `Alt + F4` en el escritorio**:
   - Presiona **`Alt + F4`** en el escritorio (las apps normales siguen cerrándose igual) o pulsa el botón de apagado del Menú Inicio para abrir 5 botones táctiles centrados (**Bloquear · Suspender · Reiniciar · Apagar · Cerrar sesión**) con muelles de hover y atajos de teclado (`L · S · R · P · O · Esc`).
 - **Hub superior M3E (`TopHub`)** desplegable al hacer clic en el reloj, la música o los recursos:
@@ -157,6 +157,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 | `Alt + Tab` | Selector nativo de ventanas de Loom con miniaturas GPU en vivo |
 | `Win + R` | Ejecutar un comando desde el buscador de Loom (cubre el cuadro Ejecutar) |
 | `Win + X` | Menú de enlaces rápidos de Loom (cubre el de Windows) |
+| `Win + V` | Historial del portapapeles de Loom: elige y se pega en tu app (cubre el de Windows) |
 | `Ctrl + Win + Shift + W` | Abrir carrusel de fondos de pantalla (local / Konachan / Wallhaven) |
 | `Win + Alt + A` | Abrir / cerrar panel izquierdo (IA + Imágenes) |
 | `Win + Alt + N` | Abrir / cerrar panel derecho (ajustes rápidos, Wi-Fi, Bluetooth, tareas) |

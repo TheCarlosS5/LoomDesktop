@@ -94,6 +94,7 @@ tema de temporada. Windows SmartScreen puede avisar porque no está firmado.
 | `Win+A` o `Win+N` | Abre el panel derecho de Loom (ajustes rápidos y notificaciones) en lugar de los de Windows |
 | `Win+W` | Abre el tablero de Loom (clima, calendario, música) en lugar de los Widgets de Windows |
 | `Win+C` | Abre el panel de IA de Loom en lugar de Copilot |
+| `Win+V` | Abre el historial del portapapeles de Loom: al elegir una entrada (clic o su número 1–9) se pega en la app en la que estabas, como en Windows |
 | `Win+R` | Abre el buscador de Loom listo para ejecutar un comando (`$`), en lugar del cuadro Ejecutar |
 | `Win+X` | Abre el menú de enlaces rápidos de Loom (Administrador de tareas, Terminal, Administrador de dispositivos, energía, Configuración…) en lugar del de Windows. Cada fila tiene su letra |
 | `Win+tecla` | Los demás atajos de Windows (`Win+E`, `Win+D`, `Win+L`, `Win+V`...) siguen funcionando igual |
@@ -102,7 +103,7 @@ tema de temporada. Windows SmartScreen puede avisar porque no está firmado.
 | `Ctrl+RePág` / `Ctrl+AvPág` | Barra izquierda y Configuración: cambiar de pestaña o página |
 | `Ctrl+Alt+Shift+Q` | Salir de Loom |
 
-> `Win+Q`, `Win+S`, `Win+A`, `Win+N`, `Win+W`, `Win+C`, `Win+R` y `Win+X` abren Loom solo mientras se usa el Inicio de Loom
+> `Win+Q`, `Win+S`, `Win+A`, `Win+N`, `Win+W`, `Win+C`, `Win+R`, `Win+X` y `Win+V` abren Loom solo mientras se usa el Inicio de Loom
 > (Configuración de Loom → Sistema). La opción «Los paneles de Windows abren los de Loom» los devuelve a
 > Windows sin tocar lo demás. Al salir de Loom, todos vuelven a abrir lo de Windows.
 
