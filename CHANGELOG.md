@@ -2,6 +2,32 @@
 
 Todos los cambios relevantes de **LoomDesktop** se documentan en este archivo.
 
+## [1.8.0] — 2026-12-16
+
+**Más personalización y más Loom en lugar de Windows.** Reloj con profundidad estilo HyperOS, asistente de bienvenida con cuatro estilos (entre ellos **Windows Glass**: dock arriba y barra con música abajo), notificaciones que ya no salen cortadas y los atajos de Windows abriendo los paneles de Loom. Quien tenga `v1.7.0+` recibe esta actualización automáticamente.
+
+### Novedades
+- **Reloj con profundidad (HyperOS) (#50):**
+  - lo cercano del fondo (montañas, árboles, personas) tapa parte del reloj gigante, y la fecha queda siempre encima;
+  - IA local opcional (Depth Anything V2 Small, Apache-2.0, 27 MB, se ejecuta con WinML en tu PC) o, sin descargas, detección del cielo;
+  - colocación automática en el cielo y 3 estilos nuevos de reloj (gigante, apilado, contorno);
+  - en **Configuración → Extras → Reloj con profundidad**.
+- **Asistente de bienvenida (#53):**
+  - al instalar eliges Material 3 Expressive, macOS / iOS Glass, Windows Glass o Minimalista, y luego el tema, los colores y los extras;
+  - cada elección se ve al instante, y «Saltar» deja todo como estaba;
+  - las actualizaciones no lo muestran; se reabre desde Configuración → Estilo.
+- **Disposición Windows Glass:**
+  - la barra de Loom (música, reloj, bandeja) baja y el dock sube, en cristal;
+  - el Inicio, el centro, la bandeja y la píldora de la esquina se adaptan al nuevo borde;
+  - el cambio es en vivo, sin reiniciar.
+- **Más opciones para el reloj HyperOS (#54):**
+  - colores: dos tonos, blanco o acento;
+  - números: condensados (HyperOS), finos (iOS) o redondos (One UI).
+- **Atajos de Windows que abren Loom (#52):** `Win + A` / `Win + N` (panel derecho), `Win + W` (tablero) y `Win + C` (IA), además de `Win + Q` / `Win + S`. Todo vuelve a Windows al salir.
+
+### Correcciones
+- **Notificaciones cortadas (#51):** la tarjeta entraba 26 DIP más arriba y el borde de la ventana le cortaba la parte de arriba. Además, el texto se cortaba a media línea. Ahora el título usa hasta 2 líneas y el cuerpo hasta 4 (3 en el panel derecho), con «…» si sobra texto.
+
 ## [1.7.2] — 2026-12-10
 
 Notificaciones cubiertas de verdad por Loom (supresión limpia y reversible de los banners nativos de Windows 11, #35), corrección del Explorador de archivos duplicado en el Dock y cierre de todas las brechas de personalización pendientes. Quien tenga `v1.7.0+` recibe esta actualización automáticamente.

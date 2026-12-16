@@ -8,7 +8,7 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
-## 2026-12-16 · LoomDesktop v1.8.0 (en curso): notificaciones sin cortes, atajos de Windows, reloj con profundidad y asistente
+## 2026-12-16 · LoomDesktop v1.8.0: notificaciones sin cortes, atajos de Windows, reloj con profundidad y asistente
 
 **Pedido:** seguir tapando a Windows con Loom (las notificaciones salían cortadas, Win+Q y similares),
 reloj con efecto profundidad como Xiaomi HyperOS (investigado con capturas), más personalización y un
