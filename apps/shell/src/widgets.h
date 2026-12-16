@@ -284,6 +284,10 @@ public:
     // Depth effect (HyperOS): the clock sits in the wallpaper's scene, behind what is near.
     void SetDepth(bool on, int cover_percent);
     [[nodiscard]] bool DepthOn() const noexcept { return depth_on_; }
+    /// Parallax (HyperOS 3D wallpapers): depth clocks drift a few DIP against the pointer while the
+    /// desktop is in front; the scene in front of them stays still.
+    void SetParallax(bool on);
+    [[nodiscard]] D2D1_POINT_2F ParallaxOffset() const noexcept { return parallax_; }
     [[nodiscard]] float DepthCover() const noexcept { return depth_cover_ / 100.0f; }
     [[nodiscard]] std::shared_ptr<const sys::depth::Scene> DepthScene() const { return depth_scene_; }
     /// Rebuilds the scene in the background if the wallpaper (or `force`) changed.
@@ -336,6 +340,12 @@ private:
     static LRESULT CALLBACK DepthSinkProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     bool depth_on_ = false;
     int clock_tone_ = 0, clock_font_ = 0;
+    bool parallax_on_ = false;
+    bool parallax_fast_ = false;      // the 33 ms timer runs (the pointer is moving)
+    D2D1_POINT_2F parallax_{};
+    POINT parallax_cursor_{INT_MIN, INT_MIN};
+    void TickParallax();
+    void ParallaxTimer(bool fast);
     std::optional<std::string> replacement_;  // ReplaceAll(): widgets.json to load once the work area settles
     void LoadReplacement();
     int depth_cover_ = 30;

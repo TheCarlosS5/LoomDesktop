@@ -38,6 +38,7 @@ así que un archivo viejo o incompleto sigue cargando.
 ParseSettings y SerializeSettings se prueban en memoria, incluidos los ocho campos de efectos y actualizaciones.
 - **`winShellKeys`** (v1.8.0, por defecto `true`): `Win+A`/`Win+N`/`Win+W`/`Win+C` abren los paneles
   de Loom, y desde v1.9.0 también `Win+R`/`Win+X` (solo con `replaceStart`).
+- **`clockParallax`** (v1.9.0, `true`): paralaje de los relojes con profundidad ([[widgets]]).
 - **`dockIconShape`** (v1.9.0, 0): forma de los iconos del [[dock]]: 0 original, 1 círculo,
   2 squircle, 3 cuadrado redondeado.
 - **`layout`** (v1.8.0, `"classic"`): `"flipped"` es Windows Glass ([[shell_layout]]).
