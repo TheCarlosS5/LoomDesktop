@@ -298,7 +298,8 @@ abajo y los widgets flotan encima de todo mientras tanto:
   ventana (del 60 % al 200 %).
 - **Estilo:** el botón de paleta de cada widget cambia su estilo.
   - Reloj: digital grande, apilado (horas sobre minutos, como en Pixel), «cookie» de ii (con el
-    segundero como un punto que gira) y analógico minimalista. Usa el formato de 12/24 h de la barra.
+    segundero como un punto que gira), analógico minimalista, 6 estilos de crDroid y 3 estilos
+    **HyperOS** gigantes (ver abajo). Usa el formato de 12/24 h de la barra.
   - Foto: cuadrada, redonda o apaisada. El botón de imagen elige otra foto; los GIF se animan.
   - CPU y RAM: anillos o barras (CPU, memoria y archivo de paginación).
   - Música: tarjeta horizontal, cuadrada (con la portada difuminada de fondo) o redonda (portada en
@@ -318,6 +319,28 @@ abajo y los widgets flotan encima de todo mientras tanto:
     terminar cada fase.
 - **Quitar:** la `×` roja.
 - **Listo**, `Enter` o `Esc` cierran el editor y los widgets vuelven al escritorio.
+
+### Reloj con profundidad (estilo HyperOS)
+
+El reloj queda *dentro* del fondo de pantalla: lo que está cerca (montañas, árboles, personas, animales)
+tapa parte de los números, como en la pantalla de bloqueo de los Xiaomi. La fecha siempre queda encima.
+
+- **Configuración de Loom → Extras → Reloj con profundidad:**
+  - **Añadir reloj HyperOS:** crea el reloj gigante y lo coloca solo donde el paisaje lo tapa un poco
+    y la parte de arriba queda en el cielo.
+  - **Colocar el reloj en el cielo:** recoloca tu reloj (el más grande) con el mismo criterio.
+  - **Cuánto puede tapar:** poco (15 %), equilibrado (30 %) o mucho (50 %).
+  - **Descargar la IA de profundidad (27 MB):** sin ella, Loom detecta el cielo y tapa con lo que hay
+    debajo (va bien con montañas y paisajes). Con ella también entiende personas, animales y objetos.
+    La IA corre en tu equipo (GPU o CPU); no envía nada. Se descarga una vez de Hugging Face y se
+    comprueba su SHA-256.
+- **Estilos HyperOS** (botón de paleta del reloj): gigante (hora condensada, pastilla del día, número
+  y mes), apilado (horas rellenas sobre minutos con contorno) y contorno.
+- El efecto se aplica a los relojes sin tarjeta (digital, apilado y HyperOS). Al cambiar el fondo se
+  recalcula solo (unos segundos la primera vez; luego queda en caché).
+- **Límites:** no funciona con fondos animados (Wallpaper Engine) ni en un segundo monitor (usa el
+  principal). En fondos sin cielo (una cascada de cerca) puede no encontrar sitio: «Colocar el reloj
+  en el cielo» no lo mueve.
 
 **Letras:** en Configuración de Loom → Barra → Música, «Letras sincronizadas» hace que el widget de
 música muestre la línea que suena y la siguiente. Está desactivado por defecto porque envía el título,
