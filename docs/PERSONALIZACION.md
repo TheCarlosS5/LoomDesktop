@@ -62,8 +62,8 @@ profundidad y filtros).
 1. **Fondo y reloj por escritorio virtual:** cada escritorio con su fondo y su reloj.
 2. **Filtros del fondo** (desenfoque, viñeta, duotono con el acento) que se puedan usar junto con la
    profundidad.
-3. **Más fuentes para el reloj:** usar las de la interfaz de Loom (Google Sans Flex y las de crDroid)
-   como contorno.
+3. ~~**Más fuentes para el reloj**~~ (hecho en v1.9.0, #64): Google Sans Flex, Doto, Playfair
+   Display, Audiowide, Syne y Space Grotesk, además de las 3 de Windows.
 4. **Fondos animados sencillos:** paralaje con la profundidad al mover el ratón, como los fondos
    «3D» de HyperOS.
 5. **Formas de iconos del dock:** círculo, squircle o cuadrado redondeado, con máscara.

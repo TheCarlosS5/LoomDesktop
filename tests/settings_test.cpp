@@ -38,6 +38,14 @@ int main() {
     glass.setup_done = true;
     const auto glass_back = shell::ParseSettings(shell::SerializeSettings(glass));
     if (glass_back.layout != "flipped" || !glass_back.setup_done) return 15;
+    // HyperOS clock digits: every kind round-trips; out-of-range values are clamped.
+    if (shell::ParseSettings(R"({"clockFont":99})").clock_font != shell::kClockFontCount - 1 ||
+        shell::ParseSettings(R"({"clockFont":-4})").clock_font != 0) return 16;
+    for (int f = 0; f < shell::kClockFontCount; ++f) {
+        shell::LoomSettings clock;
+        clock.clock_font = f;
+        if (shell::ParseSettings(shell::SerializeSettings(clock)).clock_font != f) return 17;
+    }
     for (const auto* bad : {"{}x", "1e", "1.2.3", "01", "1.", ".5", "1+2", "1e-","[1,]", "\"a\nb\"",
                            R"("\uD800")", R"("\uDC00")", R"("\uD800\u0041")"}) {
         if (!core::Json::Parse(bad).IsNull()) return 4;
