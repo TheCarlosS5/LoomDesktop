@@ -16,7 +16,7 @@ constexpr UINT kRenewHook = WM_APP + 64;
 enum class EmitKind { StartTrigger, RecoverStart, PowerTrigger, SearchTrigger, AltTabTrigger, LangTrigger, ShellTap, ComboStart, SingleKey };
 
 // Bits of HookState::shell_keys.
-constexpr uint32_t kShellPanel = 1, kShellWidgets = 2, kShellAi = 4;
+constexpr uint32_t kShellPanel = 1, kShellWidgets = 2, kShellAi = 4, kShellRun = 8, kShellQuickLink = 16;
 
 struct EmitTask {
     EmitKind kind = EmitKind::StartTrigger;
@@ -171,8 +171,9 @@ void StartBlocker::SetReplaceStart(bool on, bool ctrl_esc, bool search, bool lan
     g_state.replace_start.store(on);
 }
 
-void StartBlocker::SetShellKeys(bool panel, bool widgets, bool ai) noexcept {
-    g_state.shell_keys.store((panel ? kShellPanel : 0u) | (widgets ? kShellWidgets : 0u) | (ai ? kShellAi : 0u));
+void StartBlocker::SetShellKeys(bool panel, bool widgets, bool ai, bool run, bool quick_link) noexcept {
+    g_state.shell_keys.store((panel ? kShellPanel : 0u) | (widgets ? kShellWidgets : 0u) | (ai ? kShellAi : 0u) |
+                             (run ? kShellRun : 0u) | (quick_link ? kShellQuickLink : 0u));
 }
 
 void StartBlocker::SetAltTabTarget(HWND hwnd) noexcept {
@@ -448,13 +449,15 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
             QueueEmit(EmitTask{EmitKind::SearchTrigger});
             return 1;
         }
-        // Win+A / Win+N / Win+W / Win+C: Loom's panels instead of Windows' flyouts.
+        // Win+A / Win+N / Win+W / Win+C / Win+R / Win+X: Loom's panels instead of Windows' flyouts.
         if (s.replace_start.load() && !modified()) {
             const uint32_t keys = s.shell_keys.load();
             UINT tap = 0;
             if ((vk == 'A' || vk == 'N') && (keys & kShellPanel)) tap = StartBlocker::kPanelTriggerVk;
             else if (vk == 'W' && (keys & kShellWidgets)) tap = StartBlocker::kWidgetsTriggerVk;
             else if (vk == 'C' && (keys & kShellAi)) tap = StartBlocker::kAiTriggerVk;
+            else if (vk == 'R' && (keys & kShellRun)) tap = StartBlocker::kRunTriggerVk;
+            else if (vk == 'X' && (keys & kShellQuickLink)) tap = StartBlocker::kQuickLinkTriggerVk;
             if (tap) {
                 s.win_consumed_by_loom = true;
                 s.search_swallowed_vk = vk;
