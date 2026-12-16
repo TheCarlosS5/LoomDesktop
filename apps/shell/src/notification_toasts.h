@@ -71,6 +71,8 @@ private:
         uint64_t bitmap_gen = 0;
 
         float height = 84.0f;
+        float title_h = 18.0f;  // whole lines of title (max 2) and body (max 4), measured in Push
+        float body_h = 0.0f;
         float elapsed = 0.0f;
         float duration = 5.4f;
         bool closing = false;

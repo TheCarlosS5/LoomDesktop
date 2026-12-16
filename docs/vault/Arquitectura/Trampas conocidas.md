@@ -66,3 +66,6 @@ Cosas que ya fallaron. Léelo antes de tocar ventanas o hablar con Windows.
     nunca llega: [[ii_bar]] lo revisa al arrancar.
 23. **Un proceso recién lanzado no puede pasar al frente.** Antes de reiniciarse, el proceso que tiene
     el clic del usuario debe llamar `AllowSetForegroundWindow` ([[settings_window]]).
+24. **`SpringValue::Snap()` también mueve el objetivo.** Para que algo entre animado desde otra
+    posición: guarda `target`, llama `Snap(inicio)` y luego `SetTarget(target)`. Sin eso, las
+    notificaciones se quedaban 26 DIP más arriba y el borde de la ventana las cortaba (#51, [[notifications]]).
