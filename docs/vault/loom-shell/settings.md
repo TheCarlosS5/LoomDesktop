@@ -37,11 +37,16 @@ así que un archivo viejo o incompleto sigue cargando.
 
 ParseSettings y SerializeSettings se prueban en memoria, incluidos los ocho campos de efectos y actualizaciones.
 - **`winShellKeys`** (v1.8.0, por defecto `true`): `Win+A`/`Win+N`/`Win+W`/`Win+C` abren los paneles
-  de Loom (solo con `replaceStart`).
+  de Loom, y desde v1.9.0 también `Win+R`/`Win+X` (solo con `replaceStart`).
+- **`clockParallax`** (v1.9.0, `true`): paralaje de los relojes con profundidad ([[widgets]]).
+- **`dockIconShape`** (v1.9.0, 0): forma de los iconos del [[dock]]: 0 original, 1 círculo,
+  2 squircle, 3 cuadrado redondeado.
 - **`layout`** (v1.8.0, `"classic"`): `"flipped"` es Windows Glass ([[shell_layout]]).
 - **`setupDone`** (v1.8.0): el [[welcome_wizard]] ya corrió. Si falta en un archivo existente, vale
   `true`.
-- **`clockTone`** y **`clockFont`** (v1.8.0, 0 y 0): colores (dos tonos, blanco, acento) y números
-  (condensados, finos, redondos) de los relojes HyperOS.
+- **`clockTone`** y **`clockFont`** (v1.8.0, 0 y 0): colores de los relojes HyperOS (dos tonos,
+  blanco, acento) y sus números.
+  - `clockFont` va de 0 a `kClockFontCount - 1` (9 desde v1.9.0): condensados, finos, redondos,
+    Google Sans, Doto, Playfair, Audiowide, Syne y Space Grotesk.
 - **`clockDepth`** y **`depthCover`** (v1.8.0, `true` y 30): reloj con profundidad de [[widgets]]
   (estilo HyperOS) y cuánto del reloj puede tapar el paisaje (0–80 %; la configuración ofrece 15/30/50).

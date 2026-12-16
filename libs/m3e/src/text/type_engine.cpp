@@ -82,6 +82,21 @@ bool TypeEngine::HasFamily(const wchar_t* family) const {
     return FamilyExists(collection_.Get(), family);
 }
 
+Microsoft::WRL::ComPtr<IDWriteFontFace> TypeEngine::FontFace(const wchar_t* family, float weight, float width_percent) const {
+    Microsoft::WRL::ComPtr<IDWriteFontFace> face;
+    if (!collection_ || !HasFamily(family)) return face;
+    DWRITE_FONT_AXIS_VALUE axes[2] = {{kAxisWeight, weight}, {DWRITE_FONT_AXIS_TAG_WIDTH, width_percent}};
+    const UINT32 count = width_percent == 100.0f ? 1u : 2u;
+    Microsoft::WRL::ComPtr<IDWriteFontList2> list;
+    if (FAILED(collection_->GetMatchingFonts(family, axes, count, &list)) || list->GetFontCount() == 0) return face;
+    // The reference carries the requested axis values, so a variable font gives that instance.
+    Microsoft::WRL::ComPtr<IDWriteFontFaceReference> ref;
+    Microsoft::WRL::ComPtr<IDWriteFontFace3> face3;
+    if (FAILED(list->GetFontFaceReference(0, &ref)) || FAILED(ref->CreateFontFace(&face3))) return face;
+    face3.As(&face);
+    return face;
+}
+
 void TypeEngine::SetMainFamily(std::wstring family) {
     if (family == main_family_) return;
     main_family_ = std::move(family);

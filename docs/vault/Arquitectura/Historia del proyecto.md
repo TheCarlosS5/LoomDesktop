@@ -102,6 +102,10 @@ Resumen de los hitos de `docs/BITACORA.md`; los detalles están allí.
     abajo, [[shell_layout]]); colores y números del reloj HyperOS. Investigación en
     `docs/PERSONALIZACION.md`.
 
+19. **2026-12-16** · v1.9.0: `Win+X` ([[quick_link_menu]]), `Win+R` y `Win+V` abren Loom
+    ([[start_blocker]], [[sidebar_left]]); perfiles `.loomprofile` ([[profiles]]); formas de iconos del
+    [[dock]]; fuentes de Loom y paralaje en el reloj HyperOS ([[widgets]], [[type_engine]]).
+
 **Meta a largo plazo (nivel crDroid):**
 - Personalización profunda tipo Custom ROM: más relojes, más widgets, tonos de notificación, barra
   superior configurable (activar/reordenar elementos) y **pantalla de apagado centrada estilo

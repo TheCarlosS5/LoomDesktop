@@ -36,7 +36,21 @@ queda por debajo de todas las apps.
   - Los dígitos son contornos de glifo de Bahnschrift Bold Condensed (`GetGlyphRunOutline`), unidos
     con `Outline()`.
   - Ajustes: `clockDepth`, `depthCover`, `clockTone` y `clockFont` ([[settings]]).
-  - Las fuentes: Bahnschrift Bold Condensed, Bahnschrift Light y Segoe UI Variable Display Bold. La
-    caché de contornos se invalida con el texto o la fuente.
+  - Las fuentes (`ClockFace`):
+    - de Windows: Bahnschrift Bold Condensed, Bahnschrift Light y Segoe UI Variable Display Bold;
+    - de Loom (v1.9.0, por [[type_engine]] `FontFace`): Google Sans Flex, Doto, Playfair Display,
+      Audiowide, Syne y Space Grotesk.
+  - La caché de contornos se invalida con el texto o la fuente.
+- **Paralaje** (v1.9.0, #65, `SetParallax`, `TickParallax`):
+  - un temporizador en la ventana de mensajes (250 ms; 33 ms mientras el cursor se mueve) calcula
+    `parallax_`, de hasta 9 DIP en contra del puntero y suavizado;
+  - solo cuando el primer plano es el escritorio (`Progman`/`WorkerW`) o Loom;
+  - `OnRender` traslada el reloj (las dos pasadas) pero no `DrawDepthLayer`.
+- **`FileText()` / `ReplaceAll(json)`** (v1.9.0, [[profiles]]):
+  - `FileText()` es el `widgets.json` que escribe `Save()`.
+  - `ReplaceAll(json)` cierra el editor, quita todos los widgets y guarda el JSON en `replacement_`.
+    Un temporizador de 900 ms en la ventana de mensajes lo escribe y lo carga
+    (`LoadReplacement`), cuando Explorer ya movió el área de trabajo. Mientras hay reemplazo
+    pendiente, `Save()` no escribe.
 - **`WidgetEditor`:** modo para colocarlos. Mientras dura, los widgets van al frente y se arrastran.
   Se abre desde [[settings_window]].

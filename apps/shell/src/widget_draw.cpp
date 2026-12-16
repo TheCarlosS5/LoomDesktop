@@ -1,6 +1,8 @@
 // Drawing of each desktop widget type.
 #include "widgets.h"
 #include "seasonal.h"
+#include "settings.h"
+#include "loom/m3e/text/type_engine.h"
 
 #include "loom/m3e/render/gpu.h"
 
@@ -364,32 +366,47 @@ void WidgetWindow::DrawClock(Painter& p, D2D1_RECT_F r) {
 
 namespace {
 
-/// The HyperOS clocks' digits, from fonts every Windows 10/11 has:
-/// 0 Bahnschrift Bold Condensed (tall and narrow, as HyperOS), 1 Bahnschrift Light (thin, as iOS),
-/// 2 Segoe UI Variable Display Bold (round and heavy, as One UI).
+/// The HyperOS clocks' digits (settings `clockFont`, see kClockFontCount):
+/// 0-2 from fonts every Windows 10/11 has: Bahnschrift Bold Condensed (tall and narrow, as HyperOS),
+/// Bahnschrift Light (thin, as iOS), Segoe UI Variable Display Bold (round and heavy, as One UI);
+/// 3-8 from the fonts Loom ships (assets/fonts): Google Sans Flex (Pixel), Doto (dot matrix, as
+/// Nothing OS), Playfair Display (serif), Audiowide (futuristic), Syne (bold) and Space Grotesk.
 Microsoft::WRL::ComPtr<IDWriteFontFace> ClockFace(int font) {
     struct Spec {
         const wchar_t* family;
         DWRITE_FONT_WEIGHT weight;
         DWRITE_FONT_STRETCH stretch;
+        bool loom;  // one of Loom's fonts (private collection)
     };
-    static const Spec kSpecs[3] = {{L"Bahnschrift", DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_CONDENSED},
-                                   {L"Bahnschrift", DWRITE_FONT_WEIGHT_LIGHT, DWRITE_FONT_STRETCH_NORMAL},
-                                   {L"Segoe UI Variable Display", DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_NORMAL}};
-    font = std::clamp(font, 0, 2);
-    static Microsoft::WRL::ComPtr<IDWriteFontFace> faces[3];
-    static bool tried[3] = {};
+    static const Spec kSpecs[kClockFontCount] = {
+        {L"Bahnschrift", DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_CONDENSED, false},
+        {L"Bahnschrift", DWRITE_FONT_WEIGHT_LIGHT, DWRITE_FONT_STRETCH_NORMAL, false},
+        {L"Segoe UI Variable Display", DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_NORMAL, false},
+        {L"Google Sans Flex", DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_NORMAL, true},
+        {L"Doto", DWRITE_FONT_WEIGHT_BLACK, DWRITE_FONT_STRETCH_NORMAL, true},
+        {L"Playfair Display", DWRITE_FONT_WEIGHT_EXTRA_BOLD, DWRITE_FONT_STRETCH_NORMAL, true},
+        {L"Audiowide", DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STRETCH_NORMAL, true},
+        {L"Syne", DWRITE_FONT_WEIGHT_EXTRA_BOLD, DWRITE_FONT_STRETCH_NORMAL, true},
+        {L"Space Grotesk", DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_NORMAL, true},
+    };
+    font = std::clamp(font, 0, kClockFontCount - 1);
+    static Microsoft::WRL::ComPtr<IDWriteFontFace> faces[kClockFontCount];
+    static bool tried[kClockFontCount] = {};
     Microsoft::WRL::ComPtr<IDWriteFontFace>& face = faces[font];
     if (tried[font]) return face;
     tried[font] = true;
     const Spec& spec = kSpecs[font];
+    if (spec.loom) {
+        face = TypeEngine::Get().FontFace(spec.family, static_cast<float>(spec.weight));
+        if (face) return face;  // else: the condensed face below
+    }
     Microsoft::WRL::ComPtr<IDWriteFactory> dw;
     if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(dw.GetAddressOf())))) {
         return face;
     }
     Microsoft::WRL::ComPtr<IDWriteFontCollection> fonts;
     if (FAILED(dw->GetSystemFontCollection(&fonts))) return face;
-    for (const wchar_t* family : {spec.family, L"Bahnschrift", L"Segoe UI"}) {
+    for (const wchar_t* family : {spec.loom ? L"Bahnschrift" : spec.family, L"Bahnschrift", L"Segoe UI"}) {
         UINT32 index = 0;
         BOOL exists = FALSE;
         if (FAILED(fonts->FindFamilyName(family, &index, &exists)) || !exists) continue;

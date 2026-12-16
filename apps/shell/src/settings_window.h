@@ -69,6 +69,9 @@ public:
     std::function<void()> on_depth_add_clock;
     /// "Open the welcome wizard" (Style page).
     std::function<void()> on_open_welcome;
+    /// Profiles (Style page): save the whole look to a .loomprofile file, or load one.
+    std::function<void()> on_export_profile;
+    std::function<void()> on_import_profile;
     /// The depth status changed (analysis done, download progress): redraw if on screen.
     void OnDepthChanged() {
         if (IsVisible()) RequestFrame();
