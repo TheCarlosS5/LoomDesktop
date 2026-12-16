@@ -80,6 +80,8 @@ LoomSettings ParseSettings(std::string_view text) {
     ReadBool(j, "edgeSliders", s.edge_sliders);
     ReadBool(j, "lyrics", s.lyrics);
     ReadInt(j, "widgetShadow", s.widget_shadow, 0, 3);
+    ReadBool(j, "clockDepth", s.clock_depth);
+    ReadInt(j, "depthCover", s.depth_cover, 0, 80);
     ReadBool(j, "widgetGrid", s.widget_grid);
     if (!j["leftTabs"].IsNull()) s.left_tabs = j["leftTabs"].str(s.left_tabs);
     ReadBool(j, "dockEnabled", s.dock_enabled);
@@ -143,6 +145,8 @@ std::string SerializeSettings(const LoomSettings& s) {
     out += "  \"edgeSliders\": " + Bool(s.edge_sliders) + ",\n";
     out += "  \"lyrics\": " + Bool(s.lyrics) + ",\n";
     out += "  \"widgetShadow\": " + std::to_string(s.widget_shadow) + ",\n";
+    out += "  \"clockDepth\": " + Bool(s.clock_depth) + ",\n";
+    out += "  \"depthCover\": " + std::to_string(s.depth_cover) + ",\n";
     out += "  \"widgetGrid\": " + Bool(s.widget_grid) + ",\n";
     out += "  \"leftTabs\": " + core::JsonQuote(std::string_view(s.left_tabs)) + ",\n";
     out += "  \"dockEnabled\": " + Bool(s.dock_enabled) + ",\n";

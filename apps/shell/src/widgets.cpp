@@ -57,7 +57,7 @@ const char* TypeName(WidgetType t) {
 
 int StyleCount(WidgetType t) {
     switch (t) {
-        case WidgetType::Clock: return 10;
+        case WidgetType::Clock: return 13;
         case WidgetType::Photo: return 3;
         case WidgetType::Resources: return 2;
         case WidgetType::Music: return 3;
@@ -139,8 +139,11 @@ D2D1_SIZE_F WidgetWindow::ContentSize() const {
                 {290, 300},  // 7: LMO Cabin Sketch
                 {360, 216},  // 8: LMO Editorial Serif (Playfair)
                 {380, 182},  // 9: LMO Special Elite Typewriter
+                {760, 330},  // 10: HyperOS giant (condensed digits, vertical date)
+                {470, 600},  // 11: HyperOS stacked (hours over minutes)
+                {760, 360},  // 12: HyperOS outline
             };
-            return sizes[std::clamp(config.style, 0, 9)];
+            return sizes[std::clamp(config.style, 0, 12)];
         }
         case WidgetType::Photo:
             return config.style == 2 ? D2D1::SizeF(360, 240) : D2D1::SizeF(240, 240);
@@ -277,7 +280,264 @@ bool WidgetWindow::OnMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
         }
     }
     if (msg == WM_DISPLAYCHANGE || msg == WM_DPICHANGED) Place();
+    // A new wallpaper (Windows' settings, Loom's carousel) or resolution: a new depth scene.
+    if ((msg == WM_SETTINGCHANGE && wp == SPI_SETDESKWALLPAPER) || msg == WM_DISPLAYCHANGE) owner_.RefreshDepth(false);
     return false;
+}
+
+SIZE WidgetWindow::ContentPixels() const {
+    const float s = DpiScale();
+    const D2D1_SIZE_F size = ContentSize();
+    return SIZE{static_cast<LONG>(std::ceil(size.width * config.scale * s)), static_cast<LONG>(std::ceil(size.height * config.scale * s))};
+}
+
+void WidgetWindow::DrawDepthLayer(ID2D1DeviceContext5* ctx) {
+    if (!owner_.DepthOn() || dragging_ || resizing_) return;
+    const auto scene = owner_.DepthScene();
+    if (!scene) return;
+    RECT wr{};
+    if (!GetWindowRect(Hwnd(), &wr)) return;
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
+    RECT area = wr;
+    OffsetRect(&area, -mi.rcMonitor.left, -mi.rcMonitor.top);
+    // Same scene, place, cover and GPU device: the layer is still good.
+    uint64_t key = 1469598103934665603ull;
+    const auto mix = [&key](uint64_t v) { key = (key ^ v) * 1099511628211ull; };
+    mix(scene->stamp), mix(reinterpret_cast<uintptr_t>(scene.get())), mix(static_cast<uint64_t>(owner_.DepthCover() * 1000.0f));
+    mix(static_cast<uint32_t>(area.left)), mix(static_cast<uint32_t>(area.top)), mix(static_cast<uint32_t>(area.right)),
+        mix(static_cast<uint32_t>(area.bottom));
+    const uint64_t gen = GpuContext::Get().Generation();
+    if (key != depth_key_ || gen != depth_generation_) {
+        depth_key_ = key;
+        depth_generation_ = gen;
+        depth_bitmap_.Reset();
+        const sys::depth::Layer layer = sys::depth::ForegroundLayer(*scene, area, owner_.DepthCover());
+        if (layer.covered > 0.0005f) {
+            const int lw = layer.area.right - layer.area.left, lh = layer.area.bottom - layer.area.top;
+            const auto props =
+                D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+            ctx->CreateBitmap(D2D1::SizeU(static_cast<UINT32>(lw), static_cast<UINT32>(lh)), layer.pixels.data(), static_cast<UINT32>(lw) * 4,
+                              props, &depth_bitmap_);
+            depth_area_ = layer.area;
+            OffsetRect(&depth_area_, -area.left, -area.top);
+        }
+    }
+    if (!depth_bitmap_) return;
+    const float s = DpiScale();
+    const D2D1_RECT_F dest = D2D1::RectF(depth_area_.left / s, depth_area_.top / s, depth_area_.right / s, depth_area_.bottom / s);
+    ctx->DrawBitmap(depth_bitmap_.Get(), dest, 1.0f, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Depth effect (owner side)
+
+namespace {
+constexpr UINT kMsgDepthReady = WM_APP + 1;
+constexpr UINT kMsgModelProgress = WM_APP + 2;
+constexpr UINT kMsgModelDone = WM_APP + 3;
+constexpr UINT_PTR kDepthCheckTimer = 1;
+}  // namespace
+
+bool DesktopWidgets::HasClock() const {
+    for (const auto& w : widgets_) {
+        if (w->config.type == WidgetType::Clock) return true;
+    }
+    return false;
+}
+
+void DesktopWidgets::EnsureDepthSink() {
+    if (depth_sink_) return;
+    WNDCLASSEXW wc{sizeof(wc)};
+    wc.lpfnWndProc = DepthSinkProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"LoomDesktop.DepthSink";
+    RegisterClassExW(&wc);
+    depth_sink_ = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, this);
+    // The wallpaper may also change without a broadcast (slideshows): a cheap look every 30 s.
+    if (depth_sink_) SetTimer(depth_sink_, kDepthCheckTimer, 30000, nullptr);
+}
+
+LRESULT CALLBACK DesktopWidgets::DepthSinkProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_NCCREATE) {
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams));
+    }
+    auto* self = reinterpret_cast<DesktopWidgets*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (!self) return DefWindowProcW(hwnd, msg, wp, lp);
+    switch (msg) {
+        case kMsgDepthReady: {
+            if (self->depth_thread_.joinable()) self->depth_thread_.join();
+            self->depth_building_ = false;
+            {
+                std::lock_guard lock(self->depth_mu_);
+                if (self->depth_result_) self->depth_scene_ = std::move(self->depth_result_);
+            }
+            for (auto& w : self->widgets_) {
+                if (w->config.type == WidgetType::Clock) w->InvalidateDepth();
+            }
+            if (self->place_pending_ && self->depth_scene_) {
+                WidgetWindow* target = self->place_pending_;
+                self->place_pending_ = nullptr;
+                for (auto& w : self->widgets_) {
+                    if (w.get() == target) self->PlaceClocksInSky(target);  // still there
+                }
+            }
+            if (self->on_depth_status) self->on_depth_status();
+            if (self->depth_again_) {
+                self->depth_again_ = false;
+                self->RefreshDepth(false);
+            }
+            return 0;
+        }
+        case kMsgModelProgress:
+            self->model_done_ = static_cast<uint64_t>(wp) * 1024;
+            if (self->on_depth_status) self->on_depth_status();
+            return 0;
+        case kMsgModelDone:
+            if (self->model_thread_.joinable()) self->model_thread_.join();
+            self->model_downloading_ = false;
+            if (wp) self->RefreshDepth(true);
+            if (self->on_depth_status) self->on_depth_status();
+            return 0;
+        case WM_TIMER:
+            if (wp == kDepthCheckTimer) self->RefreshDepth(false);
+            return 0;
+        default: break;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+void DesktopWidgets::SetDepth(bool on, int cover_percent) {
+    cover_percent = std::clamp(cover_percent, 0, 80);
+    if (on == depth_on_ && cover_percent == depth_cover_) return;
+    depth_on_ = on;
+    depth_cover_ = cover_percent;
+    if (on) RefreshDepth(false);
+    for (auto& w : widgets_) {
+        if (w->config.type == WidgetType::Clock) w->InvalidateDepth();
+    }
+    if (on_depth_status) on_depth_status();
+}
+
+void DesktopWidgets::RefreshDepth(bool force) {
+    if (!depth_on_ || !HasClock()) return;
+    EnsureDepthSink();
+    if (depth_building_) {
+        depth_again_ = depth_again_ || force;
+        return;
+    }
+    const uint64_t stamp = sys::depth::CurrentStamp();
+    const bool ai_now = sys::depth::ModelReady();
+    if (!force && depth_scene_ && stamp == depth_stamp_ && depth_scene_->ai == ai_now) return;
+    depth_stamp_ = stamp;
+    depth_building_ = true;
+    if (depth_thread_.joinable()) depth_thread_.join();
+    const HWND sink = depth_sink_;
+    depth_thread_ = std::thread([this, sink] {
+        const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        auto scene = sys::depth::BuildScene(&depth_cancel_);
+        {
+            std::lock_guard lock(depth_mu_);
+            depth_result_ = std::move(scene);
+        }
+        if (SUCCEEDED(co)) CoUninitialize();
+        PostMessageW(sink, kMsgDepthReady, 0, 0);
+    });
+    if (on_depth_status) on_depth_status();
+}
+
+void DesktopWidgets::DownloadDepthModel() {
+    if (model_downloading_ || sys::depth::ModelReady()) {
+        RefreshDepth(true);
+        return;
+    }
+    EnsureDepthSink();
+    if (model_thread_.joinable()) model_thread_.join();
+    model_downloading_ = true;
+    model_done_ = 0;
+    depth_error_.clear();
+    const HWND sink = depth_sink_;
+    model_thread_ = std::thread([this, sink] {
+        std::wstring error;
+        const bool ok = sys::depth::DownloadModel(
+            [sink](uint64_t done, uint64_t) { PostMessageW(sink, kMsgModelProgress, static_cast<WPARAM>(done / 1024), 0); }, &depth_cancel_,
+            &error);
+        if (!ok) {
+            std::lock_guard lock(depth_mu_);
+            depth_error_ = error;
+            loom::core::LogWarn(L"Depth model download failed: " + error);
+        }
+        PostMessageW(sink, kMsgModelDone, ok ? 1 : 0, 0);
+    });
+    if (on_depth_status) on_depth_status();
+}
+
+bool DesktopWidgets::PlaceClocksInSky(WidgetWindow* only) {
+    const auto scene = depth_scene_;
+    if (!scene) return false;
+    WidgetWindow* w = only;
+    if (!w) {
+        LONG best = 0;
+        for (auto& c : widgets_) {
+            if (!c->DepthStyle()) continue;
+            const SIZE size = c->ContentPixels();
+            if (size.cx * size.cy > best) best = size.cx * size.cy, w = c.get();
+        }
+    }
+    if (!w) return false;
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
+    const SIZE size = w->ContentPixels();
+    POINT at{};
+    if (!sys::depth::SuggestPlace(*scene, size.cx, size.cy, std::max(0.15f, DepthCover()), &at)) return false;
+    // Below Loom's bar: the work area starts there.
+    w->config.x = mi.rcMonitor.left + at.x;
+    w->config.y = std::max<int>(mi.rcWork.top + 8, mi.rcMonitor.top + at.y);
+    w->Place();
+    w->InvalidateDepth();
+    Save();
+    return true;
+}
+
+void DesktopWidgets::AddDepthClock() {
+    graveyard_.clear();
+    WidgetConfig c;
+    c.type = WidgetType::Clock;
+    c.style = 10;
+    auto w = std::make_unique<WidgetWindow>(*this, std::move(c));
+    if (!w->Init(dpi_)) return;
+    if (editing_) w->SetEditing(true);
+    WidgetWindow* added = w.get();
+    widgets_.push_back(std::move(w));
+    Save();
+    if (!depth_on_) return;
+    if (depth_scene_ && !depth_building_) {
+        PlaceClocksInSky(added);
+    } else {
+        place_pending_ = added;
+        RefreshDepth(false);
+    }
+}
+
+std::wstring DesktopWidgets::DepthStatus() const {
+    const bool es = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
+    if (!depth_on_) return es ? L"Desactivado" : L"Off";
+    if (model_downloading_) {
+        const int pct = static_cast<int>(model_done_ * 100 / 27258801ull);
+        return (es ? L"Descargando la IA de profundidad… " : L"Downloading the depth AI… ") + std::to_wstring(std::min(pct, 100)) + L" %";
+    }
+    if (!HasClock()) return es ? L"Añade un reloj al escritorio para verlo" : L"Add a clock to the desktop to see it";
+    if (depth_building_) return es ? L"Analizando el fondo de pantalla…" : L"Analyzing the wallpaper…";
+    std::wstring error;
+    {
+        std::lock_guard lock(const_cast<std::mutex&>(depth_mu_));
+        error = depth_error_;
+    }
+    if (!error.empty()) return (es ? L"No se pudo descargar la IA: " : L"Could not download the AI: ") + error;
+    if (!depth_scene_) return es ? L"No se pudo leer el fondo de pantalla" : L"Could not read the wallpaper";
+    if (depth_scene_->ai) return es ? L"IA local: el reloj queda detrás de lo cercano del fondo" : L"Local AI: the clock sits behind what is near";
+    return es ? L"Sin IA: detrás del paisaje bajo el cielo (descarga la IA para fotos con personas, animales u objetos)"
+              : L"Without AI: behind the landscape under the sky (download the AI for people, animals or objects)";
 }
 
 WidgetWindow::Hot WidgetWindow::HitTest(float x, float y) const {
@@ -465,6 +725,14 @@ void WidgetWindow::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     }
     hot_scaled_ = false;
     ctx->SetTransform(old);
+    if (DepthStyle()) {
+        DrawDepthLayer(ctx);
+        if (config.style >= 10) {
+            ctx->SetTransform(D2D1::Matrix3x2F::Scale(config.scale, config.scale, D2D1::Point2F(kMargin, kMargin)) * old);
+            DrawBigClock(p, r, config.style, true);
+            ctx->SetTransform(old);
+        }
+    }
     const D2D1_RECT_F outer = D2D1::RectF(kMargin, kMargin, kMargin + size.width * config.scale, kMargin + size.height * config.scale);
     if (edit_reveal_.value > 0.01f) DrawEditChrome(p, outer);
 }
@@ -644,6 +912,13 @@ void CALLBACK OnDesktopMinimizeEvent(HWINEVENTHOOK, DWORD, HWND, LONG id_object,
 DesktopWidgets::DesktopWidgets(Services& services) : services_(services) {}
 
 DesktopWidgets::~DesktopWidgets() {
+    depth_cancel_ = true;
+    if (depth_thread_.joinable()) depth_thread_.join();
+    if (model_thread_.joinable()) model_thread_.join();
+    if (depth_sink_) {
+        DestroyWindow(depth_sink_);
+        depth_sink_ = nullptr;
+    }
     if (reorder_hook_) {
         UnhookWinEvent(reorder_hook_);
         reorder_hook_ = nullptr;
@@ -1027,6 +1302,7 @@ void DesktopWidgets::Remove(WidgetWindow* widget) {
     const auto it = std::find_if(widgets_.begin(), widgets_.end(), [&](const auto& w) { return w.get() == widget; });
     if (it == widgets_.end()) return;
     (*it)->Hide();
+    if (place_pending_ == widget) place_pending_ = nullptr;
     // Destroyed later: this runs inside the widget's own click handler.
     graveyard_.push_back(std::move(*it));
     widgets_.erase(it);

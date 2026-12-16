@@ -12,11 +12,15 @@
 #include "loom/sys/image_decode.h"
 #include "loom/sys/media.h"
 #include "loom/sys/system_info.h"
+#include "loom/sys/wallpaper_depth.h"
 
 #include <wrl/client.h>
 
+#include <atomic>
 #include <functional>
 #include <map>
+#include <mutex>
+#include <thread>
 #include <memory>
 #include <string>
 #include <vector>
@@ -65,6 +69,24 @@ public:
     void Redraw() { RequestFrame(); }
     /// Re-reads the photo (after the path changed).
     void ReloadPhoto();
+    /// The wallpaper's scene or the depth settings changed: rebuild the layer drawn over the clock.
+    void InvalidateDepth() {
+        depth_key_ = 0;
+        RequestFrame();
+    }
+    /// Cached outline of a clock's digits (HyperOS styles).
+    struct Glyphs {
+        std::wstring text;
+        float em = 0.0f;
+        Microsoft::WRL::ComPtr<ID2D1PathGeometry> geo;
+        D2D1_RECT_F bounds{};
+    };
+    /// Clock styles the scene may cover: bare digits, no card behind them.
+    [[nodiscard]] bool DepthStyle() const noexcept {
+        return config.type == WidgetType::Clock && (config.style <= 1 || config.style >= 10);
+    }
+    /// Content size in physical pixels (without the margin), for placing it.
+    [[nodiscard]] SIZE ContentPixels() const;
     void UpdateTimer();
     WidgetConfig config;
 
@@ -121,6 +143,16 @@ private:
     void TimerFinished();
     [[nodiscard]] int TimerRemainingMs() const;
     void DrawEditChrome(m3e::Painter& p, D2D1_RECT_F r);
+    /// HyperOS-style clocks: giant condensed digits from glyph outlines.
+    /// `labels`: the date and weekday, drawn after the depth layer so the scene never hides them.
+    void DrawBigClock(m3e::Painter& p, D2D1_RECT_F r, int style, bool labels);
+    /// Depth effect: the parts of the wallpaper in front of the clock, drawn over it.
+    void DrawDepthLayer(ID2D1DeviceContext5* ctx);
+    Glyphs glyphs_[3];
+    Microsoft::WRL::ComPtr<ID2D1Bitmap1> depth_bitmap_;
+    RECT depth_area_{};  // window pixels covered by depth_bitmap_
+    uint64_t depth_key_ = 0;
+    uint64_t depth_generation_ = 0;
     ID2D1Bitmap1* Bitmap(ID2D1DeviceContext5* ctx, Microsoft::WRL::ComPtr<ID2D1Bitmap1>& slot, const void* key, const void*& slot_key,
                          uint64_t& slot_gen, int w, int h, const uint8_t* pixels);
 
@@ -239,6 +271,24 @@ public:
     void RefreshWeather();
     Services& services() { return services_; }
 
+    // Depth effect (HyperOS): the clock sits in the wallpaper's scene, behind what is near.
+    void SetDepth(bool on, int cover_percent);
+    [[nodiscard]] bool DepthOn() const noexcept { return depth_on_; }
+    [[nodiscard]] float DepthCover() const noexcept { return depth_cover_ / 100.0f; }
+    [[nodiscard]] std::shared_ptr<const sys::depth::Scene> DepthScene() const { return depth_scene_; }
+    /// Rebuilds the scene in the background if the wallpaper (or `force`) changed.
+    void RefreshDepth(bool force);
+    /// Downloads the depth model (~27 MB, once) and rebuilds the scene with it.
+    void DownloadDepthModel();
+    /// Moves a clock (`only`, or the biggest that the scene can cover) to the sky of the wallpaper,
+    /// partly behind the scene. False if it does not fit anywhere.
+    bool PlaceClocksInSky(WidgetWindow* only = nullptr);
+    /// Adds a giant HyperOS clock and places it in the sky as soon as the scene is ready.
+    void AddDepthClock();
+    /// One line for the settings window: what the depth effect is doing.
+    [[nodiscard]] std::wstring DepthStatus() const;
+    std::function<void()> on_depth_status;
+
 private:
     friend class WidgetEditor;
     void Load();
@@ -267,6 +317,24 @@ private:
     std::unique_ptr<class WidgetGridOverlay> grid_;
     std::unique_ptr<class WidgetEditor> editor_;
     HWINEVENTHOOK reorder_hook_ = nullptr;
+
+    // depth effect
+    [[nodiscard]] bool HasClock() const;
+    void EnsureDepthSink();
+    static LRESULT CALLBACK DepthSinkProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+    bool depth_on_ = false;
+    int depth_cover_ = 30;
+    std::shared_ptr<const sys::depth::Scene> depth_scene_;
+    std::shared_ptr<const sys::depth::Scene> depth_result_;  // handed over by the worker
+    std::mutex depth_mu_;
+    std::thread depth_thread_, model_thread_;
+    std::atomic<bool> depth_cancel_{false};
+    bool depth_building_ = false, depth_again_ = false, model_downloading_ = false;
+    WidgetWindow* place_pending_ = nullptr;
+    uint64_t depth_stamp_ = 0;
+    uint64_t model_done_ = 0;
+    std::wstring depth_error_;
+    HWND depth_sink_ = nullptr;
 };
 
 /// Click-through translucent alignment grid displayed across the desktop while editing widgets.
