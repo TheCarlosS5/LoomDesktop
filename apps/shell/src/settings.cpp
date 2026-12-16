@@ -48,6 +48,10 @@ LoomSettings ParseSettings(std::string_view text) {
     const Json j = Json::Parse(text);
     if (!j.IsObject()) return s;
     if (!j["uiPreset"].IsNull()) s.ui_preset = j["uiPreset"].str("m3e");
+    if (!j["layout"].IsNull()) s.layout = j["layout"].str("classic") == "flipped" ? "flipped" : "classic";
+    // Settings written before the wizard existed belong to someone who already set Loom up.
+    s.setup_done = true;
+    ReadBool(j, "setupDone", s.setup_done);
     ReadBool(j, "dark", s.dark);
     ReadBool(j, "wallpaperColor", s.wallpaper_color);
     const double accent = j["accent"].num(-1);
@@ -116,6 +120,8 @@ LoomSettings ParseSettings(std::string_view text) {
 std::string SerializeSettings(const LoomSettings& s) {
     std::string out = "{\n";
     out += "  \"uiPreset\": " + core::JsonQuote(std::string_view(s.ui_preset)) + ",\n";
+    out += "  \"layout\": " + core::JsonQuote(std::string_view(s.layout)) + ",\n";
+    out += "  \"setupDone\": " + Bool(s.setup_done) + ",\n";
     out += "  \"dark\": " + Bool(s.dark) + ",\n";
     out += "  \"wallpaperColor\": " + Bool(s.wallpaper_color) + ",\n";
     out += "  \"accent\": " + std::to_string(s.accent & 0xFFFFFFu) + ",\n";

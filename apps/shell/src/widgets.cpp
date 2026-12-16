@@ -339,6 +339,13 @@ constexpr UINT kMsgModelDone = WM_APP + 3;
 constexpr UINT_PTR kDepthCheckTimer = 1;
 }  // namespace
 
+bool DesktopWidgets::HasBigClock() const {
+    for (const auto& w : widgets_) {
+        if (w->config.type == WidgetType::Clock && w->config.style >= 10) return true;
+    }
+    return false;
+}
+
 bool DesktopWidgets::HasClock() const {
     for (const auto& w : widgets_) {
         if (w->config.type == WidgetType::Clock) return true;

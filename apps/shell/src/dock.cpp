@@ -32,6 +32,8 @@ constexpr float kElev = iis::sizes::kElevationMargin;  // 10: room for the shado
 constexpr float kGaps = 5.0f;                          // hyprlandGapsOut: gap under the dock
 constexpr float kDockHeight = 60.0f;                   // dock.height
 constexpr float kWindowHeight = kDockHeight + kElev + kGaps;
+/// Hiding slides the dock off its screen edge: down at the bottom, up at the top.
+float SlideDir() { return g_flipped ? -1.0f : 1.0f; }
 constexpr float kPad = 5.0f;
 constexpr float kRowSpacing = 3.0f;
 constexpr float kAppSpacing = 2.0f;
@@ -229,7 +231,9 @@ void DockPreview::Present(const sys::AppEntry& app, int anchor_x, int bottom_y, 
     const int w = static_cast<int>(std::lround((content_w_ + 2 * kElev) * scale));
     const int h = static_cast<int>(std::lround((content_h_ + 2 * kElev) * scale));
     const int x = std::clamp(anchor_x - w / 2, static_cast<int>(work.left), std::max(static_cast<int>(work.left), static_cast<int>(work.right) - w));
-    SetBounds(x, bottom_y - h, w, h);
+    // `bottom_y` is the dock's edge facing the screen: the preview opens above a bottom dock and
+    // below a top one.
+    SetBounds(x, g_flipped ? bottom_y : bottom_y - h, w, h);
     if (!IsVisible()) Show();
     alpha_.SetTarget(1.0f);
     RequestFrame();
@@ -251,7 +255,7 @@ void DockPreview::Update(const sys::AppEntry& app) {
         const int w = static_cast<int>(std::lround((content_w_ + 2 * kElev) * scale));
         const int h = static_cast<int>(std::lround((content_h_ + 2 * kElev) * scale));
         const int cx = (r.left + r.right) / 2;
-        SetBounds(cx - w / 2, r.bottom - h, w, h);
+        SetBounds(cx - w / 2, g_flipped ? r.top : r.bottom - h, w, h);
     }
     RequestFrame();
 }
@@ -419,7 +423,8 @@ void DockContextMenu::Present(const sys::AppEntry& app, int anchor_x, int bottom
     const int h = static_cast<int>(std::lround((content_h_ + 2.0f * kElev) * scale));
     const int x = std::clamp(anchor_x - w / 2, static_cast<int>(work_area.left),
                              std::max(static_cast<int>(work_area.left), static_cast<int>(work_area.right) - w));
-    const int top_y = std::max(static_cast<int>(work_area.top), bottom_y - h);
+    const int top_y = g_flipped ? std::min(static_cast<int>(work_area.bottom) - h, bottom_y)
+                                : std::max(static_cast<int>(work_area.top), bottom_y - h);
     SetBounds(x, top_y, w, h);
     open_ = true;
     alpha_.Snap(0.18f);
@@ -640,7 +645,8 @@ bool Dock::Init(const ii::Colors& colors, bool taskbar_hidden) {
     if (taskbar_hidden || !(sys::AppBar::TaskbarEdge(&auto_hide) == ABE_BOTTOM && auto_hide)) {
         edge_ = std::make_unique<DockEdgeTrigger>(*this);
         const int strip = std::max(2, static_cast<int>(std::lround(2.0f * scale)));
-        if (edge_->Create(L"LoomDesktop Dock Edge", mi.rcWork.left, mi.rcWork.bottom - strip, w, strip, dpi)) {
+        const int edge_y = g_flipped ? mi.rcWork.top : mi.rcWork.bottom - strip;
+        if (edge_->Create(L"LoomDesktop Dock Edge", mi.rcWork.left, edge_y, w, strip, dpi)) {
             edge_->Show();
         }
     }
@@ -750,7 +756,20 @@ void Dock::SetSize(int percent) {
     RequestFrame();
 }
 
+void Dock::ApplyLayout() {
+    if (!Hwnd()) return;
+    if (preview_) preview_->Dismiss();
+    SetMagnify(magnify_pref_);
+    window_width_px_ = 0;
+    Relayout();
+    Reposition();
+    UpdateReveal();
+    RequestFrame();
+}
+
 void Dock::SetMagnify(bool on) {
+    magnify_pref_ = on;
+    on = on && !g_flipped;  // the zoom grows away from the edge: no room under the screen's top
     if (on != magnify_) {
         magnify_ = on;
         if (!on) grown_ = false;
@@ -923,7 +942,8 @@ void Dock::OpenContextMenu(size_t index) {
     const float scale = U();
     const Item& it = items_[index];
     const int anchor = r.left + static_cast<int>(std::lround((it.rect.left + it.rect.right) * 0.5f * scale));
-    const int bottom = r.top + static_cast<int>(std::lround((std::min(it.rect.top, apps_rect_.top) - 4.0f) * scale));
+    const int bottom = g_flipped ? r.top + static_cast<int>(std::lround((kWindowHeight - kGaps + 4.0f) * scale))
+                                 : r.top + static_cast<int>(std::lround((std::min(it.rect.top, apps_rect_.top) - 4.0f) * scale));
     menu_->Present(it.app, anchor, bottom, work_);
     UpdateReveal();
 }
@@ -991,7 +1011,7 @@ void Dock::Reposition() {
         // ii's exclusive zone: the dock minus its shadow margin and bottom gap.
         const int thickness = static_cast<int>(std::lround((kWindowHeight - kElev) * scale));
         RECT area = mi.rcMonitor;
-        const RECT granted = appbar_.ReserveBottom(area, thickness);
+        const RECT granted = g_flipped ? appbar_.ReserveTop(area, thickness) : appbar_.ReserveBottom(area, thickness);
         bottom = granted.bottom;
         GetMonitorInfoW(monitor, &mi);
         // The side panels may use the band beside the dock.
@@ -1003,7 +1023,14 @@ void Dock::Reposition() {
     work_ = mi.rcWork;
     const int win_x = std::clamp(cx - window_width_px_ / 2, static_cast<int>(mi.rcMonitor.left),
                                  static_cast<int>(mi.rcMonitor.right) - window_width_px_);
-    SetBounds(win_x, bottom - h, window_width_px_, h);
+    if (g_flipped) {
+        // At the top: the pill sits kGaps under the work area's top, its shadow margin off screen.
+        const RECT granted = g_dock_reserve;
+        const int top = IsRectEmpty(&granted) ? static_cast<int>(mi.rcWork.top) : static_cast<int>(granted.top);
+        SetBounds(win_x, top + static_cast<int>(std::lround((kGaps - kElev) * scale)), window_width_px_, h);
+    } else {
+        SetBounds(win_x, bottom - h, window_width_px_, h);
+    }
     ApplyHitRegion();
     if (edge_) {
         if (pinned_ || fullscreen_hidden_ || !enabled_) {
@@ -1012,8 +1039,9 @@ void Dock::Reposition() {
             const int strip = std::max(2, static_cast<int>(std::lround(2.0f * DpiScale())));
             const int edge_x = std::clamp(cx - content / 2, static_cast<int>(mi.rcMonitor.left),
                                           static_cast<int>(mi.rcMonitor.right) - content);
-            // Bottom of the work area: the screen edge, or the line just above a bottom taskbar.
-            edge_->SetBounds(edge_x, mi.rcWork.bottom - strip, content, strip);
+            // Bottom of the work area: the screen edge, or the line just above a bottom taskbar
+            // (the top of the screen with the Windows Glass layout).
+            edge_->SetBounds(edge_x, g_flipped ? mi.rcWork.top : mi.rcWork.bottom - strip, content, strip);
             edge_->Show();
         }
     }
@@ -1032,7 +1060,7 @@ RECT Dock::PillScreenRect() const {
     const float w_u = static_cast<float>(wr.right - wr.left) / scale;
     const float h_u = static_cast<float>(wr.bottom - wr.top) / scale;
     const float top_u = h_u - kWindowHeight;
-    const float offset_u = std::round((1.0f - reveal_.value) * kWindowHeight);
+    const float offset_u = std::round((1.0f - reveal_.value) * kWindowHeight) * SlideDir();
     const float bg_w = ContentWidth(true) + 2.0f * kPad;
     const float left_u = std::round((w_u - bg_w) * 0.5f);
     // Inset slightly from the rounded pill corners so snow piles naturally across the flat top edge.
@@ -1060,9 +1088,13 @@ RECT Dock::IconScreenRectFor(HWND hwnd) const {
                     const LONG t = wr.top + static_cast<LONG>(std::lround(item.rect.top * scale));
                     const LONG b = wr.top + static_cast<LONG>(std::lround(item.rect.bottom * scale));
                     // If auto-hidden offscreen, clamp vertically to the bottom edge so Genie still sucks into the dock column.
-                    if (t >= work_.bottom - 8) {
+                    if (!g_flipped && t >= work_.bottom - 8) {
                         const LONG h = std::max<LONG>(32, b - t);
                         return RECT{l, work_.bottom - h - 6, r, work_.bottom - 6};
+                    }
+                    if (g_flipped && b <= work_.top + 8) {
+                        const LONG h = std::max<LONG>(32, b - t);
+                        return RECT{l, work_.top + 6, r, work_.top + 6 + h};
                     }
                     return RECT{l, t, r, b};
                 }
@@ -1074,6 +1106,7 @@ RECT Dock::IconScreenRectFor(HWND hwnd) const {
     MONITORINFO mi{sizeof(mi)};
     GetMonitorInfoW(mon, &mi);
     const LONG cx = (mi.rcMonitor.left + mi.rcMonitor.right) / 2;
+    if (g_flipped) return RECT{cx - 24, mi.rcMonitor.top + 6, cx + 24, mi.rcMonitor.top + 52};
     return RECT{cx - 24, mi.rcMonitor.bottom - 52, cx + 24, mi.rcMonitor.bottom - 6};
 }
 
@@ -1174,7 +1207,8 @@ void Dock::OnTimer(UINT_PTR id) {
                 GetWindowRect(Hwnd(), &r);
                 const float scale = U();
                 const int anchor = r.left + static_cast<int>(std::lround((it.rect.left + it.rect.right) * 0.5f * scale));
-                const int bottom = r.top + static_cast<int>(std::lround((std::min(it.rect.top, apps_rect_.top) - 2.0f) * scale));
+                const int bottom = g_flipped ? r.top + static_cast<int>(std::lround((kWindowHeight - kGaps + 2.0f) * scale))
+                                             : r.top + static_cast<int>(std::lround((std::min(it.rect.top, apps_rect_.top) - 2.0f) * scale));
                 preview_->Present(it.app, anchor, bottom, work_);
             }
         } else if (!preview_hovered_) {
@@ -1284,7 +1318,7 @@ void Dock::ClickApp(size_t index) {
 
 Dock::Hit Dock::HitTest(float x, float y, size_t* index) const {
     const float top = LogicalHeight() / eff_scale_ - kWindowHeight;  // room above the bar while zoomed
-    const float offset = (1.0f - reveal_.value) * kWindowHeight;
+    const float offset = (1.0f - reveal_.value) * kWindowHeight * SlideDir();
     const float bar_top = top + kElev + offset, bar_bottom = top + kWindowHeight - kGaps + offset;
     if (y > bar_bottom) return Hit::None;
     for (size_t i = 0; i < items_.size(); ++i) {
@@ -1592,7 +1626,7 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w_dip, float h_dip) {
     ctx->SetTransform(D2D1::Matrix3x2F::Scale(eff_scale_, eff_scale_) * base);
     const float w = w_dip / eff_scale_, h = h_dip / eff_scale_;
     const float top = h - kWindowHeight;  // room above the bar while the zoom is on
-    const float offset = std::round((1.0f - reveal_.value) * kWindowHeight);
+    const float offset = std::round((1.0f - reveal_.value) * kWindowHeight) * SlideDir();
 
     // Animated content width (presence springs) so apps grow and shrink in place.
     bool any_pinned = false;

@@ -13,6 +13,8 @@ namespace loom::shell {
 struct LoomSettings {
     // Style
     std::string ui_preset = "m3e";    // "m3e" (Material 3 Expressive) or "macos" (macOS / iOS glass)
+    std::string layout = "classic";   // "classic" (bar top, dock bottom) or "flipped" (Windows Glass: bar bottom, dock top); restart
+    bool setup_done = false;          // the welcome wizard ran (an existing settings file without the key counts as done)
     bool dark = true;
     bool wallpaper_color = true;      // seed from the wallpaper; otherwise `accent`
     uint32_t accent = 0xFF6750A4;

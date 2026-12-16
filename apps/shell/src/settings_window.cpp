@@ -1,4 +1,5 @@
 #include "settings_window.h"
+#include "presets.h"
 #include "start_icons.h"
 #include "tones.h"
 
@@ -66,7 +67,7 @@ int IndexOf(const int (&steps)[N], int value) {
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32, kSwGameMode = 33, kSwAltTab = 34;
 constexpr int kSwShellKeys = 106, kSwClockDepth = 107;
 constexpr int kChoiceDepthCover = 78;
-constexpr int kLinkDepth = 120;
+constexpr int kLinkDepth = 120, kLinkWelcome = 125;
 constexpr int kDepthCovers[] = {15, 30, 50};
 constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80, kLinkBar = 90, kLinkSticker = 95, kLinkNotifTest = 98;
 constexpr int kSwUpdAuto = 100, kSwUpdInstall = 101, kSwUpdBeta = 102, kSwFxOpen = 103, kSwFxMin = 104, kSwFxMax = 105;
@@ -383,22 +384,7 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kChoiceDockSize: s.dock_size = kDockSizes[std::clamp(index, 0, 5)]; break;
                     case kChoiceSeason: s.season = kSeasons[std::clamp(index, 0, 2)]; break;
                     case kChoicePreset:
-                        if (index == 1) {
-                            s.ui_preset = "macos";
-                            s.bar_style = 0;
-                            s.bar_transparency = 38;
-                            s.dock_magnify = true;
-                            s.dock_monochrome = false;
-                            s.dock_icon = "apple";
-                            s.window_fx = "macos";
-                        } else {
-                            s.ui_preset = "m3e";
-                            s.bar_style = 0;
-                            s.bar_transparency = 0;
-                            s.dock_magnify = false;
-                            s.dock_icon = "apps";
-                            if (s.window_fx == "macos" || s.window_fx == "genie") s.window_fx = "android";
-                        }
+                        ApplyLookPreset(s, static_cast<LookPreset>(std::clamp(index, 0, kLookPresetCount - 1)));
                         break;
                     case kChoiceBarStyle: s.bar_style = std::clamp(index, 0, 2); break;
                     case kChoiceBarTransp: s.bar_transparency = kBarTransps[std::clamp(index, 0, 4)]; break;
@@ -492,6 +478,12 @@ void SettingsWindow::RunLink(int key) {
             if (on_open_widgets) {
                 Close();
                 on_open_widgets();
+            }
+            break;
+        case kLinkWelcome:
+            if (on_open_welcome) {
+                Close();
+                on_open_welcome();
             }
             break;
         case kLinkDepth + 0:
@@ -796,12 +788,15 @@ void SettingsWindow::DrawStyle(Painter& p, float& y) {
     y = Section(p, y, L"style", T(L"Visual style preset", L"Estilo visual / Preset"));
     y = Choices(p, y, kChoicePreset,
                 {{L"auto_awesome", T(L"Material 3 Expressive", L"Material 3 Expressive")},
-                 {L"laptop_mac", T(L"macOS / iOS Glass", L"macOS / iOS Glass")}},
-                settings_.IsMacOs() ? 1 : 0);
+                 {L"laptop_mac", T(L"macOS / iOS Glass", L"macOS / iOS Glass")},
+                 {L"window", T(L"Windows Glass", L"Windows Glass")},
+                 {L"crop_free", T(L"Minimal", L"Minimalista")}},
+                static_cast<int>(DetectLookPreset(settings_)));
     y = Paragraph(p, y,
-                  T(L"macOS / iOS Glass enables frosted bar & dock, magnification zoom, Apple-style bouncy springs and iOS Dynamic Island pills. You can still tweak any setting freely.",
-                    L"macOS / iOS Glass activa barra y dock traslúcidos, zoom al pasar el ratón, resortes suaves estilo Apple y píldoras Dynamic Island. Puedes seguir ajustando cada opción libremente."),
+                  T(L"macOS / iOS Glass: frosted bar and dock, zoom, Apple springs. Windows Glass: the dock on top and the bar with the music at the bottom, in glass. Minimal: only a floating bar. You can still tweak any setting freely.",
+                    L"macOS / iOS Glass: barra y dock esmerilados, zoom y resortes de Apple. Windows Glass: el dock arriba y la barra con la música abajo, en cristal. Minimalista: solo una barra flotante. Puedes seguir ajustando cada opción libremente."),
                   colors_.subtext, 11.5f);
+    y = Links(p, y, {{L"waving_hand", T(L"Open the welcome wizard", L"Abrir el asistente de bienvenida")}}, kLinkWelcome);
 
     y = Section(p, y + 4.0f, L"palette", T(L"Theme & colors", L"Tema y colores"));
     y = Choices(p, y, kChoiceMode, {{L"dark_mode", T(L"Dark", L"Oscuro")}, {L"light_mode", T(L"Light", L"Claro")}},

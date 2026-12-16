@@ -178,6 +178,8 @@ add_executable(loom-shell WIN32
     apps/shell/src/osd.cpp
     apps/shell/src/notification_toasts.cpp
     apps/shell/src/power_overlay.cpp
+    apps/shell/src/presets.cpp
+    apps/shell/src/welcome_wizard.cpp
     apps/shell/src/top_hub.cpp
     apps/shell/src/wallpaper_carousel.cpp
     apps/shell/src/window_fx.cpp

@@ -285,6 +285,8 @@ public:
     bool PlaceClocksInSky(WidgetWindow* only = nullptr);
     /// Adds a giant HyperOS clock and places it in the sky as soon as the scene is ready.
     void AddDepthClock();
+    /// A HyperOS clock (styles 10-12) is already on the desktop.
+    [[nodiscard]] bool HasBigClock() const;
     /// One line for the settings window: what the depth effect is doing.
     [[nodiscard]] std::wstring DepthStatus() const;
     std::function<void()> on_depth_status;

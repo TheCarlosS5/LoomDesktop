@@ -1,5 +1,6 @@
 #include "start_menu.h"
 #include "seasonal.h"
+#include "shell_layout.h"
 #include "loom/core/activity.h"
 
 #include "loom/core/log.h"
@@ -100,6 +101,12 @@ void StartMenu::Reposition() {
     const int h = static_cast<int>(std::ceil((kPanelH + kElev * 2) * s));
     const int bottom = std::min<int>(mi.rcWork.bottom, mi.rcMonitor.bottom - static_cast<int>(std::lround(kDockSpace * s)));
     const int x = (mi.rcMonitor.left + mi.rcMonitor.right - w) / 2;
+    if (g_flipped) {
+        // Dock at the top: the menu opens under it.
+        const int top = std::max<int>(mi.rcWork.top, mi.rcMonitor.top + static_cast<int>(std::lround(kDockSpace * s)));
+        SetBounds(x, top - static_cast<int>(std::lround(kElev * s)), w, h);
+        return;
+    }
     SetBounds(x, bottom - h + static_cast<int>(std::lround(kElev * s)), w, h);
 }
 
@@ -680,7 +687,9 @@ void StartMenu::OnRender(ID2D1DeviceContext5* ctx, float w, float h) {
     // Anchored at the bottom (above the dock); the top follows the body's height.
     const float body_h = std::max(kCellH, body_h_.value);
     const float panel_h = kPanelH - kBodyH + body_h;
-    panel_ = D2D1::RectF(kElev, h - kElev - panel_h + dy, w - kElev, h - kElev + dy);
+    // With the dock on top (Windows Glass) it hangs from the top and slides down instead.
+    panel_ = g_flipped ? D2D1::RectF(kElev, kElev - dy, w - kElev, kElev + panel_h - dy)
+                       : D2D1::RectF(kElev, h - kElev - panel_h + dy, w - kElev, h - kElev + dy);
 
     p.PushOpacity(std::min(1.0f, v * 1.4f));
     const float rad = macos_mode_ ? 24.0f : kRadius;

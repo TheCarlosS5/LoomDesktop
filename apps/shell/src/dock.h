@@ -144,6 +144,8 @@ public:
 
     /// `taskbar_hidden`: Loom hid Explorer's taskbar, so the bottom edge is free for the dock.
     bool Init(const m3e::ii::Colors& colors, bool taskbar_hidden);
+    /// The screen edge changed (`g_flipped`, Windows Glass layout): move to it now.
+    void ApplyLayout();
     void SetColors(const m3e::ii::Colors& colors);
     void SetForeground(const sys::ActiveWindowInfo& info);
     void SetFullscreenHidden(bool hidden);
@@ -290,6 +292,7 @@ private:
     float eff_scale_ = 1.0f;  // <= size_; shrinks automatically so many apps never overflow the monitor
     float mag_gain_ = 1.0f;   // 0..1 taper on magnification width when near full monitor width
     bool magnify_ = false;
+    bool magnify_pref_ = false;  // the user's choice; off while the dock is at the top
     bool christmas_ = false;
     bool macos_mode_ = false;
     bool dark_ = true;
