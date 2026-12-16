@@ -64,6 +64,10 @@ int IndexOf(const int (&steps)[N], int value) {
 }
 
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32, kSwGameMode = 33, kSwAltTab = 34;
+constexpr int kSwShellKeys = 106, kSwClockDepth = 107;
+constexpr int kChoiceDepthCover = 78;
+constexpr int kLinkDepth = 120;
+constexpr int kDepthCovers[] = {15, 30, 50};
 constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80, kLinkBar = 90, kLinkSticker = 95, kLinkNotifTest = 98;
 constexpr int kSwUpdAuto = 100, kSwUpdInstall = 101, kSwUpdBeta = 102, kSwFxOpen = 103, kSwFxMin = 104, kSwFxMax = 105;
 constexpr int kLinkUpdate = 110;  // 110..119: the Updates page's buttons (see update_actions_)
@@ -334,6 +338,8 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kSwTaskbar: s.hide_taskbar = !s.hide_taskbar; break;
                     case kSwHotkey: s.launcher_hotkey = !s.launcher_hotkey; break;
                     case kSwStart: s.replace_start = !s.replace_start; break;
+                    case kSwShellKeys: s.win_shell_keys = !s.win_shell_keys; break;
+                    case kSwClockDepth: s.clock_depth = !s.clock_depth; break;
                     case kSwAltTab: s.replace_alt_tab = !s.replace_alt_tab; break;
                     case kSwGameMode: s.game_mode = !s.game_mode; break;
                     case kSwDockMagnify: s.dock_magnify = !s.dock_magnify; break;
@@ -399,6 +405,7 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kChoiceBarCenter: s.bar_center_mode = std::clamp(index, 0, 1); break;
                     case kChoiceWindowFx: s.window_fx = kWindowFxIds[std::clamp(index, 0, 4)]; break;
                     case kChoiceWidgetShadow: s.widget_shadow = std::clamp(index, 0, 3); break;
+                    case kChoiceDepthCover: s.depth_cover = kDepthCovers[std::clamp(index, 0, 2)]; break;
                     case kChoiceNotifPos: s.notifications_pos = std::clamp(index, 0, 2); break;
                     default: break;
                 }
@@ -486,6 +493,18 @@ void SettingsWindow::RunLink(int key) {
                 Close();
                 on_open_widgets();
             }
+            break;
+        case kLinkDepth + 0:
+            if (on_depth_add_clock) {
+                Close();
+                on_depth_add_clock();
+            }
+            break;
+        case kLinkDepth + 1:
+            if (on_depth_place) on_depth_place();
+            break;
+        case kLinkDepth + 2:
+            if (on_depth_download) on_depth_download();
             break;
         case kLinkNotifTest + 0:
             if (on_test_notification) on_test_notification();
@@ -1125,6 +1144,29 @@ void SettingsWindow::DrawExtras(Painter& p, float& y) {
                     L"Muestra una rejilla translúcida con ajuste magnético al ordenar widgets para dejarlos parejos (también activable en el editor)"),
                   settings_.widget_grid);
     y = Links(p, y, {{L"edit", T(L"Customize widgets", L"Personalizar widgets")}}, kLinkExtras);
+
+    y = Section(p, y + 10.0f, L"landscape", T(L"Depth clock (HyperOS)", L"Reloj con profundidad (HyperOS)"));
+    y = SwitchRow(p, y, kSwClockDepth, T(L"Clock behind the wallpaper's scene", L"Reloj detrás del paisaje del fondo"),
+                  T(L"Mountains, trees or people in front of the desktop clock cover part of it, as on HyperOS lock screens",
+                    L"Montañas, árboles o personas que están delante tapan parte del reloj del escritorio, como en HyperOS"),
+                  settings_.clock_depth);
+    if (settings_.clock_depth) {
+        y = Paragraph(p, y, T(L"How much the scene may cover", L"Cuánto puede tapar el paisaje"), colors_.on_layer1, iis::font_size::kSmallie);
+        int cover = 1;
+        for (int i = 0; i < 3; ++i) {
+            if (settings_.depth_cover == kDepthCovers[i]) cover = i;
+        }
+        y = Choices(p, y + 2.0f, kChoiceDepthCover,
+                    {{L"filter_1", T(L"A little", L"Poco")}, {L"filter_2", T(L"Balanced", L"Equilibrado")}, {L"filter_3", T(L"A lot", L"Mucho")}},
+                    cover);
+        if (depth_status) y = Paragraph(p, y, depth_status(), colors_.subtext, iis::font_size::kSmallie);
+        std::vector<Option> links = {{L"add", T(L"Add a HyperOS clock", L"Añadir reloj HyperOS")},
+                                     {L"auto_awesome", T(L"Place the clock in the sky", L"Colocar el reloj en el cielo")}};
+        if (depth_model_ready && !depth_model_ready()) {
+            links.push_back({L"download", T(L"Download the depth AI (27 MB)", L"Descargar la IA de profundidad (27 MB)")});
+        }
+        y = Links(p, y, links, kLinkDepth);
+    }
 }
 
 void SettingsWindow::DrawSystem(Painter& p, float& y) {
@@ -1159,6 +1201,13 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
                               : T(L"Win opens Loom's Start; Win+Q and Win+S open Loom's Search instead of Windows Search",
                                   L"Win abre el Inicio de Loom; Win+Q y Win+S abren el Buscador de Loom en lugar de la búsqueda de Windows"),
                   settings_.replace_start);
+    if (settings_.replace_start) {
+        y = SwitchRow(p, y, kSwShellKeys, T(L"Windows panels open Loom's (Win+A, Win+N, Win+W, Win+C)",
+                                            L"Los paneles de Windows abren los de Loom (Win+A, Win+N, Win+W, Win+C)"),
+                      T(L"Quick settings and notifications: right panel. Widgets: dashboard. Copilot: AI panel",
+                        L"Configuración rápida y notificaciones: panel derecho. Widgets: tablero. Copilot: panel de IA"),
+                      settings_.win_shell_keys);
+    }
     y = SwitchRow(p, y, kSwAltTab, T(L"Use Loom's Alt+Tab window switcher", L"Usar selector Alt+Tab de Loom"),
                   T(L"Live GPU thumbnails of your open windows in M3E or macOS Glass style",
                     L"Miniaturas en vivo de tus ventanas abiertas con estilo M3E o macOS Glass"),
@@ -1182,6 +1231,12 @@ void SettingsWindow::DrawSystem(Painter& p, float& y) {
         y = ShortcutRow(p, y, L"Win · Ctrl+Esc", T(L"Loom's Start", L"Inicio de Loom"), false);
         y = ShortcutRow(p, y, L"Win+Q · Win+S", T(L"Loom's Search (replaces Windows Search)", L"Buscador de Loom (cubre búsqueda de Windows)"), false);
         y = ShortcutRow(p, y, T(L"Win+Space", L"Win+Espacio"), T(L"Switch keyboard layout (Loom OSD)", L"Cambiar idioma de teclado (aviso de Loom)"), false);
+        if (settings_.win_shell_keys) {
+            y = ShortcutRow(p, y, L"Win+A · Win+N", T(L"Right panel (quick settings, notifications)", L"Panel derecho (ajustes rápidos, notificaciones)"),
+                            false);
+            y = ShortcutRow(p, y, L"Win+W", T(L"Dashboard (weather, calendar, music)", L"Tablero (clima, calendario, música)"), false);
+            y = ShortcutRow(p, y, L"Win+C", T(L"AI panel (instead of Copilot)", L"Panel de IA (en lugar de Copilot)"), false);
+        }
     }
     if (settings_.replace_alt_tab) {
         y = ShortcutRow(p, y, L"Alt+Tab", T(L"Loom window switcher (live thumbnails)", L"Selector de ventanas de Loom (vista en vivo)"), false);

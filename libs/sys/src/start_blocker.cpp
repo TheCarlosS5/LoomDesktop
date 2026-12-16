@@ -13,7 +13,10 @@ constexpr ULONG_PTR kTag = 0x4C4F4F4D;  // 'LOOM': our own injected keys pass un
 
 constexpr UINT kRenewHook = WM_APP + 64;
 
-enum class EmitKind { StartTrigger, RecoverStart, PowerTrigger, SearchTrigger, AltTabTrigger, LangTrigger, ComboStart, SingleKey };
+enum class EmitKind { StartTrigger, RecoverStart, PowerTrigger, SearchTrigger, AltTabTrigger, LangTrigger, ShellTap, ComboStart, SingleKey };
+
+// Bits of HookState::shell_keys.
+constexpr uint32_t kShellPanel = 1, kShellWidgets = 2, kShellAi = 4;
 
 struct EmitTask {
     EmitKind kind = EmitKind::StartTrigger;
@@ -44,6 +47,7 @@ struct HookState {
     std::atomic<bool> ctrl_esc{false};
     std::atomic<bool> search{false};
     std::atomic<bool> language{false};
+    std::atomic<uint32_t> shell_keys{0};
     std::atomic<HWND> alt_tab_hwnd{nullptr};
     std::atomic<HWND> lock_key_hwnd{nullptr};
     std::atomic<ULONGLONG> last_combo{0};
@@ -167,6 +171,10 @@ void StartBlocker::SetReplaceStart(bool on, bool ctrl_esc, bool search, bool lan
     g_state.replace_start.store(on);
 }
 
+void StartBlocker::SetShellKeys(bool panel, bool widgets, bool ai) noexcept {
+    g_state.shell_keys.store((panel ? kShellPanel : 0u) | (widgets ? kShellWidgets : 0u) | (ai ? kShellAi : 0u));
+}
+
 void StartBlocker::SetAltTabTarget(HWND hwnd) noexcept {
     g_state.alt_tab_hwnd.store(hwnd);
     if (!hwnd) g_state.alt_tab_active.store(0);
@@ -203,6 +211,8 @@ void StartBlocker::EmitLoop() {
             EmitTap(StartBlocker::kAltTabTriggerVk);
         } else if (task.kind == EmitKind::LangTrigger) {
             EmitTap(StartBlocker::kLangTriggerVk);
+        } else if (task.kind == EmitKind::ShellTap) {
+            EmitTap(task.key_vk);
         } else if (task.kind == EmitKind::ComboStart) {
             INPUT in[] = {
                 Key(task.win_vk, false),
@@ -437,6 +447,22 @@ LRESULT CALLBACK StartBlocker::Proc(int code, WPARAM wp, LPARAM lp) {
             s.search_swallowed_vk = vk;
             QueueEmit(EmitTask{EmitKind::SearchTrigger});
             return 1;
+        }
+        // Win+A / Win+N / Win+W / Win+C: Loom's panels instead of Windows' flyouts.
+        if (s.replace_start.load() && !modified()) {
+            const uint32_t keys = s.shell_keys.load();
+            UINT tap = 0;
+            if ((vk == 'A' || vk == 'N') && (keys & kShellPanel)) tap = StartBlocker::kPanelTriggerVk;
+            else if (vk == 'W' && (keys & kShellWidgets)) tap = StartBlocker::kWidgetsTriggerVk;
+            else if (vk == 'C' && (keys & kShellAi)) tap = StartBlocker::kAiTriggerVk;
+            if (tap) {
+                s.win_consumed_by_loom = true;
+                s.search_swallowed_vk = vk;
+                EmitTask task{EmitKind::ShellTap};
+                task.key_vk = static_cast<WORD>(tap);
+                QueueEmit(task);
+                return 1;
+            }
         }
         if (s.language.load() && vk == VK_SPACE && !modified()) {
             s.win_consumed_by_loom = true;

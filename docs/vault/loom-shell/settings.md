@@ -36,3 +36,7 @@ así que un archivo viejo o incompleto sigue cargando.
 - Se edita en [[settings_window]]: cada cambio se guarda y se aplica en vivo.
 
 ParseSettings y SerializeSettings se prueban en memoria, incluidos los ocho campos de efectos y actualizaciones.
+- **`winShellKeys`** (v1.8.0, por defecto `true`): `Win+A`/`Win+N`/`Win+W`/`Win+C` abren los paneles
+  de Loom (solo con `replaceStart`).
+- **`clockDepth`** y **`depthCover`** (v1.8.0, `true` y 30): reloj con profundidad de [[widgets]]
+  (estilo HyperOS) y cuánto del reloj puede tapar el paisaje (0–80 %; la configuración ofrece 15/30/50).

@@ -61,6 +61,8 @@ struct LoomSettings {
 
     // Desktop widgets / media
     bool lyrics = false;              // synced lyrics from lrclib.net (sends the song's title and artist)
+    bool clock_depth = true;          // depth effect: desktop clocks behind the wallpaper's scene (HyperOS)
+    int depth_cover = 30;             // how much of a clock the scene may hide, percent (0..80)
     int widget_shadow = 2;            // 0 none, 1 soft, 2 medium, 3 deep
     bool widget_grid = true;          // snap-to-grid + visible alignment grid while editing widgets
     std::string left_tabs = "ai,images,notes,calc,clips,timer";  // Left sidebar tool order (comma-separated ids)
@@ -69,6 +71,7 @@ struct LoomSettings {
     bool hide_taskbar = true;         // applies at the next start
     bool launcher_hotkey = true;      // Alt+Space
     bool replace_start = true;        // Win / Ctrl+Esc / Win+Q / Win+S open Loom instead of Windows
+    bool win_shell_keys = true;       // Win+A/N, Win+W, Win+C open Loom's panels (with replace_start)
     bool replace_alt_tab = true;      // Alt+Tab opens Loom's live DWM window switcher
     bool corner_pill = true;          // Bottom-right floating Show Desktop + Keyboard Language pill
     bool notifications_enabled = true;// Pixel / M3E & macOS Glass floating notification toasts

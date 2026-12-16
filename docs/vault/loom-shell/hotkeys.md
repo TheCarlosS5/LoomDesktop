@@ -25,3 +25,6 @@ Atajos globales con `RegisterHotKey`, sobre una ventana solo de mensajes.
 - **Conflictos:** si otra app ya usa una combinación, no se fuerza. Los ajustes muestran qué app la
   tiene.
 - Windows conserva sus Win+letra.
+- **`kHotkeyPanelWin` / `kHotkeyWidgetsWin` / `kHotkeyAiWin` (#52):** reciben los toques 0x9D/0x9E/0x9F
+  de [[start_blocker]] y abren [[sidebar_right]], [[top_hub]] (Resumen) y [[sidebar_left]]. Se activan
+  con `replaceStart` y `winShellKeys` ([[settings]]).

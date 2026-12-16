@@ -27,6 +27,62 @@ GitHub: una issue por tema (#50–#54), una rama y un PR por cambio.
   - **Verificado:** toast real de Windows (PowerShell, WinRT) con título y cuerpo largos y uno corto, a
     125 % de escala: tarjeta completa con esquinas redondeadas, título en 2 líneas con «…», cuerpo en 4
     líneas enteras con «…»; en el panel derecho, 3 líneas con «…».
+- **Atajos de Windows que abren Loom (#52) (`start_blocker.*`, `hotkeys.h`, `main.cpp`, `settings.*`):**
+  - `Win+Q`/`Win+S` ya abrían el buscador de Loom (v1.7.3). Ahora, con el mismo mecanismo (el gancho
+    traga la combinación y emite un toque de una tecla virtual sin asignar que Loom recibe por
+    `RegisterHotKey`, para tener derecho a pasar al frente): `Win+A`/`Win+N` → panel derecho (0x9D),
+    `Win+W` → tablero (0x9E), `Win+C` → panel de IA (0x9F).
+  - Nueva opción `winShellKeys` (Configuración → Sistema, por defecto activada) y filas en la lista de
+    atajos. Todo vuelve a Windows al salir de Loom (el gancho se detiene).
+  - **Verificado:** combinaciones simuladas con `SendInput` (el gancho solo ignora las suyas, marcadas
+    con `dwExtraInfo`). Cada una abrió su panel de Loom y ningún panel de Windows apareció. Ninguna
+    minimiza otras ventanas.
+- **Reloj con profundidad, estilo HyperOS (#50) (`wallpaper_depth.*`, `widgets.*`, `widget_draw.cpp`):**
+  - **Qué hace:** lo que está cerca en el fondo (montañas, árboles, personas) se vuelve a dibujar
+    encima de los dígitos del reloj, como en la pantalla de bloqueo de Xiaomi HyperOS. La fecha
+    queda siempre encima y legible.
+  - **Investigación:** HyperOS lo hace con segmentación del sujeto en el teléfono. En Windows se
+    probaron 3 caminos en Python antes de escribir C++:
+    - segmentación del cielo (gradiente Lab + relleno desde el borde superior): rápida y sin modelo,
+      buena con montañas y lagos, mala con personas u objetos;
+    - u2netp (objetos destacados): descartado, solo encuentra «el sujeto» y no el paisaje;
+    - **Depth Anything V2 Small** (Apache-2.0, ONNX int8 de 27 MB): acierta con niebla, árboles,
+      piedras, auroras y animales. Elegido.
+  - **Cómo:**
+    - `loom::sys::depth` dibuja el fondo tal como lo muestra Windows (Rellenar, Ajustar, Mosaico, color
+      de fondo).
+    - Calcula la profundidad con **WinML** (incluido en Windows, sin DLL extra): primero la GPU
+      (DirectX), si falla la CPU. Tarda 6–8 s una sola vez por fondo y queda en caché en disco.
+    - Sin el modelo usa la segmentación del cielo.
+    - Para el rectángulo del reloj elige un plano: lo más cercano del `cover` % de ese rectángulo,
+      nunca menos que el cielo (Otsu + 0,04).
+    - Recorta la capa delantera con bordes suaves (filtro guiado) y la dibuja sobre los dígitos.
+  - **El modelo es opcional.** No viene en el instalador: se descarga desde Configuración, fijado por
+    revisión de Hugging Face y SHA-256.
+  - **Tres estilos nuevos de reloj (10–12):** gigante (con pastilla del día), apilado (horas rellenas
+    sobre minutos con contorno) y contorno. Usan contornos de glifo de Bahnschrift Bold Condensed, que
+    viene con Windows.
+  - **Configuración → Extras → Reloj con profundidad:**
+    - activar o desactivar;
+    - cuánto puede tapar (15/30/50 %);
+    - estado;
+    - «Añadir reloj HyperOS» (lo crea y lo coloca solo);
+    - «Colocar el reloj en el cielo»;
+    - descargar la IA.
+  - **Causas de fallos encontrados por el camino:**
+    - `near` es una macro de `windows.h`: el nombre rompió la compilación. Renombrado a `front`.
+    - Las fuentes variables solapan contornos (un «4» es palo más barra): el trazo mostraba
+      rectángulos internos. Se unen con `ID2D1Geometry::Outline` antes de dibujar.
+    - `towupper` no pasa «é» a mayúscula («MIé»). Se usa `LCMapStringEx(LCMAP_UPPERCASE)`.
+    - Colocar en el cielo movía todos los relojes al mismo sitio. Ahora coloca solo uno: el nuevo o
+      el más grande.
+  - **Verificado:**
+    - `loom_depth_test` (CI, sin modelo): Otsu, filtro guiado, cielo, capa y colocación sobre un
+      paisaje sintético.
+    - `loom_depth_smoke` (manual): descarga real con SHA-256 correcto; WinML ejecuta el modelo int8
+      en este equipo (`ai=1`, 518×294) en 6–8 s; capa en 40–50 ms.
+    - En vivo, con el fondo de niebla y pinos, a 125 %: los pinos tapan la parte baja de «4:47» y la
+      fecha queda encima. `ctest` 9/9.
 
 ---
 
