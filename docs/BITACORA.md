@@ -50,6 +50,18 @@ tapando a Windows con Loom. Una issue por tema (#61–#65), una rama y un PR por
   - Si una fuente faltara, el reloj usa la condensada.
   - **Verificado:** las 6 fuentes nuevas, una por una en el reloj gigante sobre el fondo de pinos; en
     todas, los árboles tapan parte de los números.
+- **Forma de los iconos del dock (#63) (`dock.*`, `settings.*`):**
+  - Como los packs de iconos de Android: original, círculo, squircle o cuadrado redondeado
+    (Configuración → Dock → Forma de los iconos).
+  - Cada icono va sobre una placa de esa forma, al 62 % (círculo) o 68 % de su tamaño, para que
+    quepa incluso en el cuadrado inscrito del círculo. Así no hace falta recortarlo.
+  - **Color de la placa:**
+    - M3E: el contenedor tonal del tema (`secondary_container`; `primary_container` con iconos
+      monocromos), como los iconos temáticos de Android;
+    - macOS: blanca, como los iconos de Big Sur.
+  - El squircle es una superelipse de verdad (n = 5), no un rectángulo redondeado: una geometría
+    unitaria en caché (se rehace si cambia el dispositivo de la GPU) que se escala a cada icono.
+  - **Verificado:** las 4 formas en el dock con iconos a color, en M3E y en macOS (placas blancas).
 
 ---
 

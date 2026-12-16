@@ -439,6 +439,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 if (dock_ok) {
                     dock.SetSize(settings.dock_size);
                     dock.SetMagnify(settings.dock_magnify);
+                    dock.SetIconShape(settings.dock_icon_shape);
                     dock.SetChristmas(xmas);
                     dock.SetMacOsMode(macos, dark);
                 }

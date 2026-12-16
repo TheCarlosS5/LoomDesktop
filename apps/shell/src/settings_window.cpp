@@ -66,7 +66,7 @@ int IndexOf(const int (&steps)[N], int value) {
 
 constexpr int kSwTaskbar = 30, kSwHotkey = 31, kSwStart = 32, kSwGameMode = 33, kSwAltTab = 34;
 constexpr int kSwShellKeys = 106, kSwClockDepth = 107;
-constexpr int kChoiceDepthCover = 78, kChoiceClockTone = 79, kChoiceClockFont = 80;
+constexpr int kChoiceDepthCover = 78, kChoiceClockTone = 79, kChoiceClockFont = 80, kChoiceIconShape = 81;
 constexpr int kLinkDepth = 120, kLinkWelcome = 125;
 constexpr int kDepthCovers[] = {15, 30, 50};
 constexpr int kLinkSystem = 40, kLinkAbout = 50, kLinkExtras = 60, kLinkWallpaper = 80, kLinkBar = 90, kLinkSticker = 95, kLinkNotifTest = 98;
@@ -393,6 +393,7 @@ void SettingsWindow::OnPointerUp(PointerButton button, float x, float y) {
                     case kChoiceWidgetShadow: s.widget_shadow = std::clamp(index, 0, 3); break;
                     case kChoiceDepthCover: s.depth_cover = kDepthCovers[std::clamp(index, 0, 2)]; break;
                     case kChoiceClockTone: s.clock_tone = std::clamp(index, 0, 2); break;
+                    case kChoiceIconShape: s.dock_icon_shape = std::clamp(index, 0, 3); break;
                     case kChoiceClockFont: s.clock_font = std::clamp(index, 0, kClockFontCount - 1); break;
                     case kChoiceNotifPos: s.notifications_pos = std::clamp(index, 0, 2); break;
                     default: break;
@@ -938,6 +939,11 @@ void SettingsWindow::DrawDock(Painter& p, float& y) {
                   T(L"Floating pill in the bottom-right corner to switch keyboard layout and minimize all windows",
                     L"Píldora flotante en la esquina inferior derecha para cambiar de idioma/teclado e ir al escritorio"),
                   settings_.corner_pill);
+    y = Section(p, y + 12.0f, L"interests", T(L"Icon shape", L"Forma de los iconos"));
+    y = Choices(p, y, kChoiceIconShape,
+                {{L"apps", T(L"Original", L"Original")}, {L"circle", T(L"Circle", L"Círculo")},
+                 {L"crop_square", T(L"Squircle", L"Squircle")}, {L"rounded_corner", T(L"Rounded square", L"Cuadrado redondeado")}},
+                std::clamp(settings_.dock_icon_shape, 0, 3));
     y = Section(p, y + 12.0f, L"straighten", T(L"Dock size", L"Tamaño del dock"));
     {
         std::vector<Option> opts;

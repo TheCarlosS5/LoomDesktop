@@ -57,6 +57,7 @@ struct LoomSettings {
     bool dock_start_left = true;      // Start button first, as Windows' taskbar
     int dock_size = 100;              // %, 70..150
     bool dock_magnify = false;        // macOS-style zoom under the pointer (opt-in)
+    int dock_icon_shape = 0;          // 0 the apps' own, 1 circle, 2 squircle, 3 rounded square
     std::string sticker;              // right sidebar sticker: gallery id, "custom" or "" (none)
     std::string notify_sound = "windows";  // Windows' notification sound: "windows", a Loom tone id or "custom"
     std::wstring notify_sound_custom;      // the WAV chosen for "custom"

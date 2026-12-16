@@ -867,6 +867,62 @@ void Dock::SetMonochrome(bool monochrome) {
     if (IsVisible()) RequestFrame();
 }
 
+void Dock::SetIconShape(int shape) {
+    shape = std::clamp(shape, 0, 3);
+    if (shape == icon_shape_) return;
+    icon_shape_ = shape;
+    if (IsVisible()) RequestFrame();
+}
+
+void Dock::DrawIconPlate(Painter& p, D2D1_RECT_F r) {
+    // macOS: white plates, as Big Sur icons. M3E: the theme's tonal containers (Android themed icons).
+    const ColorRgba plate = macos_mode_ ? ColorRgba{0.97f, 0.97f, 0.98f, 1.0f}
+                                        : (monochrome_ ? colors_.primary_container : colors_.secondary_container);
+    const float side = std::min(r.right - r.left, r.bottom - r.top);
+    const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
+    if (icon_shape_ == 1) {
+        p.FillCircle(cx, cy, side * 0.5f, plate);
+        return;
+    }
+    if (icon_shape_ == 3) {
+        p.FillRoundRect(r, side * 0.24f, plate);
+        return;
+    }
+    ID2D1DeviceContext5* ctx = p.Ctx();
+    const uint64_t gen = GpuContext::Get().Generation();
+    if (!squircle_ || squircle_gen_ != gen) {
+        squircle_.Reset();
+        squircle_gen_ = gen;
+        Microsoft::WRL::ComPtr<ID2D1Factory> factory;
+        ctx->GetFactory(&factory);
+        Microsoft::WRL::ComPtr<ID2D1GeometrySink> sink;
+        if (factory && SUCCEEDED(factory->CreatePathGeometry(&squircle_)) && SUCCEEDED(squircle_->Open(&sink))) {
+            constexpr int kSteps = 96;
+            for (int i = 0; i <= kSteps; ++i) {
+                const float t = 2.0f * kPi * static_cast<float>(i) / kSteps;
+                const float c = std::cos(t), s = std::sin(t);
+                // Superellipse n = 5: x = sign(c)|c|^(2/5), y = sign(s)|s|^(2/5).
+                const D2D1_POINT_2F pt{std::copysign(std::pow(std::fabs(c), 0.4f), c), std::copysign(std::pow(std::fabs(s), 0.4f), s)};
+                if (i == 0) sink->BeginFigure(pt, D2D1_FIGURE_BEGIN_FILLED);
+                else sink->AddLine(pt);
+            }
+            sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+            if (FAILED(sink->Close())) squircle_.Reset();
+        }
+    }
+    if (!squircle_) {
+        p.FillRoundRect(r, side * 0.3f, plate);
+        return;
+    }
+    D2D1_MATRIX_3X2_F was{};
+    ctx->GetTransform(&was);
+    ctx->SetTransform(D2D1::Matrix3x2F::Scale(side * 0.5f, side * 0.5f) * D2D1::Matrix3x2F::Translation(cx, cy) * was);
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
+    ctx->CreateSolidColorBrush(D2D1::ColorF(plate.r, plate.g, plate.b, plate.a), &brush);
+    if (brush) ctx->FillGeometry(squircle_.Get(), brush.Get());
+    ctx->SetTransform(was);
+}
+
 void Dock::SetPinned(bool pinned) {
     if (pinned == pinned_) return;
     pinned_ = pinned;
@@ -1659,6 +1715,14 @@ void Dock::OnRender(ID2D1DeviceContext5* ctx, float w_dip, float h_dip) {
     float bx = base_left + kPad;  // the same walk without zoom: where the zoom is measured from
 
     auto draw_icon = [&](ID2D1Bitmap1* bmp, D2D1_RECT_F src, D2D1_RECT_F dst) {
+        if (icon_shape_ > 0) {
+            // The icon goes inside its plate, small enough to fit even the circle's inscribed square.
+            DrawIconPlate(p, dst);
+            const float k = icon_shape_ == 1 ? 0.62f : 0.68f;
+            const float icx = (dst.left + dst.right) * 0.5f, icy = (dst.top + dst.bottom) * 0.5f;
+            const float hw = (dst.right - dst.left) * k * 0.5f, hh = (dst.bottom - dst.top) * k * 0.5f;
+            dst = D2D1::RectF(icx - hw, icy - hh, icx + hw, icy + hh);
+        }
         ctx->DrawBitmap(bmp, &dst, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, &src, nullptr);
         if (monochrome_) {
             // ii: ColorOverlay primary @ 10%

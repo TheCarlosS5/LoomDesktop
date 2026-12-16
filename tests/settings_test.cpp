@@ -46,6 +46,11 @@ int main() {
         clock.clock_font = f;
         if (shell::ParseSettings(shell::SerializeSettings(clock)).clock_font != f) return 17;
     }
+    // Dock icon shapes: 0..3, clamped.
+    if (shell::ParseSettings(R"({"dockIconShape":7})").dock_icon_shape != 3 || shell::LoomSettings{}.dock_icon_shape != 0) return 18;
+    shell::LoomSettings shaped;
+    shaped.dock_icon_shape = 2;
+    if (shell::ParseSettings(shell::SerializeSettings(shaped)).dock_icon_shape != 2) return 19;
     for (const auto* bad : {"{}x", "1e", "1.2.3", "01", "1.", ".5", "1+2", "1e-","[1,]", "\"a\nb\"",
                            R"("\uD800")", R"("\uDC00")", R"("\uD800\u0041")"}) {
         if (!core::Json::Parse(bad).IsNull()) return 4;

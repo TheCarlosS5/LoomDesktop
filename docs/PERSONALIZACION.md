@@ -66,7 +66,8 @@ profundidad y filtros).
    Display, Audiowide, Syne y Space Grotesk, además de las 3 de Windows.
 4. **Fondos animados sencillos:** paralaje con la profundidad al mover el ratón, como los fondos
    «3D» de HyperOS.
-5. **Formas de iconos del dock:** círculo, squircle o cuadrado redondeado, con máscara.
+5. ~~**Formas de iconos del dock**~~ (hecho en v1.9.0, #63): círculo, squircle o cuadrado
+   redondeado, sobre una placa tonal (blanca en macOS).
 6. **Perfiles guardados:** guardar y compartir una configuración completa (JSON) e importar la de
    otros.
 

@@ -31,6 +31,12 @@ iniciar sesión), Loom lo vuelve a poner en unos segundos, y recuerda que al sal
 Con varios monitores solo se oculta la barra del principal; las demás quedan con ocultar automático. Los iconos de la bandeja del
 sistema pasan a la [bandeja de Loom](#bandeja-del-sistema), en la barra.
 
+### Forma de los iconos del dock
+
+Configuración de Loom → Dock → **Forma de los iconos**: original, círculo, squircle o cuadrado
+redondeado. Cada icono va sobre una placa de esa forma: del color del tema en Material 3 Expressive y
+blanca en macOS / iOS Glass, como en Big Sur.
+
 ### Asistente de bienvenida
 
 La primera vez que se abre Loom aparece un asistente:

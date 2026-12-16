@@ -39,3 +39,8 @@ El dock de ii, abajo en el centro. Reemplaza a la barra de tareas mientras Loom 
 - **Explorer reiniciado (v1.7.1):** en `TaskbarCreated` vuelve a reservar el borde inferior ([[appbar]]).
 
 SavePins guarda los anclajes con WriteTextFile para conservar la copia anterior si falla la escritura.
+- **Forma de los iconos** (v1.9.0, #63, `SetIconShape`): original, círculo, squircle o cuadrado
+  redondeado. `DrawIconPlate` pinta la placa (tonal en M3E, blanca en macOS) y el icono va dentro, al
+  62–68 %.
+  - El squircle es una superelipse unitaria (n = 5) en una `ID2D1PathGeometry` en caché por
+    generación de GPU, escalada con la transformación.
