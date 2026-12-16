@@ -62,6 +62,36 @@ tapando a Windows con Loom. Una issue por tema (#61–#65), una rama y un PR por
   - El squircle es una superelipse de verdad (n = 5), no un rectángulo redondeado: una geometría
     unitaria en caché (se rehace si cambia el dispositivo de la GPU) que se escala a cada icono.
   - **Verificado:** las 4 formas en el dock con iconos a color, en M3E y en macOS (placas blancas).
+- **Perfiles: exportar e importar toda la apariencia (#62) (`profiles.*`, `profile_files.*`,
+  `widgets.*`, `settings_window.*`, `main.cpp`):**
+  - Configuración → Estilo → **Perfiles**: «Exportar mi estilo…» guarda un `.loomprofile` (JSON) con
+    los ajustes de apariencia y los widgets del escritorio. «Importar un estilo…» carga el de otra
+    persona.
+  - **Nunca viajan:**
+    - carpetas y archivos: fondo, sonido propio, sticker propio, rutas de fotos de widgets;
+    - actualizaciones, `setupDone` y el modo juego;
+    - las partes de Windows que Loom sustituye: Inicio, Alt+Tab, atajos, ocultar la barra de tareas,
+      notificaciones;
+    - el sonido de notificación, porque es un ajuste de Windows;
+    - la escala de la interfaz, porque depende de la pantalla y cambiarla reinicia Loom;
+    - las letras de canciones, que envían datos a internet.
+  - **Importar:**
+    - aplica solo las claves permitidas sobre los ajustes actuales y los vuelve a leer con
+      `ParseSettings`, así que todo valor queda validado y acotado;
+    - escala la posición de los widgets de la pantalla del perfil a la actual;
+    - antes guarda el estilo actual en `profiles\Mi estilo anterior.loomprofile`, para poder volver.
+  - **Causa de un fallo encontrado:** al importar un perfil con otra disposición, los widgets se
+    cargaban mientras Explorer aún no había movido el área de trabajo: el dock todavía reservaba
+    arriba y los widgets quedaban empujados unos 60 px hacia abajo. Ahora `ReplaceAll` guarda el JSON
+    en memoria y lo carga 900 ms después, con un temporizador en la ventana de mensajes de los
+    widgets. Mientras tanto, `Save()` no escribe.
+  - **Verificado:**
+    - exportar desde la interfaz (diálogo en español, en la carpeta de perfiles);
+    - importar un perfil de prueba (macOS + Windows Glass + squircles + reloj Doto, «hecho» en
+      2560×1440): todo aplicado, `uiScale` y `replaceStart` intactos, widgets escalados;
+    - volver a importar «Mi estilo anterior»: widgets idénticos al original y ajustes iguales.
+  - `loom_settings_test` comprueba qué se exporta, la importación sobre otro PC, el escalado y que
+    se rechace lo que no es un perfil.
 
 ---
 

@@ -22,6 +22,7 @@
 #include <mutex>
 #include <thread>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -257,6 +258,10 @@ public:
     void Add(WidgetType type, std::wstring path = {});
     void Remove(WidgetWindow* widget);
     void Save() const;
+    /// widgets.json as Save() writes it (profiles export this).
+    [[nodiscard]] std::string FileText() const;
+    /// Every widget replaced by the ones in `widgets_json` (widgets.json format), e.g. a profile's.
+    void ReplaceAll(const std::string& widgets_json);
     void PinToDesktop(HWND hwnd) const;
     /// Re-pins every widget immediately above Progman/WorkerW (plus a short follow-up) so
     /// Show Desktop (Win+D / ToggleDesktop) can never bury widgets behind the wallpaper.
@@ -331,6 +336,8 @@ private:
     static LRESULT CALLBACK DepthSinkProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     bool depth_on_ = false;
     int clock_tone_ = 0, clock_font_ = 0;
+    std::optional<std::string> replacement_;  // ReplaceAll(): widgets.json to load once the work area settles
+    void LoadReplacement();
     int depth_cover_ = 30;
     std::shared_ptr<const sys::depth::Scene> depth_scene_;
     std::shared_ptr<const sys::depth::Scene> depth_result_;  // handed over by the worker

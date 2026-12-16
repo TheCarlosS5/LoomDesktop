@@ -31,6 +31,21 @@ iniciar sesión), Loom lo vuelve a poner en unos segundos, y recuerda que al sal
 Con varios monitores solo se oculta la barra del principal; las demás quedan con ocultar automático. Los iconos de la bandeja del
 sistema pasan a la [bandeja de Loom](#bandeja-del-sistema), en la barra.
 
+### Perfiles: guardar y compartir tu estilo
+
+Configuración de Loom → Estilo → **Perfiles**:
+- **Exportar mi estilo…** guarda en un archivo `.loomprofile` todo tu estilo: colores, tema, barra,
+  dock, relojes, efectos y los widgets del escritorio con sus posiciones.
+- **Importar un estilo…** carga uno. Las posiciones de los widgets se adaptan a tu pantalla.
+
+Un perfil nunca incluye:
+- tus carpetas ni archivos (fondos, sonidos, fotos);
+- las actualizaciones ni la escala de la interfaz;
+- las opciones que cambian Windows: Inicio, Alt+Tab, atajos, barra de tareas, notificaciones.
+
+Antes de importar, Loom guarda tu estilo actual como «Mi estilo anterior» en
+`%LOCALAPPDATA%\LoomDesktop\profiles`: para volver, impórtalo.
+
 ### Forma de los iconos del dock
 
 Configuración de Loom → Dock → **Forma de los iconos**: original, círculo, squircle o cuadrado

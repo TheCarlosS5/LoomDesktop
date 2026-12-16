@@ -338,6 +338,9 @@ constexpr UINT kMsgDepthReady = WM_APP + 1;
 constexpr UINT kMsgModelProgress = WM_APP + 2;
 constexpr UINT kMsgModelDone = WM_APP + 3;
 constexpr UINT_PTR kDepthCheckTimer = 1;
+/// ReplaceAll(): the new widgets load a moment later, once the bar and the dock have moved.
+constexpr UINT_PTR kReloadTimer = 2;
+constexpr UINT kReloadDelayMs = 900;
 }  // namespace
 
 bool DesktopWidgets::HasBigClock() const {
@@ -409,6 +412,10 @@ LRESULT CALLBACK DesktopWidgets::DepthSinkProc(HWND hwnd, UINT msg, WPARAM wp, L
             return 0;
         case WM_TIMER:
             if (wp == kDepthCheckTimer) self->RefreshDepth(false);
+            if (wp == kReloadTimer) {
+                KillTimer(hwnd, kReloadTimer);
+                self->LoadReplacement();
+            }
             return 0;
         default: break;
     }
@@ -1023,7 +1030,34 @@ void DesktopWidgets::Load() {
     RefreshWeather();
 }
 
+void DesktopWidgets::ReplaceAll(const std::string& widgets_json) {
+    if (editing_) CloseEditor();
+    place_pending_ = nullptr;
+    graveyard_.clear();
+    // Called from Settings, never from a widget's own handler: the windows can go now.
+    widgets_.clear();
+    replacement_ = widgets_json;
+    // A profile may move the bar or the dock to another edge. Explorer updates the work area a
+    // moment later, and widgets placed now would be pushed off the edge the dock is leaving.
+    EnsureDepthSink();
+    if (!depth_sink_ || !SetTimer(depth_sink_, kReloadTimer, kReloadDelayMs, nullptr)) LoadReplacement();
+}
+
+void DesktopWidgets::LoadReplacement() {
+    if (!replacement_) return;
+    widgets_.clear();
+    sys::WriteTextFile(sys::LoomDataPath(L"widgets.json"), core::FromUtf8(*replacement_));
+    replacement_.reset();
+    Load();
+    RefreshDepth(false);
+}
+
 void DesktopWidgets::Save() const {
+    if (replacement_) return;  // ReplaceAll() writes the new file when it loads it
+    sys::WriteTextFile(sys::LoomDataPath(L"widgets.json"), core::FromUtf8(FileText()));
+}
+
+std::string DesktopWidgets::FileText() const {
     std::string json = "[";
     for (size_t i = 0; i < widgets_.size(); ++i) {
         const WidgetConfig& c = widgets_[i]->config;
@@ -1033,7 +1067,7 @@ void DesktopWidgets::Save() const {
                 ",\"path\":" + JsonQuote(c.path) + "}";
     }
     json += "\n]\n";
-    sys::WriteTextFile(sys::LoomDataPath(L"widgets.json"), core::FromUtf8(json));
+    return json;
 }
 
 void DesktopWidgets::SetColors(const iis::Colors& colors, bool dark) {

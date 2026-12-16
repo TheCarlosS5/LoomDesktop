@@ -20,6 +20,7 @@ El proceso visible de Loom, en `apps/shell/src/`. [[shell-main]] lo arma y conec
   - [[start_menu]]: Inicio propio.
   - [[power_overlay]]: pantalla centrada de opciones de energía (botón de apagado y `Alt+F4` en escritorio).
   - [[quick_link_menu]]: menú de enlaces rápidos de Loom (`Win+X`).
+  - [[profiles]]: perfiles `.loomprofile` (exportar e importar la apariencia).
   - [[alt_tab]]: selector nativo `Alt+Tab` con miniaturas GPU DWM en vivo.
   - [[launcher]]: buscador (`Alt+Espacio`, `Win+Q`, `Win+S`).
 - **Paneles:**

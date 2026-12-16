@@ -41,5 +41,11 @@ queda por debajo de todas las apps.
     - de Loom (v1.9.0, por [[type_engine]] `FontFace`): Google Sans Flex, Doto, Playfair Display,
       Audiowide, Syne y Space Grotesk.
   - La caché de contornos se invalida con el texto o la fuente.
+- **`FileText()` / `ReplaceAll(json)`** (v1.9.0, [[profiles]]):
+  - `FileText()` es el `widgets.json` que escribe `Save()`.
+  - `ReplaceAll(json)` cierra el editor, quita todos los widgets y guarda el JSON en `replacement_`.
+    Un temporizador de 900 ms en la ventana de mensajes lo escribe y lo carga
+    (`LoadReplacement`), cuando Explorer ya movió el área de trabajo. Mientras hay reemplazo
+    pendiente, `Save()` no escribe.
 - **`WidgetEditor`:** modo para colocarlos. Mientras dura, los widgets van al frente y se arrastran.
   Se abre desde [[settings_window]].

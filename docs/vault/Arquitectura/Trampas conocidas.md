@@ -81,3 +81,7 @@ Cosas que ya fallaron. Léelo antes de tocar ventanas o hablar con Windows.
 29. **`Get-Content` de PowerShell 5.1 lee UTF-8 sin BOM como ANSI.** Un `Get-Content | Set-Content`
     sobre código fuente con acentos lo deja doble codificado («elecciÃ³n»). Edita con Python o con la
     herramienta de edición. Si ya pasó: `texto.encode('cp1252').decode('utf-8')`.
+30. **El área de trabajo cambia tarde.** Después de mover una AppBar (la barra o el dock a otro borde),
+    Explorer actualiza `rcWork` un momento después. Algo que se coloque en ese instante usa el área
+    vieja: los widgets de un perfil importado quedaban 60 px más abajo. Espera un poco (temporizador
+    de 900 ms en [[widgets]] `ReplaceAll`) o reacciona a `SPI_SETWORKAREA`.
