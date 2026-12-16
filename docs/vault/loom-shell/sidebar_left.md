@@ -36,3 +36,8 @@ Panel de ii con dos pestañas. Se abre con un clic en el lado izquierdo de la ba
   recorta al ancho visible actual para que el espacio transparente de la derecha no bloquee el dock.
 - **Hit-test:** gana el último `AddHot` ([[Trampas conocidas]]).
 - **Texto:** [[text_field]].
+- **Modo pegar (`ToggleClipboard`, `Win+V`, v1.9.0):**
+  - abre la pestaña Portapapeles y guarda la ventana que estaba delante (`paste_target_`);
+  - `PickClip` (clic o teclas 1–9) copia y cierra;
+  - al ocultarse, el panel hace `SetForegroundWindow(paste_target_)` y, 80 ms después
+    (`kPasteTimer`), envía `Ctrl+V` si esa ventana ya está delante. La activación es asíncrona.

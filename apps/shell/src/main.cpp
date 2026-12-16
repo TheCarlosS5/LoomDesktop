@@ -310,6 +310,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 hotkeys.SetEnabled(kHotkeyAiWin, replace_start && settings.win_shell_keys);
                 hotkeys.SetEnabled(kHotkeyRunWin, replace_start && settings.win_shell_keys);
                 hotkeys.SetEnabled(kHotkeyQuickLinkWin, replace_start && settings.win_shell_keys);
+                hotkeys.SetEnabled(kHotkeyClipboardWin, replace_start && settings.win_shell_keys);
                 hotkeys.SetEnabled(kHotkeyAltTab, replace_alt_tab && alt_tab_ok);
                 hotkeys.SetEnabled(kHotkeyAltTabAlt, replace_alt_tab && alt_tab_ok);
                 hotkeys.SetEnabled(kHotkeyAltTabShift, replace_alt_tab && alt_tab_ok);
@@ -322,7 +323,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                                               hotkeys.Registered(kHotkeySearchWin), hotkeys.Registered(kHotkeyLangWin));
                 start_blocker.SetShellKeys(hotkeys.Registered(kHotkeyPanelWin), hotkeys.Registered(kHotkeyWidgetsWin),
                                            hotkeys.Registered(kHotkeyAiWin), hotkeys.Registered(kHotkeyRunWin),
-                                           hotkeys.Registered(kHotkeyQuickLinkWin));
+                                           hotkeys.Registered(kHotkeyQuickLinkWin), hotkeys.Registered(kHotkeyClipboardWin));
                 start_blocker.SetAltTabTarget(alt_tab_ready ? alt_tab.Hwnd() : nullptr);
                 if (!alt_tab_ready && alt_tab_ok) alt_tab.CancelSession(0);
                 if (start_ready || alt_tab_ready) {
@@ -896,6 +897,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                                 [&quick_menu] { quick_menu.Toggle(); }, false, true);
                 }
                 if (left_ok) {
+                    hotkeys.Add(kHotkeyClipboardWin, 0, loom::sys::StartBlocker::kClipboardTriggerVk, L"Win+V", L"Loom clipboard",
+                                [&left] { left.ToggleClipboard(); }, false, true);
                     hotkeys.Add(kHotkeyAiWin, 0, loom::sys::StartBlocker::kAiTriggerVk, L"Win+C", L"Loom AI", [&left] { left.Toggle(); }, false,
                                 true);
                 }
