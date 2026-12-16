@@ -48,6 +48,10 @@ LoomSettings ParseSettings(std::string_view text) {
     const Json j = Json::Parse(text);
     if (!j.IsObject()) return s;
     if (!j["uiPreset"].IsNull()) s.ui_preset = j["uiPreset"].str("m3e");
+    if (!j["layout"].IsNull()) s.layout = j["layout"].str("classic") == "flipped" ? "flipped" : "classic";
+    // Settings written before the wizard existed belong to someone who already set Loom up.
+    s.setup_done = true;
+    ReadBool(j, "setupDone", s.setup_done);
     ReadBool(j, "dark", s.dark);
     ReadBool(j, "wallpaperColor", s.wallpaper_color);
     const double accent = j["accent"].num(-1);
@@ -80,6 +84,10 @@ LoomSettings ParseSettings(std::string_view text) {
     ReadBool(j, "edgeSliders", s.edge_sliders);
     ReadBool(j, "lyrics", s.lyrics);
     ReadInt(j, "widgetShadow", s.widget_shadow, 0, 3);
+    ReadBool(j, "clockDepth", s.clock_depth);
+    ReadInt(j, "depthCover", s.depth_cover, 0, 80);
+    ReadInt(j, "clockTone", s.clock_tone, 0, 2);
+    ReadInt(j, "clockFont", s.clock_font, 0, 2);
     ReadBool(j, "widgetGrid", s.widget_grid);
     if (!j["leftTabs"].IsNull()) s.left_tabs = j["leftTabs"].str(s.left_tabs);
     ReadBool(j, "dockEnabled", s.dock_enabled);
@@ -96,6 +104,7 @@ LoomSettings ParseSettings(std::string_view text) {
     ReadBool(j, "launcherHotkey", s.launcher_hotkey);
     ReadBool(j, "replaceStart", s.replace_start);
     ReadBool(j, "replaceAltTab", s.replace_alt_tab);
+    ReadBool(j, "winShellKeys", s.win_shell_keys);
     ReadBool(j, "cornerPill", s.corner_pill);
     ReadBool(j, "notificationsEnabled", s.notifications_enabled);
     ReadInt(j, "notificationsPos", s.notifications_pos, 0, 2);
@@ -113,6 +122,8 @@ LoomSettings ParseSettings(std::string_view text) {
 std::string SerializeSettings(const LoomSettings& s) {
     std::string out = "{\n";
     out += "  \"uiPreset\": " + core::JsonQuote(std::string_view(s.ui_preset)) + ",\n";
+    out += "  \"layout\": " + core::JsonQuote(std::string_view(s.layout)) + ",\n";
+    out += "  \"setupDone\": " + Bool(s.setup_done) + ",\n";
     out += "  \"dark\": " + Bool(s.dark) + ",\n";
     out += "  \"wallpaperColor\": " + Bool(s.wallpaper_color) + ",\n";
     out += "  \"accent\": " + std::to_string(s.accent & 0xFFFFFFu) + ",\n";
@@ -142,6 +153,10 @@ std::string SerializeSettings(const LoomSettings& s) {
     out += "  \"edgeSliders\": " + Bool(s.edge_sliders) + ",\n";
     out += "  \"lyrics\": " + Bool(s.lyrics) + ",\n";
     out += "  \"widgetShadow\": " + std::to_string(s.widget_shadow) + ",\n";
+    out += "  \"clockDepth\": " + Bool(s.clock_depth) + ",\n";
+    out += "  \"depthCover\": " + std::to_string(s.depth_cover) + ",\n";
+    out += "  \"clockTone\": " + std::to_string(s.clock_tone) + ",\n";
+    out += "  \"clockFont\": " + std::to_string(s.clock_font) + ",\n";
     out += "  \"widgetGrid\": " + Bool(s.widget_grid) + ",\n";
     out += "  \"leftTabs\": " + core::JsonQuote(std::string_view(s.left_tabs)) + ",\n";
     out += "  \"dockEnabled\": " + Bool(s.dock_enabled) + ",\n";
@@ -158,6 +173,7 @@ std::string SerializeSettings(const LoomSettings& s) {
     out += "  \"launcherHotkey\": " + Bool(s.launcher_hotkey) + ",\n";
     out += "  \"replaceStart\": " + Bool(s.replace_start) + ",\n";
     out += "  \"replaceAltTab\": " + Bool(s.replace_alt_tab) + ",\n";
+    out += "  \"winShellKeys\": " + Bool(s.win_shell_keys) + ",\n";
     out += "  \"cornerPill\": " + Bool(s.corner_pill) + ",\n";
     out += "  \"notificationsEnabled\": " + Bool(s.notifications_enabled) + ",\n";
     out += "  \"notificationsPos\": " + std::to_string(s.notifications_pos) + ",\n";

@@ -21,6 +21,8 @@ constexpr float kCardW = 388.0f;
 constexpr float kGap = 10.0f;
 constexpr float kEdgePad = 14.0f;
 constexpr size_t kMaxToasts = 4;
+constexpr float kTextW = kCardW - 66.0f - 20.0f;  // text column: after the icon, before the edge
+constexpr float kTextTop = 27.0f;                 // title starts under the "App · Now" row
 
 NotificationToasts* g_toasts_instance = nullptr;
 
@@ -77,6 +79,8 @@ bool Spanish() {
 }
 const wchar_t* T(const wchar_t* en, const wchar_t* es) { return Spanish() ? es : en; }
 FontSpec Font(float size, float weight = 400.0f) { return FontSpec{fonts::kMain, size, weight, -1.0f}; }
+FontSpec TitleFont() { return Font(13.8f, 700.0f); }
+FontSpec BodyFont() { return Font(12.2f); }
 float CenterY(D2D1_RECT_F r) { return (r.top + r.bottom) * 0.5f; }
 float CenterX(D2D1_RECT_F r) { return (r.left + r.right) * 0.5f; }
 
@@ -197,7 +201,7 @@ void NotificationToasts::Reposition() {
     if (!GetMonitorInfoW(mon, &mi)) return;
     const float s = DpiScale();
     const float win_w_dip = kCardW + kElev * 2.0f + (pos_ == Position::TopCenter ? 160.0f : 60.0f);
-    const float win_h_dip = 460.0f;
+    const float win_h_dip = 680.0f;  // four cards of up to ~150 DIP (2-line title, 4-line body)
     const int w = static_cast<int>(std::ceil(win_w_dip * s));
     const int h = std::min<int>(static_cast<int>(std::ceil(win_h_dip * s)),
                                 std::max<int>(120, mi.rcWork.bottom - mi.rcWork.top - 16));
@@ -269,16 +273,10 @@ void NotificationToasts::Push(const sys::NotificationItem& item) {
     t.body = item.body;
     t.icon = item.icon;
 
-    // Measure wrapped body height cleanly so cards never clip text.
-    const float text_w = kCardW - 82.0f;
-    float body_h = 0.0f;
-    if (!t.body.empty()) {
-        auto lay = TypeEngine::Get().WrapLayout(t.body, Font(12.2f), text_w);
-        DWRITE_TEXT_METRICS tm{};
-        if (lay) lay->GetMetrics(&tm);
-        body_h = std::min(58.0f, tm.height);
-    }
-    t.height = std::clamp(64.0f + body_h, 80.0f, 136.0f);
+    // Whole lines only: up to 2 of title and 4 of body; anything longer ends in "…" (#51).
+    if (!t.title.empty()) TypeEngine::Get().ClampedLayout(t.title, TitleFont(), kTextW, 2, &t.title_h);
+    if (!t.body.empty()) TypeEngine::Get().ClampedLayout(t.body, BodyFont(), kTextW, 4, &t.body_h);
+    t.height = std::max(80.0f, kTextTop + t.title_h + (t.body_h > 0.0f ? 2.0f + t.body_h : 0.0f) + 18.0f);
     t.enter.Snap(0.0f);
     t.enter.SetTarget(1.0f);
     t.drag_x.Snap(0.0f);
@@ -297,7 +295,11 @@ void NotificationToasts::Push(const sys::NotificationItem& item) {
     LayoutTargets();
     // Start the newly inserted toast right at its target Y so it slides smoothly horizontally/downward.
     if (!toasts_.empty()) {
-        toasts_.front().y.Snap(pos_ == Position::TopCenter ? (toasts_.front().y.target - 26.0f) : toasts_.front().y.target);
+        // Snap() also moves the target: put it back, or the card stays 26 DIP too high and the
+        // window's top edge cuts it (#51).
+        const float target = toasts_.front().y.target;
+        toasts_.front().y.Snap(pos_ == Position::TopCenter ? target - 26.0f : target);
+        toasts_.front().y.SetTarget(target);
     }
     if (!IsVisible()) Show();
     SetWindowPos(Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -554,7 +556,8 @@ void NotificationToasts::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
 
         // App icon badge: Pixel circular tonal badge in M3E, Apple squircle in macOS mode
         const float icx = card.left + 33.0f;
-        const float icy = CenterY(card);
+        // Tall cards keep the icon beside the title, as Android does.
+        const float icy = std::min(CenterY(card), card.top + 40.0f);
         if (macos_mode_) {
             const D2D1_RECT_F badge = D2D1::RectF(icx - 21.0f, icy - 21.0f, icx + 21.0f, icy + 21.0f);
             p.FillRoundRect(badge, 11.0f, ColorRgba{1, 1, 1, dark_ ? 0.14f : 0.78f});
@@ -588,15 +591,18 @@ void NotificationToasts::OnRender(ID2D1DeviceContext5* ctx, float w, float) {
             p.Icon(L"close", CenterX(close_r), CenterY(close_r), 13.5f, colors_.subtext.WithAlpha(0.45f));
         }
 
-        // Title + wrapped body
-        p.Text(t.title, D2D1::RectF(tx, card.top + 27.0f, card.right - 20.0f, card.top + 48.0f),
-               colors_.on_layer0, Font(13.8f, 700.0f));
+        // Title (2 lines) + body (4 lines), whole lines measured in Push.
+        float text_y = card.top + kTextTop;
+        if (!t.title.empty()) {
+            if (auto lay = TypeEngine::Get().ClampedLayout(t.title, TitleFont(), kTextW, 2)) {
+                p.DrawLayout(lay.Get(), tx, text_y, colors_.on_layer0);
+            }
+            text_y += t.title_h + 2.0f;
+        }
         if (!t.body.empty()) {
-            const D2D1_RECT_F body_r = D2D1::RectF(tx, card.top + 49.0f, card.right - 18.0f, card.bottom - 14.0f);
-            p.PushRoundMask(body_r, 4.0f);
-            auto lay = TypeEngine::Get().WrapLayout(t.body, Font(12.2f), std::max(60.0f, body_r.right - body_r.left));
-            if (lay) p.DrawLayout(lay.Get(), body_r.left, body_r.top, colors_.subtext);
-            p.PopLayer();
+            if (auto lay = TypeEngine::Get().ClampedLayout(t.body, BodyFont(), kTextW, 4)) {
+                p.DrawLayout(lay.Get(), tx, text_y, colors_.subtext);
+            }
         }
 
         // Subtle Pixel countdown bar along the bottom inside the rounded clip

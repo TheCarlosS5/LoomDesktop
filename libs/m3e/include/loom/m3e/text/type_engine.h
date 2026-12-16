@@ -56,6 +56,12 @@ public:
         std::wstring_view text, const FontSpec& spec, float width,
         DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING);
 
+    /// Wrapped layout showing at most `max_lines` whole lines; text beyond them ends in "…".
+    /// `height` receives the height of the lines shown (never a half line).
+    Microsoft::WRL::ComPtr<IDWriteTextLayout> ClampedLayout(
+        std::wstring_view text, const FontSpec& spec, float width, int max_lines, float* height = nullptr,
+        DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING);
+
     /// Advance width of a single line of text.
     float MeasureWidth(std::wstring_view text, const FontSpec& spec);
 

@@ -14,6 +14,8 @@
 #include "notification_toasts.h"
 #include "osd.h"
 #include "power_overlay.h"
+#include "shell_layout.h"
+#include "welcome_wizard.h"
 #include "settings.h"
 #include "settings_window.h"
 #include "top_hub.h"
@@ -113,6 +115,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
     // "--open-settings" opens the settings window of the running shell.
     const bool customize = args.find(L"--customize") != std::wstring::npos;
     const bool open_settings = args.find(L"--open-settings") != std::wstring::npos;
+    // "--welcome": the setup wizard (the installer runs it after a new install; also from Settings).
+    const bool open_welcome = args.find(L"--welcome") != std::wstring::npos;
     HANDLE single = CreateMutexW(nullptr, TRUE, L"Local\\LoomDesktop.Shell");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         if (customize) {
@@ -122,12 +126,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 AllowSetForegroundWindow(pid);  // this process got the click: let Loom take the focus
                 PostMessageW(editor, RegisterWindowMessageW(L"LoomDesktop.Customize"), 0, 0);
             }
-        } else if (open_settings) {
+        } else if (open_settings || open_welcome) {
             if (HWND bar_hwnd = FindWindowW(nullptr, L"LoomDesktop Bar")) {
                 DWORD pid = 0;
                 GetWindowThreadProcessId(bar_hwnd, &pid);
                 AllowSetForegroundWindow(pid);
-                PostMessageW(bar_hwnd, RegisterWindowMessageW(L"LoomDesktop.OpenSettings"), 0, 0);
+                PostMessageW(bar_hwnd, RegisterWindowMessageW(L"LoomDesktop.OpenSettings"), open_welcome ? 1 : 0, 0);
             }
         }
         CoUninitialize();
@@ -155,6 +159,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
     // too; this covers a shell started on its own).
     loom::sys::RestoreFxGuard();
     loom::shell::LoomSettings settings = loom::shell::LoadSettings();
+    loom::shell::g_flipped = settings.layout == "flipped";
     loom::m3e::TypeEngine::Get().SetMainFamily(loom::core::FromUtf8(settings.ui_font));
     // Loom's own size on top of Windows' scaling: every window takes its DPI from it.
     loom::m3e::SetUiScale(static_cast<float>(settings.ui_scale) / 100.0f);
@@ -285,6 +290,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 hotkeys.SetEnabled(kHotkeyStartCtrlEsc, replace_start && start_ok);
                 hotkeys.SetEnabled(kHotkeySearchWin, replace_start && launcher_ok);
                 hotkeys.SetEnabled(kHotkeyLangWin, replace_start && corner_ok);
+                // Win+A/N, Win+W, Win+C (only bound when their panel exists).
+                hotkeys.SetEnabled(kHotkeyPanelWin, replace_start && settings.win_shell_keys);
+                hotkeys.SetEnabled(kHotkeyWidgetsWin, replace_start && settings.win_shell_keys);
+                hotkeys.SetEnabled(kHotkeyAiWin, replace_start && settings.win_shell_keys);
                 hotkeys.SetEnabled(kHotkeyAltTab, replace_alt_tab && alt_tab_ok);
                 hotkeys.SetEnabled(kHotkeyAltTabAlt, replace_alt_tab && alt_tab_ok);
                 hotkeys.SetEnabled(kHotkeyAltTabShift, replace_alt_tab && alt_tab_ok);
@@ -295,6 +304,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 const bool alt_tab_ready = replace_alt_tab && alt_tab_ok;
                 start_blocker.SetReplaceStart(start_ready, hotkeys.Registered(kHotkeyStartCtrlEsc),
                                               hotkeys.Registered(kHotkeySearchWin), hotkeys.Registered(kHotkeyLangWin));
+                start_blocker.SetShellKeys(hotkeys.Registered(kHotkeyPanelWin), hotkeys.Registered(kHotkeyWidgetsWin),
+                                           hotkeys.Registered(kHotkeyAiWin));
                 start_blocker.SetAltTabTarget(alt_tab_ready ? alt_tab.Hwnd() : nullptr);
                 if (!alt_tab_ready && alt_tab_ok) alt_tab.CancelSession(0);
                 if (start_ready || alt_tab_ready) {
@@ -452,6 +463,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     widgets.SetMacOsMode(macos);
                     widgets.SetWidgetShadow(settings.widget_shadow);
                     widgets.SetWidgetGrid(settings.widget_grid);
+                    widgets.SetDepth(settings.clock_depth, settings.depth_cover);
+                    widgets.SetClockLook(settings.clock_tone, settings.clock_font);
                 }
                 if (snow_ok) snow.SetEnabled(settings.snow && !settings.game_mode);
                 if (fx_ok) {
@@ -469,6 +482,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             // Loom's own settings panel (personalization): every change applies live and is saved.
             loom::shell::SettingsWindow settings_window(bar);
             const bool settings_ok = settings_window.Init(bar.CurrentColors(), settings);
+            loom::shell::WelcomeWizard welcome;
+            const bool welcome_ok = settings_ok && welcome.Init(bar.CurrentColors());
             if (settings_ok) {
                 right.on_loom_settings = [&settings_window] { settings_window.Open(); };
                 bar.on_open_settings = [&settings_window] { settings_window.Open(); };
@@ -483,6 +498,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 settings_window.on_open_widgets = [&widgets, widgets_ok] {
                     if (widgets_ok) widgets.OpenEditor();
                 };
+                if (widgets_ok) {
+                    settings_window.depth_status = [&widgets] { return widgets.DepthStatus(); };
+                    settings_window.depth_model_ready = [] { return loom::sys::depth::ModelReady(); };
+                    settings_window.on_depth_download = [&widgets] { widgets.DownloadDepthModel(); };
+                    settings_window.on_depth_place = [&widgets] { widgets.PlaceClocksInSky(); };
+                    settings_window.on_depth_add_clock = [&widgets] { widgets.AddDepthClock(); };
+                    widgets.on_depth_status = [&settings_window] { settings_window.OnDepthChanged(); };
+                }
                 settings_window.on_edit_bar = [&settings_window, &bar] {
                     settings_window.Close();
                     bar.SetEditMode(true);
@@ -502,7 +525,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     const bool font_changed = s.ui_font != settings.ui_font;
                     const bool game_changed = s.game_mode != settings.game_mode;
                     const bool taskbar_changed = s.hide_taskbar != settings.hide_taskbar;
+                    const bool layout_changed = s.layout != settings.layout;
                     settings = s;
+                    if (layout_changed) {
+                        // Windows Glass: the bar and the dock swap edges, live.
+                        loom::shell::g_flipped = settings.layout == "flipped";
+                        bar.ApplyLayout();
+                        if (dock_ok) dock.ApplyLayout();
+                        if (corner_ok) corner_pill.ApplyLayout();
+                    }
                     if (taskbar_changed) {
                         // Live: hide Windows' taskbar now, or give it back now (the dock and
                         // panels follow the work-area change by themselves).
@@ -578,6 +609,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     };
                 }
                 if (open_settings) settings_window.Open();
+                if (welcome_ok) {
+                    // Each choice goes through Settings' own path (applied live and saved).
+                    welcome.on_apply = [&](const loom::shell::LoomSettings& s) {
+                        if (settings_window.on_change) settings_window.on_change(s);
+                        settings_window.Sync(settings);
+                    };
+                    welcome.on_add_depth_clock = [&widgets, widgets_ok] {
+                        if (widgets_ok && !widgets.HasBigClock()) widgets.AddDepthClock();
+                    };
+                    const auto open_wizard = [&welcome, &settings] { welcome.Open(settings); };
+                    bar.on_open_welcome = open_wizard;
+                    settings_window.on_open_welcome = open_wizard;
+                    if (!settings.setup_done || open_welcome) open_wizard();
+                }
             }
             if (updater_ok) {
                 updater.Configure(settings.update_auto, settings.update_auto_install, settings.update_beta, settings.update_skip);
@@ -675,7 +720,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             };
             bar.on_theme = [&dock, &left, &right, &picker, &launcher, &settings_window, &osd, &start, &power_overlay, &alt_tab, &corner_pill,
                             &toasts, &window_fx, &edge, &widgets, &top_hub, &carousel, &bar, widgets_ok, dock_ok, hub_ok, carousel_ok, power_ok,
-                            alt_tab_ok, corner_ok, toasts_ok, fx_ok](const loom::m3e::ii::Colors& c) {
+                            alt_tab_ok, corner_ok, toasts_ok, fx_ok, &welcome, welcome_ok](const loom::m3e::ii::Colors& c) {
                 edge.SetColors(c);
                 if (widgets_ok) widgets.SetColors(c, bar.IsDark());
                 if (hub_ok) top_hub.SetColors(c, bar.IsDark());
@@ -691,6 +736,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                 picker.SetColors(c);
                 launcher.SetColors(c);
                 settings_window.SetColors(c);
+                if (welcome_ok) welcome.SetColors(c);
                 osd.SetColors(c);
                 start.SetColors(c);
             };
@@ -764,6 +810,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
                     // Win+Q / Win+S intercepted cleanly so Windows Search never pops up over Loom.
                     hotkeys.Add(kHotkeySearchWin, 0, loom::sys::StartBlocker::kSearchTriggerVk, L"Win+Q / Win+S", L"Loom Search",
                                 [&launcher] { launcher.Toggle(); }, false, true);
+                }
+                // Windows' own panels, opened by Loom's instead (registered off; apply_start enables them).
+                if (right_ok) {
+                    hotkeys.Add(kHotkeyPanelWin, 0, loom::sys::StartBlocker::kPanelTriggerVk, L"Win+A / Win+N", L"Loom panel",
+                                [&right] { right.Toggle(); }, false, true);
+                }
+                if (hub_ok) {
+                    hotkeys.Add(kHotkeyWidgetsWin, 0, loom::sys::StartBlocker::kWidgetsTriggerVk, L"Win+W", L"Loom dashboard",
+                                [&top_hub] { top_hub.Toggle(loom::shell::TopHub::Tab::Dashboard); }, false, true);
+                }
+                if (left_ok) {
+                    hotkeys.Add(kHotkeyAiWin, 0, loom::sys::StartBlocker::kAiTriggerVk, L"Win+C", L"Loom AI", [&left] { left.Toggle(); }, false,
+                                true);
                 }
                 if (corner_ok) {
                     corner_pill.on_language_changed = [&osd, osd_ok](const std::wstring& code, const std::wstring& name) {
@@ -846,6 +905,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR cmdline, int) {
             bar.on_left_sidebar = nullptr;
             bar.on_right_sidebar = nullptr;
             bar.on_open_settings = nullptr;
+            bar.on_open_welcome = nullptr;
             bar.on_open_search = nullptr;
             bar.on_open_wallpapers = nullptr;
             bar.on_show_desktop = nullptr;

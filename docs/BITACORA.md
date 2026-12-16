@@ -8,6 +8,142 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
+## 2026-12-16 · LoomDesktop v1.8.0: notificaciones sin cortes, atajos de Windows, reloj con profundidad y asistente
+
+**Pedido:** seguir tapando a Windows con Loom (las notificaciones salían cortadas, Win+Q y similares),
+reloj con efecto profundidad como Xiaomi HyperOS (investigado con capturas), más personalización y un
+asistente de bienvenida para elegir estilo (M3E, macOS, Windows mejorado…). Con buenas prácticas en
+GitHub: una issue por tema (#50–#54), una rama y un PR por cambio.
+
+- **Notificaciones cortadas (#51) (`notification_toasts.*`, `type_engine.*`, `sidebar_right.cpp`):**
+  - **Causa 1 (borde superior cortado):** al entrar, la tarjeta hacía `y.Snap(objetivo - 26)`, pero
+    `SpringValue::Snap()` también cambia el objetivo, así que la tarjeta se quedaba 26 DIP más arriba
+    (y = −12) y el borde de la ventana le cortaba la parte de arriba. Ahora se restaura el objetivo
+    después del `Snap`, y la tarjeta baja suavemente a su sitio.
+  - **Causa 2 (texto cortado a media línea):** el cuerpo tenía un tope fijo de 58 DIP (unas 3,5 líneas)
+    y el título una sola línea. Nuevo `TypeEngine::ClampedLayout`: muestra N líneas enteras y pone «…»
+    en la última si sobra texto. Toast: título 2 líneas, cuerpo 4. Panel derecho: cuerpo 3 líneas. La
+    ventana de toasts crece a 680 DIP para que quepan 4 tarjetas altas.
+  - **Verificado:** toast real de Windows (PowerShell, WinRT) con título y cuerpo largos y uno corto, a
+    125 % de escala: tarjeta completa con esquinas redondeadas, título en 2 líneas con «…», cuerpo en 4
+    líneas enteras con «…»; en el panel derecho, 3 líneas con «…».
+- **Atajos de Windows que abren Loom (#52) (`start_blocker.*`, `hotkeys.h`, `main.cpp`, `settings.*`):**
+  - `Win+Q`/`Win+S` ya abrían el buscador de Loom (v1.7.3). Ahora, con el mismo mecanismo (el gancho
+    traga la combinación y emite un toque de una tecla virtual sin asignar que Loom recibe por
+    `RegisterHotKey`, para tener derecho a pasar al frente): `Win+A`/`Win+N` → panel derecho (0x9D),
+    `Win+W` → tablero (0x9E), `Win+C` → panel de IA (0x9F).
+  - Nueva opción `winShellKeys` (Configuración → Sistema, por defecto activada) y filas en la lista de
+    atajos. Todo vuelve a Windows al salir de Loom (el gancho se detiene).
+  - **Verificado:** combinaciones simuladas con `SendInput` (el gancho solo ignora las suyas, marcadas
+    con `dwExtraInfo`). Cada una abrió su panel de Loom y ningún panel de Windows apareció. Ninguna
+    minimiza otras ventanas.
+- **Reloj con profundidad, estilo HyperOS (#50) (`wallpaper_depth.*`, `widgets.*`, `widget_draw.cpp`):**
+  - **Qué hace:** lo que está cerca en el fondo (montañas, árboles, personas) se vuelve a dibujar
+    encima de los dígitos del reloj, como en la pantalla de bloqueo de Xiaomi HyperOS. La fecha
+    queda siempre encima y legible.
+  - **Investigación:** HyperOS lo hace con segmentación del sujeto en el teléfono. En Windows se
+    probaron 3 caminos en Python antes de escribir C++:
+    - segmentación del cielo (gradiente Lab + relleno desde el borde superior): rápida y sin modelo,
+      buena con montañas y lagos, mala con personas u objetos;
+    - u2netp (objetos destacados): descartado, solo encuentra «el sujeto» y no el paisaje;
+    - **Depth Anything V2 Small** (Apache-2.0, ONNX int8 de 27 MB): acierta con niebla, árboles,
+      piedras, auroras y animales. Elegido.
+  - **Cómo:**
+    - `loom::sys::depth` dibuja el fondo tal como lo muestra Windows (Rellenar, Ajustar, Mosaico, color
+      de fondo).
+    - Calcula la profundidad con **WinML** (incluido en Windows, sin DLL extra): primero la GPU
+      (DirectX), si falla la CPU. Tarda 6–8 s una sola vez por fondo y queda en caché en disco.
+    - Sin el modelo usa la segmentación del cielo.
+    - Para el rectángulo del reloj elige un plano: lo más cercano del `cover` % de ese rectángulo,
+      nunca menos que el cielo (Otsu + 0,04).
+    - Recorta la capa delantera con bordes suaves (filtro guiado) y la dibuja sobre los dígitos.
+  - **El modelo es opcional.** No viene en el instalador: se descarga desde Configuración, fijado por
+    revisión de Hugging Face y SHA-256.
+  - **Tres estilos nuevos de reloj (10–12):** gigante (con pastilla del día), apilado (horas rellenas
+    sobre minutos con contorno) y contorno. Usan contornos de glifo de Bahnschrift Bold Condensed, que
+    viene con Windows.
+  - **Configuración → Extras → Reloj con profundidad:**
+    - activar o desactivar;
+    - cuánto puede tapar (15/30/50 %);
+    - estado;
+    - «Añadir reloj HyperOS» (lo crea y lo coloca solo);
+    - «Colocar el reloj en el cielo»;
+    - descargar la IA.
+  - **Causas de fallos encontrados por el camino:**
+    - `near` es una macro de `windows.h`: el nombre rompió la compilación. Renombrado a `front`.
+    - Las fuentes variables solapan contornos (un «4» es palo más barra): el trazo mostraba
+      rectángulos internos. Se unen con `ID2D1Geometry::Outline` antes de dibujar.
+    - `towupper` no pasa «é» a mayúscula («MIé»). Se usa `LCMapStringEx(LCMAP_UPPERCASE)`.
+    - Colocar en el cielo movía todos los relojes al mismo sitio. Ahora coloca solo uno: el nuevo o
+      el más grande.
+  - **Verificado:**
+    - `loom_depth_test` (CI, sin modelo): Otsu, filtro guiado, cielo, capa y colocación sobre un
+      paisaje sintético.
+    - `loom_depth_smoke` (manual): descarga real con SHA-256 correcto; WinML ejecuta el modelo int8
+      en este equipo (`ai=1`, 518×294) en 6–8 s; capa en 40–50 ms.
+    - En vivo, con el fondo de niebla y pinos, a 125 %: los pinos tapan la parte baja de «4:47» y la
+      fecha queda encima. `ctest` 9/9.
+- **Asistente de bienvenida y disposición Windows Glass (#53) (`welcome_wizard.*`, `presets.*`,
+  `shell_layout.h`, barra, dock, Inicio, centro, bandeja, píldora de la esquina):**
+  - **Qué hace:** al instalar Loom por primera vez aparece un asistente de 4 pasos:
+    1. estilo completo;
+    2. oscuro/claro y colores (del fondo o fijo);
+    3. extras (reloj HyperOS, Inicio de Loom en la tecla Win, ocultar la barra de tareas,
+       notificaciones, animaciones);
+    4. listo, con atajos útiles.
+  - Cada elección se aplica al momento detrás del asistente. «Saltar, dejar el mío» devuelve todo
+    como estaba.
+  - **Estilos (módulo `presets`, compartido con Configuración → Estilo, que pasa de 2 a 4):**
+    Material 3 Expressive (ii), macOS / iOS Glass, **Windows Glass** y Minimalista.
+  - **Windows Glass (`layout: "flipped"`), lo que pidió el usuario: «el de Windows mejorado, con música
+    abajo y el dock arriba, con transparencia glass»:**
+    - la barra de Loom (con la música) pasa abajo y reserva el borde inferior, y sus esquinas
+      redondeadas se dan la vuelta;
+    - el dock pasa arriba: reserva y se esconde hacia arriba, y el zoom se apaga porque no hay sitio
+      sobre el borde;
+    - lo siguen al otro borde:
+      - el Inicio (cuelga bajo el dock);
+      - el centro (sobre la barra);
+      - las vistas previas y menús del dock;
+      - los avisos y el desbordamiento de la bandeja;
+      - la píldora de la esquina;
+      - el suelo de la nieve.
+    - El cambio es **en vivo**, sin reiniciar: `g_flipped` y `ApplyLayout()` en la barra, el dock y la
+      píldora.
+  - **Cuándo aparece:**
+    - en una instalación nueva (`setupDone` es falso);
+    - un `settings.json` anterior cuenta como ya configurado, así que las actualizaciones no lo
+      muestran;
+    - se reabre desde Configuración → Estilo o con `loom-shell --welcome`.
+  - **Causas de fallos encontrados por el camino:**
+    - `PowerShell 5.1 Get-Content` leyó un `.cpp` UTF-8 sin BOM como ANSI y lo reescribió doble
+      codificado («elecciÃ³n»). Se reparó con Python (`cp1252 → utf-8`).
+    - El Inicio dibujaba su tarjeta pegada al fondo de su ventana: con el dock arriba quedaba en medio
+      de la pantalla. Ahora cuelga desde arriba.
+    - El asistente añadía otro reloj HyperOS aunque ya hubiera uno. Ahora solo lo añade si falta.
+    - La barra de cristal mostraba siempre la manzana. Ahora muestra el logo elegido para el Inicio
+      (Windows en Windows Glass).
+  - **Verificado, en vivo a 125 %:**
+    - elegir Windows Glass mueve dock y barra al instante;
+    - «Saltar» devuelve `layout: classic` y el preset anterior;
+    - «Empezar» guarda `setupDone: true` y añade el reloj una sola vez;
+    - Inicio bajo el dock, centro sobre la barra, píldora sobre la barra.
+    - `loom_settings_test` comprueba los valores por defecto de `setupDone` y la ida y vuelta de
+      `layout`.
+- **Más personalización (#54) (`widget_draw.cpp`, `settings_window.cpp`, `docs/PERSONALIZACION.md`):**
+  - Investigación de HyperOS, One UI, iOS y Pixel en [PERSONALIZACION.md](PERSONALIZACION.md), con
+    fuentes:
+    - HyperOS deja cambiar el color, la fuente y el tipo de reloj, y no combina profundidad con
+      filtros;
+    - One UI 8 rodea el objeto central con los números.
+  - Nuevo, para los relojes HyperOS:
+    - **colores:** dos tonos, blanco o acento;
+    - **números:** condensados (HyperOS), finos (iOS) o redondos (One UI). Todos usan fuentes de
+      Windows (Bahnschrift, Segoe UI Variable), así que no se descarga nada.
+  - **Verificado:** reloj blanco con números finos, con los pinos tapándolo y la fecha encima.
+
+---
+
 ## 2026-12-14 · Causa raíz de la fuga de tecla Win y menú Inicio completo
 
 **Pedido:** corregir el fallo persistente donde al pulsar la tecla Windows rápidamente (o con paneles de Loom en foco) aparecía el Inicio/Buscador nativo de Windows en lugar del de Loom, y completar el menú Inicio de Loom para no depender del de Windows.

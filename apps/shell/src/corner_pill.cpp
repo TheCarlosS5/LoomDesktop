@@ -1,4 +1,5 @@
 #include "corner_pill.h"
+#include "shell_layout.h"
 
 #include "loom/sys/taskbar.h"
 
@@ -195,7 +196,8 @@ void CornerPill::Reposition() {
     const float win_h_dip = kElev + kPillH + kGap;
     const int w = static_cast<int>(std::ceil(win_w_dip * s));
     const int h = static_cast<int>(std::ceil(win_h_dip * s));
-    SetBounds(mi.rcMonitor.right - w, mi.rcMonitor.bottom - h, w, h);
+    // With the bar at the bottom (Windows Glass) it sits just above the bar instead.
+    SetBounds(mi.rcMonitor.right - w, (g_flipped ? mi.rcWork.bottom : mi.rcMonitor.bottom) - h, w, h);
 }
 
 void CornerPill::RefreshLanguage() {

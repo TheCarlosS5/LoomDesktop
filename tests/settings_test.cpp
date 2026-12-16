@@ -27,6 +27,17 @@ int main() {
 
     auto legacy = shell::ParseSettings(R"({"uiScale":999,"dockSize":-2,"dark":123,"gameMode":true})");
     if (!legacy.dark || legacy.ui_scale != 175 || legacy.dock_size != 60 || !legacy.game_mode || !legacy.update_auto) return 3;
+
+    // Welcome wizard: a new install runs it; an existing settings file (an update) does not.
+    if (shell::LoomSettings{}.setup_done || shell::ParseSettings("").setup_done || !legacy.setup_done) return 12;
+    if (shell::ParseSettings(R"({"setupDone":false})").setup_done) return 13;
+    // Layout: only "flipped" (Windows Glass) or "classic"; it survives a round trip.
+    if (legacy.layout != "classic" || shell::ParseSettings(R"({"layout":"sideways"})").layout != "classic") return 14;
+    shell::LoomSettings glass;
+    glass.layout = "flipped";
+    glass.setup_done = true;
+    const auto glass_back = shell::ParseSettings(shell::SerializeSettings(glass));
+    if (glass_back.layout != "flipped" || !glass_back.setup_done) return 15;
     for (const auto* bad : {"{}x", "1e", "1.2.3", "01", "1.", ".5", "1+2", "1e-","[1,]", "\"a\nb\"",
                            R"("\uD800")", R"("\uDC00")", R"("\uD800\u0041")"}) {
         if (!core::Json::Parse(bad).IsNull()) return 4;

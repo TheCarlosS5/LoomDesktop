@@ -27,6 +27,9 @@ enum HotkeyId : int {
     kHotkeyAltTabShift,    // Shift+0x9A: Alt+Shift+Tab (released Alt race fallback)
     kHotkeyAltTabAltShift, // Alt+Shift+0x9A: Alt+Shift+Tab while Alt is held
     kHotkeyLangWin,        // 0x9B: Win+Space keyboard layout switcher (Loom OSD instead of Windows flyout)
+    kHotkeyPanelWin,       // 0x9D: Win+A / Win+N -> Loom's right panel (quick settings, notifications)
+    kHotkeyWidgetsWin,     // 0x9E: Win+W -> Loom's top dashboard
+    kHotkeyAiWin,          // 0x9F: Win+C -> Loom's left panel (AI)
 };
 
 /// Loom's global shortcuts. Registered with RegisterHotKey, so they work over any app, and

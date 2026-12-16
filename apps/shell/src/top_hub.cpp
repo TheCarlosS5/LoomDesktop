@@ -1,4 +1,5 @@
 #include "top_hub.h"
+#include "shell_layout.h"
 
 #include "loom/m3e/render/gpu.h"
 #include "loom/sys/power.h"
@@ -355,7 +356,9 @@ void TopHub::Reposition() {
     const int h = std::min(static_cast<int>(std::ceil((kCardH + kElev * 2) * s)), static_cast<int>(mi.rcWork.bottom - mi.rcWork.top));
     const int cx = (mi.rcMonitor.left + mi.rcMonitor.right) / 2;
     const int x = std::clamp(cx - w / 2, static_cast<int>(mi.rcWork.left), static_cast<int>(mi.rcWork.right) - w);
-    const int y = mi.rcWork.top + static_cast<int>(std::lround(4.0f * s)) - static_cast<int>(std::lround(kElev * s));
+    // Next to the bar: under it, or over it when the bar is at the bottom (Windows Glass).
+    const int y = g_flipped ? mi.rcWork.bottom - h - static_cast<int>(std::lround(4.0f * s)) + static_cast<int>(std::lround(kElev * s))
+                            : mi.rcWork.top + static_cast<int>(std::lround(4.0f * s)) - static_cast<int>(std::lround(kElev * s));
     SetBounds(x, y, w, h);
 }
 

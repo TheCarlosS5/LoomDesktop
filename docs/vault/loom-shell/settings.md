@@ -36,3 +36,12 @@ así que un archivo viejo o incompleto sigue cargando.
 - Se edita en [[settings_window]]: cada cambio se guarda y se aplica en vivo.
 
 ParseSettings y SerializeSettings se prueban en memoria, incluidos los ocho campos de efectos y actualizaciones.
+- **`winShellKeys`** (v1.8.0, por defecto `true`): `Win+A`/`Win+N`/`Win+W`/`Win+C` abren los paneles
+  de Loom (solo con `replaceStart`).
+- **`layout`** (v1.8.0, `"classic"`): `"flipped"` es Windows Glass ([[shell_layout]]).
+- **`setupDone`** (v1.8.0): el [[welcome_wizard]] ya corrió. Si falta en un archivo existente, vale
+  `true`.
+- **`clockTone`** y **`clockFont`** (v1.8.0, 0 y 0): colores (dos tonos, blanco, acento) y números
+  (condensados, finos, redondos) de los relojes HyperOS.
+- **`clockDepth`** y **`depthCover`** (v1.8.0, `true` y 30): reloj con profundidad de [[widgets]]
+  (estilo HyperOS) y cuánto del reloj puede tapar el paisaje (0–80 %; la configuración ofrece 15/30/50).

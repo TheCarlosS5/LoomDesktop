@@ -31,6 +31,29 @@ iniciar sesión), Loom lo vuelve a poner en unos segundos, y recuerda que al sal
 Con varios monitores solo se oculta la barra del principal; las demás quedan con ocultar automático. Los iconos de la bandeja del
 sistema pasan a la [bandeja de Loom](#bandeja-del-sistema), en la barra.
 
+### Asistente de bienvenida
+
+La primera vez que se abre Loom aparece un asistente:
+
+1. **Elige tu estilo.** Cada uno se aplica al momento, así que se ve detrás de la ventana:
+   - **Material 3 Expressive:** como illogical-impulse; barra sólida arriba y dock abajo.
+   - **macOS / iOS Glass:** barra y dock esmerilados, y zoom en el dock.
+   - **Windows Glass:** el dock arriba y la barra con la música, el reloj y la bandeja abajo, donde
+     estaba la barra de tareas, todo en cristal.
+   - **Minimalista:** solo una barra flotante.
+2. **Tema y colores:** oscuro o claro; colores del fondo de pantalla o uno fijo.
+3. **Extras:**
+   - reloj HyperOS con profundidad;
+   - el Inicio de Loom en la tecla Windows;
+   - ocultar la barra de tareas de Windows;
+   - notificaciones de Loom;
+   - animaciones de ventanas.
+4. **Listo.**
+
+«Saltar, dejar el mío» deja todo como estaba. Se puede volver a abrir en Configuración de Loom →
+Estilo → «Abrir el asistente de bienvenida», o con `loom-shell --welcome`. Las actualizaciones no lo
+muestran.
+
 **Llevarlo a otra PC:** basta la carpeta `out\LoomDesktop` (o su `.zip`): `loom-shell.exe`,
 `loom-host.exe` y `assets\fonts`, siempre juntos. No necesita instalar nada (el runtime de C++ va
 dentro). La primera vez arranca con los colores del fondo de pantalla, un reloj en el escritorio y sin
@@ -46,11 +69,19 @@ tema de temporada. Windows SmartScreen puede avisar porque no está firmado.
 | `Win+Alt+I` | Abre/cierra la Configuración de Loom (como `Win+I` abre la de Windows) |
 | `Ctrl+Win+Shift+D` | Cambia entre modo oscuro y claro (el mismo atajo que ii) |
 | `Win` o `Ctrl+Esc` | Abre/cierra el [Inicio de Loom](#inicio-de-loom) (el de Windows queda bloqueado mientras Loom corre) |
-| `Win+tecla` | Los atajos de Windows (`Win+E`, `Win+D`, `Win+S`, `Win+L`...) siguen funcionando igual |
+| `Win+Q` o `Win+S` | Abre el buscador de Loom en lugar de la búsqueda de Windows |
+| `Win+A` o `Win+N` | Abre el panel derecho de Loom (ajustes rápidos y notificaciones) en lugar de los de Windows |
+| `Win+W` | Abre el tablero de Loom (clima, calendario, música) en lugar de los Widgets de Windows |
+| `Win+C` | Abre el panel de IA de Loom en lugar de Copilot |
+| `Win+tecla` | Los demás atajos de Windows (`Win+E`, `Win+D`, `Win+L`, `Win+V`...) siguen funcionando igual |
 | `Escape` o `Alt+F4` | Cierra el panel abierto (buscador, barras laterales, configuración) |
 | `Ctrl+O` | Barra izquierda: ensanchar / estrechar |
 | `Ctrl+RePág` / `Ctrl+AvPág` | Barra izquierda y Configuración: cambiar de pestaña o página |
 | `Ctrl+Alt+Shift+Q` | Salir de Loom |
+
+> `Win+Q`, `Win+S`, `Win+A`, `Win+N`, `Win+W` y `Win+C` abren Loom solo mientras se usa el Inicio de Loom
+> (Configuración de Loom → Sistema). La opción «Los paneles de Windows abren los de Loom» los devuelve a
+> Windows sin tocar lo demás. Al salir de Loom, todos vuelven a abrir lo de Windows.
 
 > `Alt+Espacio` sustituye, mientras Loom corre, al menú de sistema de la ventana (Restaurar, Mover,
 > Cerrar...) que Windows abre con ese atajo. Si otra app ya lo usa (por ejemplo PowerToys Run), Loom no
@@ -290,7 +321,8 @@ abajo y los widgets flotan encima de todo mientras tanto:
   ventana (del 60 % al 200 %).
 - **Estilo:** el botón de paleta de cada widget cambia su estilo.
   - Reloj: digital grande, apilado (horas sobre minutos, como en Pixel), «cookie» de ii (con el
-    segundero como un punto que gira) y analógico minimalista. Usa el formato de 12/24 h de la barra.
+    segundero como un punto que gira), analógico minimalista, 6 estilos de crDroid y 3 estilos
+    **HyperOS** gigantes (ver abajo). Usa el formato de 12/24 h de la barra.
   - Foto: cuadrada, redonda o apaisada. El botón de imagen elige otra foto; los GIF se animan.
   - CPU y RAM: anillos o barras (CPU, memoria y archivo de paginación).
   - Música: tarjeta horizontal, cuadrada (con la portada difuminada de fondo) o redonda (portada en
@@ -310,6 +342,30 @@ abajo y los widgets flotan encima de todo mientras tanto:
     terminar cada fase.
 - **Quitar:** la `×` roja.
 - **Listo**, `Enter` o `Esc` cierran el editor y los widgets vuelven al escritorio.
+
+### Reloj con profundidad (estilo HyperOS)
+
+El reloj queda *dentro* del fondo de pantalla: lo que está cerca (montañas, árboles, personas, animales)
+tapa parte de los números, como en la pantalla de bloqueo de los Xiaomi. La fecha siempre queda encima.
+
+- **Configuración de Loom → Extras → Reloj con profundidad:**
+  - **Añadir reloj HyperOS:** crea el reloj gigante y lo coloca solo donde el paisaje lo tapa un poco
+    y la parte de arriba queda en el cielo.
+  - **Colocar el reloj en el cielo:** recoloca tu reloj (el más grande) con el mismo criterio.
+  - **Cuánto puede tapar:** poco (15 %), equilibrado (30 %) o mucho (50 %).
+  - **Descargar la IA de profundidad (27 MB):** sin ella, Loom detecta el cielo y tapa con lo que hay
+    debajo (va bien con montañas y paisajes). Con ella también entiende personas, animales y objetos.
+    La IA corre en tu equipo (GPU o CPU); no envía nada. Se descarga una vez de Hugging Face y se
+    comprueba su SHA-256.
+- **Estilos HyperOS** (botón de paleta del reloj): gigante (hora condensada, pastilla del día, número
+  y mes), apilado (horas rellenas sobre minutos con contorno) y contorno.
+- **Colores del reloj HyperOS:** dos tonos del tema, blanco o el color de acento. **Números:**
+  condensados (HyperOS), finos (iOS) o redondos (One UI).
+- El efecto se aplica a los relojes sin tarjeta (digital, apilado y HyperOS). Al cambiar el fondo se
+  recalcula solo (unos segundos la primera vez; luego queda en caché).
+- **Límites:** no funciona con fondos animados (Wallpaper Engine) ni en un segundo monitor (usa el
+  principal). En fondos sin cielo (una cascada de cerca) puede no encontrar sitio: «Colocar el reloj
+  en el cielo» no lo mueve.
 
 **Letras:** en Configuración de Loom → Barra → Música, «Letras sincronizadas» hace que el widget de
 música muestre la línea que suena y la siguiente. Está desactivado por defecto porque envía el título,

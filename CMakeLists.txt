@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(LoomDesktop VERSION 1.7.3 LANGUAGES CXX)
+project(LoomDesktop VERSION 1.8.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -90,6 +90,7 @@ add_library(loom_sys STATIC
     libs/sys/src/wifi.cpp
     libs/sys/src/window_utils.cpp
     libs/sys/src/wallpaper.cpp
+    libs/sys/src/wallpaper_depth.cpp
     libs/sys/src/updater.cpp
 )
 target_include_directories(loom_sys PUBLIC libs/sys/include)
@@ -177,6 +178,8 @@ add_executable(loom-shell WIN32
     apps/shell/src/osd.cpp
     apps/shell/src/notification_toasts.cpp
     apps/shell/src/power_overlay.cpp
+    apps/shell/src/presets.cpp
+    apps/shell/src/welcome_wizard.cpp
     apps/shell/src/top_hub.cpp
     apps/shell/src/wallpaper_carousel.cpp
     apps/shell/src/window_fx.cpp
@@ -246,6 +249,14 @@ add_executable(loom_services_test tests/services_test.cpp)
 target_link_libraries(loom_services_test PRIVATE loom_sys)
 add_test(NAME loom_services_test COMMAND loom_services_test)
 set_tests_properties(loom_services_test PROPERTIES TIMEOUT 30)
+
+add_executable(loom_depth_test tests/depth_test.cpp)
+target_link_libraries(loom_depth_test PRIVATE loom_sys)
+add_test(NAME loom_depth_test COMMAND loom_depth_test)
+
+# Runs the real depth model (and can download it): manual, outside CI.
+add_executable(loom_depth_smoke EXCLUDE_FROM_ALL tests/depth_smoke.cpp)
+target_link_libraries(loom_depth_smoke PRIVATE loom_sys)
 
 add_executable(loom_windows_services_smoke EXCLUDE_FROM_ALL tests/windows_services_smoke.cpp)
 target_link_libraries(loom_windows_services_smoke PRIVATE loom_sys)
