@@ -2,6 +2,26 @@
 
 Todos los cambios relevantes de **LoomDesktop** se documentan en este archivo.
 
+## [1.9.0] — 2026-12-16
+
+**Más atajos de Windows cubiertos por Loom y más personalización.** Hay menú propio para `Win+X`, `Win+R` abre la ejecución en el buscador y `Win+V` el portapapeles que pega donde estabas. Llegan los perfiles para compartir tu estilo, las formas de iconos del dock, 6 fuentes nuevas para el reloj HyperOS y el paralaje 3D. Quien tenga `v1.7.0+` recibe esta actualización automáticamente.
+
+### Novedades
+- **`Win+X`: menú de enlaces rápidos de Loom (#61).**
+  - Tiene los mismos accesos que el de Windows: aplicaciones, energía, Visor de eventos, Administrador de dispositivos, discos, Terminal (también como administrador), Administrador de tareas, Configuración y Explorador.
+  - Añade los de Loom: buscar, ejecutar, apagar, escritorio y Configuración de Loom.
+  - Se maneja con flechas o con la letra de cada fila.
+- **`Win+R` (#61):** abre el buscador de Loom listo para ejecutar un comando.
+- **`Win+V` (#71):** abre el historial del portapapeles de Loom. Al elegir una entrada (clic o su número 1–9) se pega en la app en la que estabas, como en Windows.
+- **Perfiles `.loomprofile` (#62):**
+  - exporta todo tu estilo (colores, barra, dock, relojes, widgets) e importa el de otros;
+  - nunca incluye tus carpetas, archivos ni opciones del sistema;
+  - antes de importar, Loom guarda tu estilo anterior;
+  - están en Configuración → Estilo → Perfiles.
+- **Forma de los iconos del dock (#63):** original, círculo, squircle o cuadrado redondeado, sobre una placa del color del tema (blanca en macOS).
+- **6 fuentes nuevas para el reloj HyperOS (#64):** Google Sans (Pixel), puntos (estilo Nothing), con serifa, futuristas, artísticos y grotescos.
+- **Paralaje 3D (#65):** mientras miras el escritorio, el reloj con profundidad se mueve un poco con el ratón y el paisaje de delante se queda quieto, como en los fondos 3D de HyperOS. No gasta CPU con una app delante.
+
 ## [1.8.0] — 2026-12-16
 
 **Más personalización y más Loom en lugar de Windows.** Reloj con profundidad estilo HyperOS, asistente de bienvenida con cuatro estilos (entre ellos **Windows Glass**: dock arriba y barra con música abajo), notificaciones que ya no salen cortadas y los atajos de Windows abriendo los paneles de Loom. Quien tenga `v1.7.0+` recibe esta actualización automáticamente.

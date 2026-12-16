@@ -8,7 +8,7 @@ Las cifras de consumo se miden con Loom en reposo (paneles cerrados): memoria pr
 
 ---
 
-## 2026-12-16 · LoomDesktop v1.9.0 (en curso): Win+R y Win+X, perfiles, iconos del dock y más reloj HyperOS
+## 2026-12-16 · LoomDesktop v1.9.0: Win+R, Win+X y Win+V, perfiles, iconos del dock y más reloj HyperOS
 
 **Pedido:** «sigue con las ideas, no pares»: las ideas siguientes de `docs/PERSONALIZACION.md` y seguir
 tapando a Windows con Loom. Una issue por tema (#61–#65), una rama y un PR por cambio.
