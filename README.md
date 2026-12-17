@@ -1,20 +1,26 @@
 <div align="center">
 
-![LoomDesktop — Material 3 Expressive Shell for Windows 11](docs/media/banner.jpg)
+![LoomDesktop — Material 3 Expressive Shell for Windows 11](web/public/media/banner.jpg)
 
-<img src="docs/media/logo.png" alt="LoomDesktop Logo" width="78" />
+<img src="web/public/media/logo.png" alt="LoomDesktop Logo" width="78" />
 
 # LoomDesktop
 
 **Entorno de escritorio nativo Material 3 Expressive & macOS/iOS Glass para Windows 11**  
-Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectComposition** — sin Electron, sin QML, sin WebView y sin dependencias externas.
+Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectComposition** — sin Electron, sin QML, sin WebView y sin runtimes externos.
 
 [![Release](https://img.shields.io/github/v/release/TheCarlosS5/LoomDesktop?style=for-the-badge&color=8EA8FF&label=Release)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest)
 [![Platform](https://img.shields.io/badge/Windows%2011-x64-6750A4?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest)
 [![C++20](https://img.shields.io/badge/C%2B%2B20-Native%20DComp-5B7CFA?style=for-the-badge&logo=cplusplus&logoColor=white)](#arquitectura-y-rendimiento)
 [![License: MIT](https://img.shields.io/badge/License-MIT-B4C5FF?style=for-the-badge)](LICENSE)
 
-[Descargar Instalador (v1.7.2)](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades v1.7.2](CHANGELOG.md) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
+[Descargar la última versión](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) · [Novedades](CHANGELOG.md) · [Anuncio](docs/media/loomdesktop-anuncio.mp4) · [Galería](#-capturas) · [Atajos](#-atajos-de-teclado) · [Compilar](#-compilar-desde-el-código-fuente) · [Guía de uso](docs/GUIA.md)
+
+<br />
+
+[![Cambia el fondo y LoomDesktop toma sus colores](docs/media/anuncio-preview.gif)](docs/media/loomdesktop-anuncio.mp4)
+
+**[▶ Ver el anuncio completo (22 s, con sonido)](docs/media/loomdesktop-anuncio.mp4)**
 
 </div>
 
@@ -84,41 +90,41 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/media/macos-control-center.png" alt="Centro de Control estilo macOS / iOS Liquid Glass" />
+      <img src="web/public/media/macos-control-center.png" alt="Centro de Control estilo macOS / iOS Liquid Glass" />
       <p align="center"><b>macOS / iOS Liquid Glass</b> — Barra de menú Apple, Centro de Control con sliders blancos y Dock con punto macOS</p>
     </td>
     <td width="50%">
-      <img src="docs/media/macos-spotlight.png" alt="Buscador Spotlight estilo macOS" />
+      <img src="web/public/media/macos-spotlight.png" alt="Buscador Spotlight estilo macOS" />
       <p align="center"><b>Spotlight (<code>Alt + Space</code>)</b> — Vidrio líquido, lupa limpia y selección azul macOS</p>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/media/macos-settings.png" alt="Ajustes del Sistema estilo macOS con semáforos e interruptores verdes iOS" />
+      <img src="web/public/media/macos-settings.png" alt="Ajustes del Sistema estilo macOS con semáforos e interruptores verdes iOS" />
       <p align="center"><b>Ajustes del Sistema macOS</b> — Semáforos nativos, barra editable e interruptores verdes iOS</p>
     </td>
     <td width="50%">
-      <img src="docs/media/power-overlay.png" alt="Pantalla de opciones de energía centrada tipo GNOME / M3E" />
+      <img src="web/public/media/power-overlay.png" alt="Pantalla de opciones de energía centrada tipo GNOME / M3E" />
       <p align="center"><b>Opciones de energía (<code>Alt + F4</code> en escritorio)</b> — 5 acciones centradas con atajos L·S·R·P·O</p>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/media/top-hub.png" alt="Hub superior M3E con GIF transparente personalizable" />
+      <img src="web/public/media/top-hub.png" alt="Hub superior M3E con GIF transparente personalizable" />
       <p align="center"><b>Hub superior M3E</b> — Reloj, calendario, telemetría, letras animadas y GIF transparente</p>
     </td>
     <td width="50%">
-      <img src="docs/media/macos-pills.png" alt="Barra superior en Píldoras traslúcidas editables" />
+      <img src="web/public/media/macos-pills.png" alt="Barra superior en Píldoras traslúcidas editables" />
       <p align="center"><b>Barra en Píldoras editables</b> — Islas traslúcidas reordenables por arrastrar y soltar</p>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/media/wallpaper-carousel.png" alt="Carrusel de fondos de pantalla con Konachan y Wallhaven" />
+      <img src="web/public/media/wallpaper-carousel.png" alt="Carrusel de fondos de pantalla con Konachan y Wallhaven" />
       <p align="center"><b>Carrusel de fondos (<code>Ctrl+Win+Shift+W</code>)</b> — Carpeta local, Konachan y Wallhaven</p>
     </td>
     <td width="50%">
-      <img src="docs/media/desktop-osd.png" alt="Escritorio M3E y aviso de estado retráctil" />
+      <img src="web/public/media/desktop-osd.png" alt="Escritorio M3E y aviso de estado retráctil" />
       <p align="center"><b>Escritorio M3E y OSD estilo iOS</b> — Barra M3E, dock, widgets y píldoras retráctiles</p>
     </td>
   </tr>
@@ -129,7 +135,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
 ## 🚀 Instalación rápida (Windows 11 x64)
 
 ### Opción 1 — Instalador recomendado (sin permisos de administrador)
-1. Ve a [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) y descarga **`LoomDesktop-Setup-1.7.1.exe`**.
+1. Ve a [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest) y descarga el instalador de la última versión, **`LoomDesktop-Setup-X.Y.Z.exe`**.
 2. Ejecútalo y sigue el asistente (en español o inglés):
    - Instala en `%LOCALAPPDATA%\LoomDesktop\app` sin pedir UAC.
    - Detecta automáticamente si **StartAllBack** está instalado y avisa para evitar conflictos.
@@ -138,7 +144,7 @@ Escrito desde cero en **C++20 · Direct2D 1.3 · DirectWrite · DirectCompositio
    - Crea accesos directos en el Menú Inicio, incluyendo **Restaurar barra de tareas de Windows** y desinstalador limpio.
 
 ### Opción 2 — Versión portátil
-1. Descarga **`LoomDesktop-Portable-1.7.1.zip`** desde [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest).
+1. Descarga **`LoomDesktop-Portable-X.Y.Z.zip`** desde [**Releases**](https://github.com/TheCarlosS5/LoomDesktop/releases/latest).
 2. Descomprime en cualquier carpeta y ejecuta **`loom-host.exe`** (recomendado) o `loom-shell.exe`.
 
 > [!NOTE]
@@ -193,8 +199,9 @@ LoomDesktop/
 ├── tools/
 │   ├── dev/            # setup-toolchain.ps1 y fetch-deps.ps1 (dependencias fijadas con SHA-256)
 │   └── installer/      # LoomDesktop.iss (Inno Setup 6) y build-release.ps1
-├── tests/              # pruebas unitarias CTest (muelles, paleta M3E, calculadora)
-└── docs/               # GUIA.md, BITACORA.md, ARCHITECTURE.md y bóveda Obsidian (docs/vault)
+├── tests/              # pruebas CTest (muelles, paleta, calculadora, ajustes, actualizador, Alt+Tab, profundidad…)
+├── web/                # sitio de presentación (Vite + React) y capturas en web/public/media
+└── docs/               # GUIA.md, BITACORA.md, ARCHITECTURE.md, bóveda Obsidian (docs/vault) y el anuncio
 ```
 
 ---
